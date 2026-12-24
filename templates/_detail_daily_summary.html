@@ -1,0 +1,4 @@
+{% if period_summary %}<div class="gantt-outer"><div class="gantt-table-container"><table class="period-summary">
+<thead><tr><th scope="col">{{ subject_label }}</th>{% for day in period.days %}<th scope="col">{{ ['Pzt','Sal','Çar','Per','Cum','Cmt','Paz'][day.weekday()] }} {{ day.strftime('%d/%m') }}</th>{% endfor %}<th scope="col">Haftalık toplam</th><th scope="col">Günlere dağıtılmamış</th></tr></thead>
+<tbody>{% for row in period_summary %}<tr><th scope="row">{{ row.name }}</th>{% for h in row.hours %}<td>{{ '%g'|format(h) ~ ' sa' if h else '—' }}</td>{% endfor %}<td>{{ '%g'|format(row.weekly) }} sa</td><td>{{ '%g'|format(row.unallocated) }} sa</td></tr>{% endfor %}</tbody>
+</table></div></div>{% else %}<p class="availability-note">Bu dönemin haftasında booking yok.</p>{% endif %}

@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% block title %}{{ demand_page_name }} - Resource Planner{% endblock %}
+{% block page_title %}{{ demand_page_name }}{% endblock %}
+
+{% block content %}
+{% if current_user.is_admin() %}{% include "_replace_person.html" %}{% endif %}
+<div class="gantt-controls">
+    <div class="gantt-controls-left">
+        {% include "_booking_start.html" %}
+        {% include "_engagement_filters.html" %}
+        <span class="badge badge-info">{{ weeks|length }} hafta</span>
+        {% include "_capacity_key.html" %}
+    </div>
+    <div class="gantt-controls-right">
+        {% include "_grid_daily_toolbar.html" %}
+        {% include "_grid_scale_control.html" %}
+        {% include "_engagement_plan_settings.html" %}
+        
+    </div>
+</div>
+
+{% for unit in units %}
+<div class="category-section" id="section-{{ unit.short_name }}">
+    <div class="category-header" style="border-left: 4px solid {{ unit.color }};">
+        <h2><i class="{{ unit.icon }}"></i> {{ unit.long_name }} ({{ unit.short_name }})</h2>
+        <span class="category-count">{{ data[unit.short_name]|length }} engagement</span>
+    </div>
+
+    <div class="gantt-outer">
+        <div class="gantt-table-container">
+            <table class="gantt-table">
+                <thead>
+                    <tr class="month-row">
+                        <th class="sticky-col col-engagement" rowspan="3">Engagement</th>
+                        <th class="sticky-col col-person" rowspan="3">Kişi</th>
+                        <th class="sticky-col col-title" rowspan="3">Title</th>
+                        {% set ns = namespace(cm='') %}
+                        {% for w in weeks %}
+                            {% set mk = w.strftime('%Y-%m') %}
+                            {% if mk != ns.cm %}
+                                {% set ns.cm = mk %}
+                                {% set cnt = [] %}
+                                {% for ww in weeks %}{% if ww.strftime('%Y-%m') == mk %}{% if cnt.append(1) %}{% endif %}{% endif %}{% endfor %}
+                                <th colspan="{{ cnt|length }}" class="month-cell">{{ get_month_label(w) }} {{ w.year }}</th>
+                            {% endif %}
+                        {% endfor %}
+                    </tr>
+                    <tr class="totals-row">
+                        {% for w in weeks %}
+                        <th class="week-total-cell {% if cat_weekly_totals[unit.short_name][w] > 0 %}has-hours{% endif %}"
+                            data-cat="{{ unit.short_name }}" data-week="{{ w.strftime('%Y-%m-%d') }}">
+                            {% if cat_weekly_totals[unit.short_name][w] > 0 %}{{ cat_weekly_totals[unit.short_name][w]|int }}{% endif %}
+                        </th>
+                        {% endfor %}
+                    </tr>
+                    <tr class="week-header-row">
+                        {% for w in weeks %}<th class="week-cell" data-week="{{ w.strftime('%Y-%m-%d') }}" data-col-index="{{ loop.index0 }}" title="{{ get_week_label(w) }}"><button class="grid-week-toggle" type="button" aria-expanded="false" title="Günleri aç veya kapat">{{ w.strftime('%d/%m') }}</button></th>{% endfor %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for ed in data[unit.short_name] %}
+                        {% set eng = ed.engagement %}
+                        {% for pd in ed.persons %}
+                            <tr class="gantt-row{% if loop.first %} plan-block-start{% endif %}" data-plan-id="{{ eng.id }}" data-plan-assigned="{{ 1 if ed.persons else 0 }}" data-plan-person="{{ pd.person.name }}" data-plan-title="{{ pd.person.title }}">
+                                {% if loop.first %}
+                                <td class="sticky-col col-engagement engagement-cell" rowspan="{{ ed.persons|length }}">
+                                    <div class="engagement-info" data-plan-engagement="{{ eng.id }}" data-name="{{ eng.name }}" data-client="{{ eng.client or '' }}" data-unit="{{ eng.category }}" data-assigned="{{ 1 if ed.persons else 0 }}">
+                                        <a href="{{ url_for('engagement_detail', engagement_id=eng.id) }}" class="eng-link">{{ eng.name }}</a>
+                                        <small>{{ eng.client }}</small>{% include "_assign_button.html" %}
+                                    </div>
+                                </td>
+                                {% endif %}
+                                <td class="sticky-col col-person">
+                                    <a href="{{ url_for('person_detail', person_id=pd.person.id) }}" class="person-link" data-replace-person-link>{{ pd.person.name }}</a>{% if current_user.is_admin() and not plan_type_filter_on %}<button type="button" class="planner-replace-trigger" aria-label="{{ pd.person.name }} yerine başka birini ata" title="Kişiyi değiştir" hidden data-replace-trigger data-source="{{ pd.person.id }}" data-engagement="{{ eng.id }}" data-source-name="{{ pd.person.name }}" data-engagement-name="{{ eng.name }}"><span aria-hidden="true">⇄</span></button>{% endif %}
+                                </td>
+                                <td class="sticky-col col-title">{{ pd.person.title }}</td>
+                                {% for w in weeks %}
+                                    {% set b = pd.bookings.get(w) %}{% set missing = grid_missing.get(b.id, 0) if b else 0 %}
+                                    <td class="gantt-cell {% if b and b.hours > 0 %}booked cell-{{ grid_colors.get((pd.person.id, w), 'green') }} booking-type-{{ b.booking_type }}{% if missing %} booking-unallocated{% endif %}{% if b.note %} booking-has-note{% endif %}{% endif %}"
+                                        data-person-id="{{ pd.person.id }}" data-engagement-id="{{ eng.id }}"
+                                        data-week="{{ w.strftime('%Y-%m-%d') }}" data-hours="{{ b.hours if b else 0 }}" data-booking-missing="{{ missing }}" data-booking-type="{{ b.booking_type if b else 'final' }}" data-booking-note="{{ b.note or '' if b else '' }}"{% if b and b.hours > 0 and (missing or b.note or b.booking_type != 'final') %} title="{{ booking_type_labels[b.booking_type] }}{% if missing %} · {{ '%g'|format(missing) }} saat henüz günlere dağıtılmadı{% endif %}{% if b.note %} · Booking notu var{% endif %}"{% endif %}
+                                        {% if current_user.is_admin() %}onclick="openCellEdit(this)"{% endif %}>
+                                        {% if b and b.hours > 0 %}{{ "%g"|format(b.hours) }}{% endif %}
+                                    </td>
+                                {% endfor %}
+                            </tr>
+                        {% endfor %}
+                        {% if not ed.persons %}
+                            <tr class="gantt-row plan-block-start" hidden data-plan-id="{{ eng.id }}" data-plan-assigned="{{ 1 if ed.persons else 0 }}">
+                                <td class="sticky-col col-engagement engagement-cell">
+                                    <div class="engagement-info" data-plan-engagement="{{ eng.id }}" data-name="{{ eng.name }}" data-client="{{ eng.client or '' }}" data-unit="{{ eng.category }}" data-assigned="{{ 1 if ed.persons else 0 }}">
+                                        <a href="{{ url_for('engagement_detail', engagement_id=eng.id) }}" class="eng-link">{{ eng.name }}</a>
+                                        <small>{{ eng.client }}</small>{% include "_assign_button.html" %}
+                                    </div>
+                                </td>
+                                <td class="sticky-col col-person text-muted" colspan="2"><em>Henüz kişi atanmamış</em></td>
+                                {% for w in weeks %}<td class="gantt-cell empty-cell"></td>{% endfor %}
+                            </tr>
+                        {% endif %}
+                    {% endfor %}
+                    {% if not data[unit.short_name] %}
+                    <tr><td class="sticky-col" colspan="3"></td><td colspan="{{ weeks|length }}" class="text-center text-muted py-3">Bu ünitede engagement yok</td></tr>
+                    {% endif %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endfor %}
+{% endblock %}
+{% block extra_js %}{% if current_user.is_admin() and not plan_type_filter_on %}<script src="{{ url_for('static', filename='js/replace_person.js') }}"></script>{% endif %}<script src="{{ url_for('static', filename='js/engagement_plan.js') }}"></script>{% endblock %}

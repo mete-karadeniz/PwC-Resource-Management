@@ -1,0 +1,120 @@
+{% extends 'base.html' %}
+{% block title %}Ekip Planı · Resource Planner{% endblock %}
+{% block page_title %}Ekip Planı{% endblock %}
+{% block content %}
+<div class="gantt-controls">
+  <div class="gantt-controls-left">
+    {% if columns and rows %}
+<div class="team-filters team-inline-filters" id="team-filters" data-current-week="{{ current_week }}">
+ <button type="button" class="btn btn-outline btn-sm" id="team-filter-toggle" aria-label="Filtreler" aria-haspopup="dialog" aria-expanded="false" aria-controls="team-filter-popup"><i class="fas fa-filter" aria-hidden="true"></i><span id="team-filter-count" class="count-badge" hidden></span></button>
+ <div id="team-pins" class="team-pins"></div>
+ <button type="button" class="btn btn-outline btn-sm team-filter-plus" id="team-pin-toggle" aria-label="Hızlı filtre ekle" aria-haspopup="dialog" aria-expanded="false" aria-controls="team-pin-popup">+</button>
+
+ <span class="count-badge" id="team-count" role="status" aria-atomic="true"></span>
+ <span class="badge badge-info">{{ columns|length }} hafta</span>
+ <div class="cell-popup planner-settings-popup" id="team-filter-popup" role="dialog" aria-labelledby="team-filter-heading">
+  <div class="cell-popup-header"><span id="team-filter-heading">Ekip filtresi</span><button type="button" class="cell-popup-close" data-popover-close aria-label="Kapat">&times;</button></div>
+  <div class="cell-popup-body team-filter-fields">
+   <div data-filter-group="name"><label>Kişi <input class="planner-field" id="team-name" type="search" placeholder="İsim ara…"></label></div>
+   <div data-filter-group="unit"><label>Ünite <select class="planner-field" id="team-unit"><option value="">Tümü</option>{% for code,label in filter_units.items() %}<option value="{{ code }}">{{ code }} — {{ label }}</option>{% endfor %}</select></label></div>
+   <div data-filter-group="title"><label>Unvan <input class="planner-field" type="hidden" id="team-title"></label></div>
+   <div data-filter-group="dates" class="team-filter-dates"><label>Başlangıç <input class="planner-field" type="date" id="team-from"></label><label>Bitiş <input class="planner-field" type="date" id="team-to"></label></div>
+   <span class="team-range-msg" id="team-range-msg" role="status"></span>
+   <div class="team-filter-states"><div data-filter-group="over"><button type="button" class="btn btn-outline btn-sm" id="team-over" aria-pressed="false">Yalnızca aşım</button></div><div data-filter-group="unallocated"><button type="button" class="btn btn-outline btn-sm" id="team-unallocated" aria-pressed="false">Dağıtılmamış saat</button></div></div>
+   <div class="cell-popup-actions"><button type="button" class="btn btn-outline btn-sm" id="team-filter-reset">Temizle</button></div>
+  </div>
+ </div>
+ <div class="cell-popup planner-settings-popup team-pin-popup" id="team-pin-popup" role="dialog" aria-labelledby="team-pin-heading">
+  <div class="cell-popup-header"><span id="team-pin-heading">Hızlı filtre ekle</span><button type="button" class="cell-popup-close" data-popover-close aria-label="Kapat">&times;</button></div>
+  <div class="cell-popup-body" id="team-pin-options"></div>
+ </div>
+</div>
+{% else %}<span class="badge badge-info">{{ columns|length }} hafta</span>{% endif %}
+    {% include "_capacity_key.html" %}
+  </div>
+  <div class="gantt-controls-right">
+    {% if columns and rows %}<select id="team-view-mode" class="planner-field" aria-label="Plan gösterim biçimi"><option value="hourly">Hourly</option><option value="detail">Hourly Detail</option><option value="jobly" {% if grid_scale != 'week' %}disabled{% endif %}>Jobly</option><option value="utilization">Utilization</option></select>
+    {% include "_grid_scale_control.html" %}
+    <button id="team-settings" class="btn btn-outline btn-sm" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="team-settings-popup"><i class="fas fa-sliders" aria-hidden="true"></i> Ayarlar</button>{% else %}{% include "_grid_scale_control.html" %}{% endif %}
+  </div>
+</div>
+<p class="availability-note" id="team-hourly-note">{% if grid_scale == "week" %}Hafta başlığına tıklayarak günleri aç.{% endif %} Haftalık saate veya dolu bir güne tıklayarak engagement dağılımını gör. Sol üstteki halka, henüz günlere dağıtılmamış saati gösterir.</p>
+{% if columns and rows %}
+<div class="gantt-outer" id="team-hourly-grid">
+  <div class="gantt-table-container" tabindex="0" role="region" aria-label="Ekip Planı tablosu">
+    <table class="gantt-table availability-gantt" id="av-table">
+      <thead>
+        <tr class="month-row">
+          <th class="sticky-col col-person-single" rowspan="3" scope="col">Kişi</th>
+          <th class="sticky-col col-title-single" rowspan="3" scope="col">Title</th>
+          {% for month, cols in columns|groupby('month_key') %}
+          <th class="month-cell" colspan="{{ cols|length }}">{{ get_month_label(cols[0].week) }} {{ cols[0].week.year }}</th>
+          {% endfor %}
+        </tr>
+        <tr class="totals-row">{% for col in columns %}<th class="week-total-cell" title="Kişi başına haftalık kapasite" data-week="{{ col.week }}">{{ '%g'|format(col.cap) }} sa</th>{% endfor %}</tr>
+        <tr class="week-header-row">{% for col in columns %}<th class="week-cell" scope="col" data-week="{{ col.week }}" data-week-end="{{ col.end }}" data-days='{{ col.labels|tojson }}' data-capacities='{{ col.caps|tojson }}'><button type="button" class="grid-week-toggle" aria-expanded="false" aria-label="{{ get_week_label(col.week) }} günlerini aç veya kapat">{{ col.week.strftime('%d/%m') }}</button></th>{% endfor %}</tr>
+      </thead>
+      <tbody>{% for row in rows %}{% set person_i = loop.index0 %}<tr class="gantt-row" data-team-person-id="{{ row.person.id }}" data-team-name="{{ row.person.name }}" data-team-title="{{ row.person.title }}" data-team-units='{{ row.units|tojson }}'>
+        <td class="sticky-col col-person-single"><a class="person-link" href="{{ url_for('person_detail', person_id=row.person.id) }}">{{ row.person.name }}</a></td>
+        <td class="sticky-col col-title-single">{{ row.person.title }}</td>
+        {% for cell in row.cells %}{% set i = loop.index0 %}{% set col = columns[i] %}{% set key = row.person.id ~ '-' ~ i %}
+        <td class="gantt-cell{% if cell.total %} booked cell-{{ workload_color(cell.total,col.cap) }}{% endif %}{% if cell.unallocated > 0 %} booking-unallocated{% endif %}{% set kinds = cell.bookings|map(attribute=0)|map(attribute='booking_type')|unique|list %}{% if kinds|length == 1 %} booking-type-{{ kinds[0] }}{% endif %}"
+            data-week="{{ col.week }}" data-job-count="{{ cell.job_count }}" data-scale-hours="{{ cell.total }}" data-scale-cap="{{ col.cap }}" data-av-daily='{{ cell.daily|tojson }}' data-av-colors='{{ day_colors[person_i][i]|tojson }}' data-av-unallocated="{{ cell.unallocated }}" data-av-over="{{ 1 if cell.remaining < 0 else 0 }}"
+            title="{{ '%g'|format(cell.remaining|abs) }} sa {{ 'aşım' if cell.remaining < 0 else 'boş' }}{% if cell.unallocated > 0 %} · {{ '%g'|format(cell.unallocated) }} saat henüz günlere dağıtılmadı{% endif %}" {% if cell.bookings %}data-av-key="{{ key }}"{% endif %}>
+          {% if cell.bookings %}<button class="av-detail" data-detail="{{ key }}" type="button" aria-label="{{ row.person.name }} · {{ get_week_label(col.week) }} booking detayı{% if cell.unallocated > 0 %} · {{ '%g'|format(cell.unallocated) }} saat henüz günlere dağıtılmadı{% endif %}">{{ '%g'|format(cell.total) }}</button>{% endif %}
+        </td>{% endfor %}
+      </tr>{% endfor %}<tr id="team-no-results" hidden><td colspan="2">Filtrelere uygun kişi yok.</td></tr></tbody>
+    </table>
+  </div>
+</div>
+{% else %}<p class="availability-note">{{ 'Aktif kişi bulunamadı.' if not rows else 'Planlama aralığında gösterilecek hafta yok.' }}</p>{% endif %}
+{% if columns and rows %}
+<div class="cell-popup planner-settings-popup" id="team-settings-popup" role="dialog" aria-labelledby="team-settings-title">
+ <div class="cell-popup-header"><span id="team-settings-title">Ekip Planı ayarları</span><button type="button" class="cell-popup-close" data-popover-close aria-label="Kapat">&times;</button></div>
+ <div class="cell-popup-body"><label class="planner-toggle planner-switch"><input type="checkbox" id="jobly-group-overlaps" role="switch" checked><span class="switch-track" aria-hidden="true"></span><span>Jobly: Çakışmaları birlikte göster</span></label>
+ {% include "_booking_type_switches.html" %}</div>
+</div>
+<section id="team-utilization" hidden aria-label="Utilization">
+ <p class="availability-note">Planlanan doluluk. Dahil edilen tipler: {% for kind in plan_types %}{{ booking_type_labels[kind] }}{% if not loop.last %}, {% endif %}{% else %}Hiçbiri{% endfor %}. Saatler haftanın pazartesisinin ait olduğu aya yazılır.</p>
+ {% if current_user.is_admin() %}<p class="availability-note"><a href="{{ url_for('admin_settings',_anchor='monthly-work-hours') }}">Aylık çalışılabilir saatleri düzenle</a></p>{% endif %}
+ <div class="gantt-outer"><div class="gantt-table-container" tabindex="0" role="region" aria-label="Aylık ekip doluluğu"><table class="planner-util-grid">
+ <thead><tr><th scope="col" class="planner-util-person">Kişi</th>{% for m in utilization_months %}<th scope="col" class="{% if m.key == current_week.isoformat()[:7] %}planner-current-week{% endif %}">{{ m.label }}<small>{{ '%g'|format(m.cap) ~ ' sa kapasite' if m.cap is not none else 'Kapasite girilmedi' }}</small></th>{% endfor %}</tr></thead>
+ <tbody>{% for row in rows %}<tr data-util-person="{{ row.person.id }}"><th scope="row" class="planner-util-person"><a href="{{ url_for('person_detail',person_id=row.person.id) }}">{{ row.person.name }}</a><small>{{ row.person.title }}</small></th>
+ {% for h in row.monthly_hours %}{% set cap = utilization_months[loop.index0].cap %}
+ <td data-booked="{{ h }}"{% if cap is not none %} data-capacity="{{ cap }}"{% endif %} class="{% if cap is not none and (cap > 0 or h > 0) %}cell-{{ workload_color(h,cap) }}{% endif %}">
+ {% if cap is none %}<strong>Kapasite girilmedi</strong><small>{{ '%g'|format(h) }} sa booking</small>
+ {% elif cap == 0 %}<strong>{{ 'Kapasite aşımı' if h else '0 sa kapasite' }}</strong><small>{{ '%g'|format(h) }} / 0 sa</small>
+ {% else %}<strong>%{{ '%g'|format((100*h/cap)|round(1)) }}</strong><small>{{ '%g'|format(h) }} / {{ '%g'|format(cap) }} sa</small>{% endif %}</td>{% endfor %}</tr>{% endfor %}
+ <tr id="team-util-empty" hidden><td colspan="{{ utilization_months|length + 1 }}">Filtrelere uygun kişi yok.</td></tr></tbody></table></div></div>
+</section>{% endif %}
+{% if columns and rows %}<section id="team-hourly-detail" hidden aria-label="Hourly Detail"><p class="availability-note">Kişi toplamı ve engagement saatleri. Saat hücresine tıklayarak booking’i düzenleyebilirsin.</p><div class="gantt-outer"><div class="gantt-table-container" id="team-detail-scroll" tabindex="0" role="region" aria-label="Kişi ve engagement saatleri"></div></div></section>{% endif %}
+{% if current_user.is_admin() and columns and rows %}{% include "_team_booking_menu.html" %}{% endif %}
+<section id="team-jobly" hidden aria-label="Jobly"><p class="availability-note" id="jobly-display-note">Aynı haftaya denk gelen işler tek kutuda gösterilir. Bir işin üstüne gelince haftalık saat ve kesintisiz bloğun toplamı görünür.</p><p id="jobly-hour-detail" class="availability-note" aria-live="polite"></p><div class="gantt-outer"><div class="gantt-table-container" id="team-jobly-scroll" tabindex="0" role="region" aria-label="Jobly tablosu"></div></div></section>
+<div id="av-popup" class="cell-popup" role="dialog" aria-labelledby="av-popup-title">
+  <div class="cell-popup-header"><span id="av-popup-title">Booking detayı</span>
+    <button type="button" class="cell-popup-close" id="av-popup-close" aria-label="Kapat">&times;</button>
+  </div>
+  <div id="av-detail-content" class="cell-popup-body"></div>
+</div>
+{% for row in rows %}{% for cell in row.cells %}{% if cell.bookings %}{% set col = columns[loop.index0] %}
+<template id="av-detail-{{ row.person.id }}-{{ loop.index0 }}">
+  <p><strong>{{ row.person.name }}</strong> · {{ get_week_label(col.week) }} · {{ '%g'|format(cell.total) }} sa booking · {{ '%g'|format(cell.unallocated) }} sa dağıtılmamış</p>
+  {% for booking, allocation in cell.bookings %}
+  <form class="daily-form av-daily-form" data-pid="{{ row.person.id }}" data-eid="{{ booking.engagement_id }}" data-week="{{ col.week }}" data-weekly-hours="{{ booking.hours }}" data-booking-type="{{ booking.booking_type }}" data-booking-note="{{ booking.note or '' }}" data-block-start="{{ '1' if booking.block_start else '0' }}" data-day-capacities='{{ col.caps|tojson }}' onsubmit="saveDaily(event)">
+    <div><strong data-job-name>{{ booking.engagement.name }}</strong>{% if booking.booking_type != 'final' %} <span class="booking-kind-label">{{ booking_type_labels[booking.booking_type] }}</span>{% endif %} · {{ '%g'|format(booking.hours) }} sa haftalık · {{ '%g'|format((booking.hours - allocation.values()|sum)|round(2)) }} sa dağıtılmamış</div>
+    {% if booking.note %}<p class="av-booking-note">{{ booking.note }}</p>{% endif %}
+    <div class="av-inputs">{% for d in col.days %}<label>{{ d.strftime('%d/%m') }} <input type="number" min="0" max="24" step="0.01" value="{{ '%g'|format(allocation.get(d, 0)) }}" {% if not current_user.is_admin() %}readonly{% endif %} required></label>{% endfor %}</div>
+    {% if current_user.is_admin() %}
+    <div class="cell-popup-actions">
+      <button type="submit" class="btn btn-primary btn-sm">Dağılımı kaydet</button>
+      <button type="button" class="btn btn-outline btn-sm" data-split="even">Eşit böl</button>
+      <button type="button" class="btn btn-outline btn-sm" data-split="sequential" title="Pazartesiden başlayarak günlük kapasite kadar doldur">Sırayla böl</button>
+    </div>
+    <span role="status"></span>
+    {% endif %}
+  </form>
+  {% endfor %}
+</template>
+{% endif %}{% endfor %}{% endfor %}
+{% endblock %}
+{% block extra_js %}<script src="{{ url_for('static', filename='js/availability.js') }}"></script><script src="{{ url_for('static', filename='js/team_bookings.js') }}"></script>{% endblock %}

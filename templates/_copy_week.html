@@ -1,0 +1,10 @@
+<button class="btn btn-outline btn-sm" type="button" id="copy-week" {% if weeks|length < 2 %}disabled{% endif %}>Haftayı kopyala</button>
+<div class="cell-popup planner-panel" id="copy-popup" role="dialog" aria-label="Haftayı kopyala">
+<div class="cell-popup-header">Haftayı kopyala <button type="button" class="cell-popup-close" data-close aria-label="Kapat">&times;</button></div>
+<form id="copy-form" class="cell-popup-body" data-url="{{ url_for('copy_engagement_week',eid=engagement.id) }}">
+{% for field,label in [('source','Kaynak hafta'),('target','Hedef hafta')] %}
+<label>{{ label }} <select name="{{ field }}" class="planner-field">{% for w in weeks %}<option value="{{ w }}" {% if field == 'target' and loop.index == 2 %}selected{% endif %}>{{ w.strftime('%d/%m/%Y') }}</option>{% endfor %}</select></label>
+{% endfor %}
+<div id="copy-preview" class="planner-pick-list" aria-live="polite"></div>
+<div class="cell-popup-actions"><button type="submit" class="btn btn-outline btn-sm">Önizle</button><button id="copy-apply" type="button" class="btn btn-primary btn-sm" disabled>Kopyala</button></div>
+<p class="planner-msg" role="status"></p></form></div>

@@ -1,0 +1,12 @@
+{% if current_user.is_admin() %}
+<div class="standard-fill">
+  <label class="standard-cb-label planner-switch"><input type="checkbox" id="grid-standard" role="switch"><span class="switch-track" aria-hidden="true"></span><span>Standart</span></label>
+  <input type="number" class="standard-hours-input" id="grid-standard-hours" aria-label="Standart günlük saat" min="0" max="24" step="0.01" value="8" disabled>
+  <span class="standard-unit">h</span>
+</div>
+<div class="grid-daily-toolbar" id="grid-daily-actions">
+  <button class="btn btn-primary btn-sm" type="button" id="grid-save-days" disabled>Günlük saatleri kaydet</button>
+  <button class="btn btn-outline btn-sm" type="button" id="grid-reset-days" disabled>Geri al</button>
+</div>
+{% endif %}
+<span id="grid-day-status" role="status" class="planner-sr-status"></span>

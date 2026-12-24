@@ -1,0 +1,6 @@
+<div class="plan-type-switches" data-plan-type-switches>
+{% for kind, label in booking_type_labels.items() %}
+<label class="planner-toggle planner-switch"><input type="checkbox" role="switch" data-plan-booking-type="{{ kind }}" {% if kind in plan_types %}checked{% endif %}><span class="switch-track" aria-hidden="true"></span><span>{{ label }} saatlerini göster</span></label>
+{% endfor %}
+{% if plan_type_filter_on %}<p class="availability-note">Görünen booking’ler düzenlenebilir. Gizli booking’lerin üzerine yazılmaz.</p>{% endif %}
+</div>

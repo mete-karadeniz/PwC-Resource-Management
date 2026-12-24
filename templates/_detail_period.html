@@ -1,0 +1,8 @@
+<form method="get" class="detail-period" aria-label="Planlama dönemi">
+  <select id="detail-period-select" name="period" class="planner-field" aria-label="Planlama dönemi">
+  {% for value, label in [('plan','Tüm plan'),('year','Yıllık'),('month','Aylık'),('week','Haftalık'),('day','Günlük')] %}
+  <option value="{{ value }}" {% if period.mode == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+  <label>Tarih <input type="date" name="on" class="planner-field" value="{{ period.anchor }}" min="1900-01-01" max="2200-12-31" required></label>
+  <button type="submit" class="btn btn-outline btn-sm">Uygula</button>
+</form>
+<p class="availability-note">{% if period.mode in ('year','month') %}Seçilen dönemle kesişen planlama haftaları; saatler haftalık toplamdır.{% elif period.mode == 'week' %}{{ get_week_label(period.monday) }} · Kaydedilmiş günlük dağılım{% elif period.mode == 'day' %}{{ period.anchor.strftime('%d/%m/%Y') }} · Kaydedilmiş günlük saatler{% else %}Bir dönem ve tarihi seçip Uygula’ya bas. Seçilen tarih, bakacağın yıl, ay, hafta veya günü belirler.{% endif %}</p>

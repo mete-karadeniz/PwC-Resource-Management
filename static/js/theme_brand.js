@@ -1,0 +1,40 @@
+(() => {
+    const root = document.documentElement;
+    const allowed = new Set(['momentum', 'classic', 'graphite', 'ocean', 'teal', 'plum', 'contrast', 'ember', 'ocean-momentum']);
+    let palette='momentum';
+    try { const saved=localStorage.getItem('planner.palette'); if (allowed.has(saved)) palette=saved; } catch (_) {}
+    root.dataset.palette=palette;
+    window.applyPlannerPalette = id => {
+        if (!allowed.has(id)) return false;
+        root.dataset.palette=id;
+        try { localStorage.setItem('planner.palette',id); return true; } catch (_) { return false; }
+    };
+    const icon = document.getElementById('app-favicon');
+    if (!icon) return;
+    const fallback = icon.getAttribute('href');
+    let generation = 0;
+    try { root.dataset.theme = localStorage.getItem('theme') === 'dark' ? 'dark' : 'light'; } catch (_) {}
+    function syncBrand() {
+        const version = ++generation;
+        const url = root.dataset.theme === 'dark' ? icon.dataset.dark : icon.dataset.light;
+        const brand = document.getElementById('app-brand-mark');
+        const probe = new Image();
+        if (brand) brand.hidden = true;
+        probe.onload = () => {
+            if (version !== generation) return;
+            icon.type = 'image/png'; icon.href = url;
+            const img = document.getElementById('app-brand-mark');
+            if (img) { img.src = url; img.hidden = false; }
+        };
+        probe.onerror = () => {
+            if (version !== generation) return;
+            icon.type = 'image/svg+xml'; icon.href = fallback;
+            const img = document.getElementById('app-brand-mark');
+            if (img) { img.src = fallback; img.hidden = false; }
+        };
+        probe.src = url;
+    }
+    new MutationObserver(syncBrand).observe(root, {attributes:true, attributeFilter:['data-theme']});
+    document.addEventListener('DOMContentLoaded', syncBrand, {once:true});
+    syncBrand();
+})();

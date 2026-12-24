@@ -1,0 +1,810 @@
+// ============ THEME ============
+function getTheme(){return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'}
+function setTheme(t){document.documentElement.dataset.theme=t;try{localStorage.setItem('theme',t)}catch(_){}var i=document.getElementById('theme-icon'),tx=document.getElementById('theme-text');if(i)i.className=t==='dark'?'fas fa-sun':'fas fa-moon';if(tx)tx.textContent=t==='dark'?'Aydınlık Mod':'Gece Modu'}
+function toggleTheme(){setTheme(getTheme()==='light'?'dark':'light')}
+(function(){document.documentElement.setAttribute('data-theme',getTheme())})();
+document.addEventListener('DOMContentLoaded',function(){setTheme(getTheme())});
+
+// ============ SIDEBAR ============
+function toggleSidebar(){var sb=document.getElementById('sidebar');if(!sb)return;if(window.innerWidth<=768)sb.classList.toggle('mobile-open');else sb.classList.toggle('collapsed')}
+document.addEventListener('click',function(e){var sb=document.getElementById('sidebar');if(sb&&window.innerWidth<=768&&sb.classList.contains('mobile-open')&&!sb.contains(e.target)&&!e.target.closest('.mobile-menu-btn'))sb.classList.remove('mobile-open')});
+
+// ============ FILTER ============
+function filterManageList(q, listId) {
+    var list = document.getElementById(listId);
+    if (!list) return;
+    q = q.toLowerCase().trim();
+    var items = list.querySelectorAll('.manage-item');
+    for (var i = 0; i < items.length; i++) {
+        items[i].style.display = items[i].textContent.toLowerCase().indexOf(q) >= 0 ? '' : 'none';
+    }
+}
+
+// ============ TOAST ============
+function showToast(msg, dur) {
+    dur = dur || 2200;
+    var old = document.querySelector('.toast:not(.booking-undo)');
+    if (old) old.remove();
+    var t = document.createElement('div');
+    t.className = 'toast';
+    t.textContent = msg;
+    document.body.appendChild(t);
+    setTimeout(function() {
+        t.style.opacity = '0'; t.style.transform = 'translateX(100%)'; t.style.transition = 'all 0.3s';
+        setTimeout(function() { t.remove(); }, 300);
+    }, dur);
+}
+
+
+let selectedCells = [], dragging = false, workload = [], previewToken = 0, saving = false;
+const byId = id => document.getElementById(id);
+const formatHours = h => Number(h).toLocaleString('tr-TR', {maximumFractionDigits: 2});
+
+async function api(path, payload) {
+    const response = await fetch(path, payload === undefined ? {cache:'no-store'} : {
+        method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.success) throw new Error(data.error || 'İşlem tamamlanamadı. Tekrar deneyin.');
+    return data;
+}
+function clearSelection() {
+    for (const cell of selectedCells) cell.classList.remove('cell-selected');
+    selectedCells = [];
+}
+function addToSelection(cell) {
+    if (!selectedCells.includes(cell)) { selectedCells.push(cell); cell.classList.add('cell-selected'); }
+}
+function restoreGridScroll() {
+    const containers = Array.from(document.querySelectorAll('.gantt-table-container'));
+    const key = 'grid-scroll:' + location.pathname + location.search;
+    try {
+        const saved = JSON.parse(sessionStorage.getItem(key));
+        sessionStorage.removeItem(key);
+        if (saved) requestAnimationFrame(() => {
+            containers.forEach((el, i) => { el.scrollLeft = saved.left[i] || 0; el.scrollTop = saved.vertical?.[i] || 0; });
+            window.scrollTo(0, saved.top);
+            if (saved.engagement) {
+                const anchor = [...document.querySelectorAll('.assign-trigger')].find(el => el.dataset.engagement === saved.engagement && el.getClientRects().length);
+                const box = anchor?.closest('.gantt-table-container');
+                if (box) {
+                    const rect = box.getBoundingClientRect();
+                    const y = Math.min(rect.bottom - 24, Math.max(rect.top + 68, saved.anchorY));
+                    box.scrollTop += anchor.getBoundingClientRect().top - y;
+                }
+            }
+        });
+    } catch (_) {}
+}
+function refreshGrid(anchor = null) {
+    try { sessionStorage.setItem('grid-scroll:' + location.pathname + location.search, JSON.stringify({
+        left:Array.from(document.querySelectorAll('.gantt-table-container'), el => el.scrollLeft), vertical:Array.from(document.querySelectorAll('.gantt-table-container'), el => el.scrollTop), top:window.scrollY,
+        engagement:anchor?.dataset.engagement, anchorY:anchor?.getBoundingClientRect().top
+    })); } catch (_) {}
+    location.reload();
+}
+async function syncRenderedGrids() {
+    const response = await fetch(location.href, {cache:'no-store'});
+    if (!response.ok || response.redirected) throw new Error('Tablo güncellenemedi. Sayfayı yenile.');
+    const incoming = new DOMParser().parseFromString(await response.text(), 'text/html');
+    const fresh = [...incoming.querySelectorAll('.gantt-table')];
+    const tables = [...document.querySelectorAll('.gantt-table:not(.engagement-total-grid):not(.hourly-detail-view)')];
+    if (fresh.length !== tables.length) throw new Error('Tablo yapısı değişti. Sayfayı yenile.');
+    tables.forEach((table,t) => {
+        const selector = 'tbody .gantt-cell, .totals-row .week-total-cell';
+        const liveCells = [...table.querySelectorAll(selector)], newCells = [...fresh[t].querySelectorAll(selector)];
+        if (liveCells.length !== newCells.length || liveCells.some((cell,i) => ['personId','engagementId','week'].some(key => cell.dataset[key] !== newCells[i].dataset[key]))) return;
+        const views = dailyExpanded.get(table), expanded = new Map();
+        if (views) for (const [week, view] of views) for (const item of view.items) expanded.set(item.cell, {week,view,item});
+        const container = table.closest('.gantt-table-container'), left = container.scrollLeft, top = container.scrollTop;
+        liveCells.forEach((cell,i) => {
+            const next = newCells[i], entry = expanded.get(cell);
+            for (const [key,value] of Object.entries(next.dataset)) cell.dataset[key] = value;
+            if (!next.hasAttribute('data-av-key')) delete cell.dataset.avKey;
+            cell.title = next.title;
+            if (cell.hasAttribute('aria-label') && cell.dataset.personId) cell.setAttribute('aria-label', cell.dataset.week + ' — ' + cell.dataset.hours + ' saat' + (Number(cell.dataset.bookingMissing)>0 ? ' · '+formatHours(cell.dataset.bookingMissing)+' saat henüz günlere dağıtılmadı' : ''));
+            if (entry) {
+                entry.item.className = next.className;
+                cell.classList.toggle('booking-unallocated', next.classList.contains('booking-unallocated'));
+                entry.item.children = [...next.childNodes];
+                if (cell.classList.contains('week-expanded-total')) cell.replaceChildren(...entry.item.children.map(node => node.cloneNode(true)));
+                else if (cell.hasAttribute('data-av-daily') && !cell.classList.contains('grid-day-pending')) cell.replaceChildren(viewDayCell(cell, entry.week, entry.view.data));
+                else if (cell.dataset.personId) {
+                    const key = dayKey(cell.dataset.personId, cell.dataset.engagementId, entry.week);
+                    const record = entry.view.data.rows?.[cell.dataset.personId + ':' + cell.dataset.engagementId];
+                    if (record) refreshDailyRow(table,entry.week,key,dailyDirty.get(key)?.daily || record.daily);
+                }
+            } else {
+                cell.className = next.className;
+                cell.replaceChildren(...next.childNodes);
+            }
+        });
+        container.scrollLeft = left; container.scrollTop = top;
+    });
+    window.restoreGridCopyHighlight?.();
+    window.refreshEngagementTotals?.(incoming);
+    return incoming;
+}
+function openCellEdit(cell) {
+    if (!IS_ADMIN || saving || cell.closest('[data-read-only]') || cell.classList.contains('grid-expanded-cell')) return;
+    if (selectedCells.includes(cell) && byId('cell-popup').style.display === 'block') return;
+    clearSelection(); addToSelection(cell); openMultiCellEdit();
+}
+const bookingTypeNames = {final:'Final',ghost:'Ghost',stock:'Stok sayımı'};
+let editorNoteChanged = false;
+function bookingDefaultType() {
+    try { const value = sessionStorage.getItem('planner.bookingType'); if (Object.hasOwn(bookingTypeNames,value)) return value; } catch (_) {}
+    return 'final';
+}
+function cellBookingMeta(cell) {
+    return {booking_type:cell.dataset.bookingType || 'final', note:cell.dataset.bookingNote || null};
+}
+function setupBookingMetadata(records) {
+    const type = byId('cell-booking-type'), note = byId('cell-booking-note');
+    const types = new Set(records.map(r => r.booking_type)), notes = new Set(records.map(r => r.note || ''));
+    type.value = types.size > 1 ? 'keep' : records[0].booking_type;
+    note.value = notes.size === 1 ? (records[0].note || '') : '';
+    note.placeholder = notes.size > 1 ? 'Birden fazla not · yazmazsan korunur' : 'Kısa not ekle…';
+    editorNoteChanged = false;
+}
+function bookingViewScope() {
+    const kinds=window.planVisibleBookingTypes?.();
+    return kinds && kinds.length<3 ? {visible_types:kinds} : {};
+}
+function bookingMetaEdits() {
+    const type = byId('cell-booking-type').value;
+    return {...(type !== 'keep' ? {booking_type:type} : {}), ...(editorNoteChanged ? {note:byId('cell-booking-note').value} : {})};
+}
+document.addEventListener('DOMContentLoaded', () => {
+    byId('cell-booking-note')?.addEventListener('input', () => { editorNoteChanged = true; });
+    byId('cell-booking-type')?.addEventListener('change', event => {
+        try { if (event.target.value !== 'keep') sessionStorage.setItem('planner.bookingType',event.target.value); } catch (_) {}
+    });
+});
+async function openMultiCellEdit() {
+    if (!selectedCells.length || saving) return;
+    editingDay = null;
+    setBookingEditorMode(false);
+    const first = selectedCells[0], input = byId('cell-hours');
+    const token = ++previewToken;
+    workload = [];
+    input.value = first.dataset.hours || '0';
+    setupBookingMetadata(selectedCells.map(cell => Number(cell.dataset.hours)>0 ? cellBookingMeta(cell) : {booking_type:bookingDefaultType(),note:null}));
+    byId('cell-popup-title').textContent = selectedCells.length + ' hafta seçili';
+    byId('booking-workload').textContent = 'Diğer booking’ler yükleniyor…';
+    byId('cell-save').disabled = byId('cell-clear').disabled = true;
+    showBookingEditor(selectedCells[selectedCells.length-1]);
+    const params = new URLSearchParams({person_id:first.dataset.personId, engagement_id:first.dataset.engagementId});
+    for (const cell of selectedCells) params.append('week', cell.dataset.week);
+    try {
+        if(bookingViewScope().visible_types)params.set('types',bookingViewScope().visible_types.join(','));
+        const data = await api('/api/booking/workload?' + params.toString());
+        if (token !== previewToken) return;
+        if(data.weeks.some(row=>row.hidden)){
+            byId('booking-workload').textContent='Seçimde filtreyle gizlenmiş bir booking var. Tipini görünür yapıp tekrar dene.';
+            repositionBookingEditor();return;
+        }
+        workload = data.weeks;
+        byId('cell-popup-title').textContent = data.person + ' · ' + data.engagement;
+        byId('cell-save').disabled = byId('cell-clear').disabled = false;
+        renderWorkload();
+    } catch (err) { if (token === previewToken) { byId('booking-workload').textContent = err.message; repositionBookingEditor(); } }
+}
+function renderWorkload() {
+    if (!workload.length) return;
+    const target = byId('booking-workload'), input = byId('cell-hours');
+    const scrollTop = target.scrollTop;
+    target.replaceChildren();
+    for (const row of workload) {
+        const box = document.createElement('div'), title = document.createElement('strong'), detail = document.createElement('div');
+        const total = Math.round((row.total + Number(input.value)) * 100) / 100;
+        const gap = Math.round((row.capacity - total) * 100) / 100;
+        box.className = gap < 0 ? 'load-red' : row.capacity > 0 && total >= row.capacity * .85 ? 'load-yellow' : 'load-green';
+        title.textContent = row.label + ': ' + formatHours(total) + ' / ' + formatHours(row.capacity) + ' sa · ' + formatHours(Math.abs(gap)) + (gap < 0 ? ' sa aşım' : ' sa boş');
+        detail.textContent = 'Mevcut bu iş: ' + formatHours(row.own) + ' sa. Diğer işler: ' + (row.others.map(b => b.name + ' (' + formatHours(b.hours) + ' sa)').join(', ') || 'yok');
+        box.append(title, detail);
+        if (row.unallocated > 0) {
+            const note = document.createElement('p');
+            note.textContent = 'Bu hafta ' + formatHours(row.unallocated) + ' sa henüz günlere dağıtılmadı; görünen günlük boşluk kesin değil.';
+            box.append(note);
+        }
+        target.append(box);
+    }
+    target.scrollTop = scrollTop;
+    repositionBookingEditor();
+}
+function closeCellPopup() {
+    if (saving) return;
+    const oldGrid = editingDay?.closest('.gantt-table-container');
+    previewToken++; workload = []; editingDay = null; byId('cell-popup').style.display = 'none'; clearSelection();
+    oldGrid?.dispatchEvent(new Event('refresh-daily-viewport'));
+}
+async function saveCellEdit() {
+    const field = byId('cell-hours');
+    if (saving || dailySaving || !workload.length) return;
+    if (editingDay) {
+        if (!field.value || !field.checkValidity()) { field.reportValidity(); return; }
+        const tile = editingDay;
+        applyDay(tile, Number(field.value), bookingMetaEdits());
+        closeCellPopup(); tile.focus({preventScroll:true});
+        return;
+    }
+    if (!selectedCells.length) return;
+    if (dailyDirty.size || dailySaving) { showToast('Önce günlük değişiklikleri kaydet veya geri al.'); return; }
+    if (!field.value || !field.checkValidity()) { field.reportValidity(); return; }
+    saving = true; byId('cell-save').disabled = byId('cell-clear').disabled = true;
+    try {
+        const result = await api('/api/booking/bulk', {bookings:selectedCells.map(cell => ({person_id:Number(cell.dataset.personId),
+            engagement_id:Number(cell.dataset.engagementId), week_start:cell.dataset.week, hours:Number(field.value), ...bookingMetaEdits(), ...bookingViewScope()}))});
+        try { const fresh = await syncRenderedGrids(); window.syncAvailabilityDetails?.(fresh); }
+        catch (_) { showToast('Kaydedildi. Güncel tablo için sayfayı yenile.', 5000); }
+        showBookingUndo(result.undo_token);
+        saving = false; closeCellPopup();
+    } catch (err) { showToast(err.message, 5000); }
+    finally { saving = false; byId('cell-save').disabled = byId('cell-clear').disabled = false; }
+}
+function clearCell() { byId('cell-hours').value = '0'; saveCellEdit(); }
+const selectedAssignees = new Set();
+let assignAnchor = null, assignToken = 0, assignData = null, assignSaving = false;
+function closeAssign(restoreFocus = false) {
+    if (!assignAnchor || assignSaving) return;
+    const anchor = assignAnchor;
+    assignToken++; assignAnchor = null; assignData = null;
+    byId('assign-popup').style.display = 'none';
+    anchor.setAttribute('aria-expanded', 'false');
+    if (restoreFocus) anchor.focus({preventScroll:true});
+}
+async function openAssign(button) {
+    if (assignSaving || saving) return;
+    if (dailyDirty.size || dailySaving) { showToast('Önce günlük değişiklikleri kaydet veya geri al.'); return; }
+    if (assignAnchor === button) { closeAssign(true); return; }
+    closeAssign(); closeCellPopup();
+    const popup = byId('assign-popup'), form = byId('assign-form');
+    assignAnchor = button; button.setAttribute('aria-expanded','true');
+    const token = ++assignToken;
+    form.reset(); byId('assign-name').textContent = button.dataset.name;
+    selectedAssignees.clear();
+    byId('assign-person').replaceChildren();
+    byId('assign-status').textContent = 'Kişiler yükleniyor…';
+    byId('assign-submit').disabled = true;
+    positionCellPopup(popup, button);
+    byId('assign-filter').focus({preventScroll:true});
+    try {
+        const data = await api('/api/engagement/' + button.dataset.engagement + '/people-options');
+        if (token !== assignToken) return;
+        assignData = data; filterAssign();
+    } catch (err) { if (token === assignToken) byId('assign-status').textContent = err.message; }
+}
+function filterAssign() {
+    if (!assignData || assignSaving) return;
+    const showAll = byId('assign-all').checked, list = byId('assign-person');
+    const q = byId('assign-filter').value.trim().toLocaleLowerCase('tr-TR');
+    const {people, unit} = assignData;
+    const options = people.filter(p => (showAll || p.units.includes(unit)) &&
+        (p.name + ' ' + p.title).toLocaleLowerCase('tr-TR').includes(q));
+    list.replaceChildren();
+    for (const p of options) {
+        const label = document.createElement('label'), check = document.createElement('input');
+        label.className = 'planner-pick-option'; check.type = 'checkbox'; check.value = p.id;
+        check.checked = selectedAssignees.has(p.id);
+        label.append(check, document.createTextNode(`${p.name} — ${p.title}${showAll && p.units.length ? ' · ' + p.units.join(', ') : ''}`));
+        list.append(label);
+    }
+    if (!options.length) list.textContent = q ? 'Aramana uygun kişi yok.' : showAll ? 'Eklenebilecek aktif kişi yok.' : 'Bu ünitede eklenebilecek kişi yok.';
+    syncAssignSelection(); positionCellPopup(byId('assign-popup'), assignAnchor);
+}
+function syncAssignSelection() {
+    const count = selectedAssignees.size, button = byId('assign-submit');
+    button.disabled = assignSaving || !count || count > 100;
+    byId('assign-status').textContent = count > 100 ? 'En fazla 100 kişi seçebilirsin.' : count ? count + ' kişi seçildi' : 'Henüz kişi seçilmedi.';
+}
+
+async function saveDaily(event) {
+    event.preventDefault();
+    const form = event.currentTarget, button = form.querySelector('button[type=submit]'), status = form.querySelector('[role=status]');
+    if (!button || button.disabled) return;
+    const inputs = [...form.querySelectorAll('.av-inputs input')];
+    const controls = [button, ...inputs, ...form.querySelectorAll('[data-split]')];
+    const hours = inputs.map(input => Number(input.value));
+    controls.forEach(control => { control.disabled = true; });
+    status.textContent = 'Kaydediliyor…';
+    try {
+        const result = await api('/api/booking/daily', {person_id:Number(form.dataset.pid), engagement_id:Number(form.dataset.eid),
+            week_start:form.dataset.week, hours});
+        status.textContent = 'Kaydedildi.';
+        showBookingUndo(result.undo_token);
+        try {
+            const fresh = await syncRenderedGrids();
+            window.syncAvailabilityDetails?.(fresh);
+        } catch (_) { showToast('Kaydedildi. Güncel tablo için sayfayı yenile.', 5000); }
+    } catch (err) { status.textContent = err.message; }
+    finally { controls.forEach(control => { control.disabled = false; }); }
+}
+async function saveWeeklyLimits(event) {
+    event.preventDefault();
+    const form = event.currentTarget, status = form.querySelector('[role=status]'), button = form.querySelector('button');
+    status.textContent = 'Kaydediliyor…'; button.disabled = true;
+    try { await api('/api/weekly-limits', {limits:Array.from(form.querySelectorAll('input'), input => Number(input.value))}); status.textContent = 'Kapasite ayarları kaydedildi.'; }
+    catch (err) { status.textContent = err.message; }
+    finally { button.disabled = false; }
+}
+document.addEventListener('DOMContentLoaded', () => {
+    const editableWeekly = '.gantt-cell[data-person-id]:not(.grid-expanded-cell)';
+    if (IS_ADMIN) {
+        for (const table of document.querySelectorAll('.gantt-table:not([data-read-only])')) {
+            for (const cell of table.querySelectorAll(editableWeekly)) {
+                cell.tabIndex = 0; cell.setAttribute('role', 'button');
+                cell.setAttribute('aria-label', cell.dataset.week + ' — ' + cell.dataset.hours + ' saat' + (Number(cell.dataset.bookingMissing)>0 ? ' · '+formatHours(cell.dataset.bookingMissing)+' saat henüz günlere dağıtılmadı' : ''));
+            }
+            table.addEventListener('mousedown', e => {
+                const cell = e.target.closest(editableWeekly);
+                if (!cell || e.button !== 0 || saving) return;
+                e.preventDefault(); clearSelection(); addToSelection(cell); dragging = true;
+            });
+            table.addEventListener('mouseover', e => {
+                if (!dragging) return;
+                const cell = e.target.closest(editableWeekly), first = selectedCells[0];
+                if (cell && first && first.closest('table') === table && cell.dataset.personId === first.dataset.personId && cell.dataset.engagementId === first.dataset.engagementId) addToSelection(cell);
+            });
+            table.addEventListener('keydown', e => {
+                if (e.target.matches(editableWeekly) && (e.key === 'Enter' || e.key === ' ')) {
+                    e.preventDefault(); e.stopPropagation(); openCellEdit(e.target);
+                }
+            });
+        }
+    }
+    document.addEventListener('mouseup', () => { if (dragging) { dragging = false; openMultiCellEdit(); } });
+    document.addEventListener('mousedown', e => {
+        if (!e.target.closest('#cell-popup, .gantt-cell')) closeCellPopup();
+    });
+    document.addEventListener('keydown', e => {
+        if (e.key === 'Escape') closeCellPopup();
+        if (e.key === 'Enter' && e.target === byId('cell-hours')) { e.preventDefault(); saveCellEdit(); }
+    });
+    byId('assign-filter')?.addEventListener('input', filterAssign);
+    byId('assign-all')?.addEventListener('change', filterAssign);
+    byId('assign-person')?.addEventListener('change', event => {
+        if (!event.target.matches('input[type=checkbox]')) return;
+        const pid = Number(event.target.value);
+        if (event.target.checked) selectedAssignees.add(pid); else selectedAssignees.delete(pid);
+        syncAssignSelection();
+    });
+    document.addEventListener('pointerdown', e => { if (!e.target.closest('#assign-popup, .assign-trigger')) closeAssign(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && assignAnchor) closeAssign(true); });
+    const repositionAssign = () => { if (assignAnchor) positionCellPopup(byId('assign-popup'), assignAnchor); };
+    window.addEventListener('resize', repositionAssign);
+    window.addEventListener('scroll', repositionAssign, {capture:true, passive:true});
+    byId('assign-form')?.addEventListener('submit', async event => {
+        event.preventDefault();
+        const submit = byId('assign-submit'), status = byId('assign-status');
+        if (!assignAnchor || !assignData || !selectedAssignees.size || selectedAssignees.size > 100 || assignSaving) return;
+        const eid = assignAnchor.dataset.engagement;
+        const controls = [...event.currentTarget.querySelectorAll('input')];
+        controls.forEach(input => { input.disabled = true; });
+        assignSaving = true; submit.disabled = true; status.textContent = 'Ekleniyor…';
+        try {
+            await api('/api/engagement/' + eid + '/add-person', {person_ids:[...selectedAssignees]});
+            rememberExpandedDays(); refreshGrid(assignAnchor);
+        } catch (err) { status.textContent = err.message; }
+        finally { assignSaving = false; controls.forEach(input => { input.disabled = false; }); submit.disabled = !selectedAssignees.size; }
+    });
+});
+
+// Inline daily grid. Opening/closing only changes the view; writes require explicit save.
+const dailyDirty = new Map(), dailyExpanded = new Map(), openingWeeks = new Set();
+let dailyPainting = null, dailySaving = false, editingDay = null;
+const dayNames = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum'];
+const dayKey = (pid, eid, week) => pid + ':' + eid + ':' + week;
+const daySum = hours => Math.round(hours.reduce((a,b) => a+b, 0) * 100) / 100;
+function dailyStatus(text) { const status = byId('grid-day-status'); if (status) status.textContent = text; if (text && !['Kaydedildi.', 'Kaydediliyor…'].includes(text) && !text.endsWith('satır kaydedilmeyi bekliyor.')) showToast(text, 4500); }
+function syncDailyControls() {
+    if (!byId('grid-save-days')) return;
+    byId('grid-save-days').disabled = dailySaving || !dailyDirty.size;
+    byId('grid-reset-days').disabled = dailySaving || !dailyDirty.size;
+}
+function refreshDailyRow(table, week, key, values) {
+    const view = dailyExpanded.get(table)?.get(week);
+    const cell = view?.rows.get(key);
+    if (!cell) return;
+    const meta = dailyDirty.get(key) || cellBookingMeta(cell);
+    cell.querySelectorAll('.day-cell[data-index]').forEach((tile, i) => renderDayTile(tile, values[i], meta));
+}
+function updateDay(cell, i, value, edits = {}, allDays = null) {
+    if (dailySaving || saving || !Number.isFinite(value) || value < 0 || value > 24) return;
+    const {personId, engagementId, week} = cell.dataset;
+    const key = dayKey(personId, engagementId, week);
+    const rows = dailyExpanded.get(cell.closest('table')).get(week).data.rows;
+    const original = rows[personId + ':' + engagementId] || {weekly:0, daily:[0,0,0,0,0]};
+    const pending = dailyDirty.get(key), original_meta = pending?.original_meta || cellBookingMeta(cell);
+    const current = pending?.daily.slice() || original.daily.slice();
+    const booking_type = edits.booking_type ?? pending?.booking_type ?? (original.weekly ? original_meta.booking_type : bookingDefaultType());
+    const note = Object.hasOwn(edits,'note') ? edits.note.trim() || null : pending ? pending.note : original_meta.note;
+    if (allDays) current.splice(0,5,...allDays);
+    else current[i] = Math.round(value * 100) / 100;
+    if (current.every((h,k) => h === original.daily[k]) && (!original.weekly || (booking_type === original_meta.booking_type && note === original_meta.note))) dailyDirty.delete(key);
+    else dailyDirty.set(key, {person_id:Number(personId), engagement_id:Number(engagementId), week_start:week, daily:current, original, original_meta, booking_type, note});
+    for (const table of dailyExpanded.keys()) {
+        refreshDailyRow(table, week, key, current);
+    }
+    syncDailyControls(); dailyStatus(dailyDirty.size ? dailyDirty.size + ' satır kaydedilmeyi bekliyor.' : '');
+}
+function renderDayTile(tile, value, meta = null) {
+    tile.dataset.hours = String(value);
+    tile.textContent = value ? formatHours(value) : '';
+    tile.classList.toggle('day-has-hours', value > 0);
+    tile.classList.toggle('day-green', value > 0);
+    const kind = meta?.booking_type || 'final';
+    for (const type of Object.keys(bookingTypeNames)) tile.classList.toggle('booking-type-'+type, Boolean(value && type === kind));
+    tile.classList.toggle('booking-has-note', Boolean(value && meta?.note));
+    const typeLabel = value && kind !== 'final' ? ' · '+bookingTypeNames[kind] : '';
+    const noteLabel = value && meta?.note ? ' · Booking notu var' : '';
+    tile.setAttribute('aria-label', tile.dataset.label + ': ' + formatHours(value) + ' saat' + typeLabel + noteLabel);
+    if (meta) tile.title = formatHours(value) + ' saat' + typeLabel + noteLabel;
+}
+function applyDay(tile, value, meta) {
+    updateDay(tile.closest('.grid-expanded-cell'), Number(tile.dataset.index), value, meta);
+}
+function paintDay(tile) {
+    const standard = byId('grid-standard-hours');
+    if (!standard.value || !standard.checkValidity()) { standard.reportValidity(); return; }
+    applyDay(tile, Number(standard.value));
+}
+function splitGridWeeklyHours(cents, limits, sequential) {
+    if (!Number.isSafeInteger(cents) || cents<=0 || limits.length!==5) return null;
+    if (!sequential) return limits.map((_,i)=>Math.floor(cents/5)+(i<cents%5?1:0));
+    if (limits.some(h=>!Number.isSafeInteger(h)||h<0) || limits.reduce((a,b)=>a+b,0)<cents) return null;
+    return limits.map(limit=>{const hours=Math.min(cents,limit);cents-=hours;return hours;});
+}
+document.addEventListener('DOMContentLoaded',()=>{
+    byId('grid-split-actions')?.addEventListener('click',event=>{
+        const button=event.target.closest('[data-grid-split]'), tile=editingDay;
+        if(!button||!tile||dailySaving||saving)return;
+        const cell=tile.closest('.grid-expanded-cell'), {personId,engagementId,week}=cell.dataset;
+        const view=dailyExpanded.get(cell.closest('table'))?.get(week);
+        const original=view?.data.rows?.[personId+':'+engagementId];
+        if(!original?.weekly){showToast('Önce bu haftanın booking saatini gir.');return;}
+        const sequential=button.dataset.gridSplit==='sequential';
+        const limits=view.data.capacities.map(h=>Math.min(2400,Math.round(h*100)));
+        const split=splitGridWeeklyHours(Math.round(original.weekly*100),limits,sequential);
+        if(!split||split.some(h=>h>2400)){
+            showToast(sequential?'Saatler günlük kapasitelere sığmıyor. Dağılım değiştirilmedi.':'Saatler günlük giriş limitini aşıyor. Dağılım değiştirilmedi.');return;
+        }
+        // Spread only after validating every day, preserving staged type and note.
+        updateDay(cell,0,split[0]/100,bookingMetaEdits(),split.map(h=>h/100));
+        closeCellPopup(); tile.focus({preventScroll:true});
+        showToast('Dağılım hazır. Günlük saatleri kaydet’e bas.');
+    });
+});
+function setBookingEditorMode(daily) {
+    const splits=byId('grid-split-actions'); if(splits)splits.hidden=!daily;
+    byId('cell-hours').max = daily ? '24' : '168';
+    byId('cell-hours-label').textContent = daily ? 'Günlük booking saati' : 'Haftalık booking saati';
+    byId('cell-save').textContent = daily ? 'Uygula' : 'Kaydet';
+}
+function positionCellPopup(popup, anchor) {
+    const rect=anchor.getBoundingClientRect(), margin=8;
+    popup.style.display='block';
+    const {width,height}=popup.getBoundingClientRect();
+    const scale=popup.offsetWidth ? width/popup.offsetWidth : 1;
+    const right=rect.right+margin, left=rect.left-width-margin;
+    const x=right+width<=innerWidth-margin ? right : left>=margin ? left : rect.left;
+    popup.style.left=(Math.max(margin,Math.min(x,innerWidth-width-margin))/scale)+'px';
+    popup.style.top=(Math.max(margin,Math.min(rect.top,innerHeight-height-margin))/scale)+'px';
+}
+function repositionBookingEditor() {
+    const anchor = editingDay || selectedCells[selectedCells.length - 1];
+    if (anchor?.isConnected && byId('cell-popup').style.display === 'block') {
+        positionCellPopup(byId('cell-popup'), anchor);
+    }
+}
+function showBookingEditor(anchor) {
+    closeAssign();
+    positionCellPopup(byId('cell-popup'), anchor);
+    byId('cell-hours').focus({preventScroll:true});
+    byId('cell-hours').select();
+}
+async function openDayEditor(tile) {
+    if (dailySaving || saving) return;
+    closeCellPopup();
+    editingDay = tile;
+    setBookingEditorMode(true);
+    const token = ++previewToken;
+    const cell = tile.closest('.grid-expanded-cell');
+    const {personId, engagementId, week} = cell.dataset;
+    const day = Number(tile.dataset.index), ownId = Number(engagementId);
+    byId('cell-popup-title').textContent = tile.dataset.label;
+    byId('cell-hours').value = tile.dataset.hours;
+    const staged = dailyDirty.get(dayKey(personId, engagementId, week));
+    setupBookingMetadata([staged || (Number(cell.dataset.hours) > 0 ? cellBookingMeta(cell) : {booking_type:bookingDefaultType(),note:null})]);
+    byId('booking-workload').textContent = 'O günün booking’leri yükleniyor…';
+    byId('cell-save').disabled = byId('cell-clear').disabled = true;
+    showBookingEditor(tile);
+    const params = new URLSearchParams({person_id:personId, engagement_id:engagementId, week_start:week, day});
+    const pending = [...dailyDirty.values()].filter(row => row.person_id === Number(personId) && row.week_start === week);
+    pending.forEach(row => params.append('pending', row.engagement_id));
+    try {
+        if(bookingViewScope().visible_types)params.set('types',bookingViewScope().visible_types.join(','));
+        const data = await api('/api/booking/day-workload?' + params.toString());
+        if (token !== previewToken) return;
+        if(data.hidden){byId('booking-workload').textContent='Bu hücrede filtreyle gizlenmiş bir booking var.';repositionBookingEditor();return;}
+        const entries = new Map(data.entries.map(row => [row.id,row]));
+        for (const row of pending) {
+            const before = daySum(row.original.daily), after = daySum(row.daily);
+            const unallocated = Math.max(0, Math.round((row.original.weekly - before - Math.max(0, after - before))*100)/100);
+            const name = entries.get(row.engagement_id)?.name || data.pending_names[row.engagement_id] || 'Diğer engagement';
+            entries.set(row.engagement_id, {name, hours:row.daily[day], unallocated});
+        }
+        const others = [...entries].filter(([id,row]) => id !== ownId && row.hours > 0).map(([,row]) => row);
+        workload = [{label:tile.dataset.label, capacity:data.capacity, own:Number(tile.dataset.hours), others,
+                     total:daySum(others.map(row => row.hours)), unallocated:daySum([...entries.values()].map(row => row.unallocated))}];
+        byId('cell-popup-title').textContent = data.person + ' · ' + data.engagement;
+        byId('cell-save').disabled = byId('cell-clear').disabled = false;
+        renderWorkload();
+    } catch (err) { if (token === previewToken) { byId('booking-workload').textContent = err.message; repositionBookingEditor(); } }
+}
+function markBookingMissing(cell, value) {
+    const h=Number(value||0); cell.classList.toggle('booking-unallocated',h>.005);
+    if(h>.005){const label=formatHours(h)+' saat henüz günlere dağıtılmadı';
+        if(!cell.title.includes(label))cell.title=[cell.title,label].filter(Boolean).join(' · ');
+        if(!cell.hasAttribute('aria-label'))cell.setAttribute('aria-label',label);
+    }
+}
+function viewDayCell(cell, week, data) {
+    const wrapper = document.createElement('div'); wrapper.className = 'day-cells-container';
+    if (cell.hasAttribute('data-av-daily')) {
+        const hours = JSON.parse(cell.dataset.avDaily), colors = JSON.parse(cell.dataset.avColors);
+        const unallocated = Number(cell.dataset.avUnallocated);
+        const detail = cell.dataset.avKey;
+        markBookingMissing(cell,unallocated);
+        for (let i=0; i<5; i++) {
+            const tile = document.createElement(detail && hours[i] ? 'button' : 'div');
+            tile.className = 'day-cell'; tile.dataset.label = dayNames[i] + ' ' + data.days[i];
+            renderDayTile(tile, hours[i]);
+            if (hours[i]) { tile.classList.remove('day-green'); tile.classList.add('day-' + colors[i]); }
+            if (unallocated > 0) tile.title = formatHours(unallocated) + ' saat henüz günlere dağıtılmadı';
+            if (tile.tagName === 'BUTTON') { tile.type = 'button'; tile.dataset.detail = detail; }
+            else tile.classList.add('grid-day-read');
+            wrapper.append(tile);
+        }
+        return wrapper;
+    }
+    const {personId, engagementId} = cell.dataset;
+    const key = dayKey(personId, engagementId, week);
+    const original = data.rows[personId + ':' + engagementId] || {weekly:0, daily:[0,0,0,0,0]};
+    const values = dailyDirty.get(key)?.daily || original.daily;
+    const unallocated = Math.round((original.weekly - daySum(original.daily)) * 100) / 100;
+    if(cell.hasAttribute('data-booking-missing')) markBookingMissing(cell,unallocated);
+    if (unallocated > 0) wrapper.title = formatHours(unallocated) + ' sa henüz günlere dağıtılmadı.';
+    for (let i=0; i<5; i++) {
+        const editable = Boolean(personId && IS_ADMIN && !cell.closest('[data-read-only]'));
+        const tile = document.createElement(editable ? 'button' : 'div');
+        tile.className = 'day-cell'; tile.dataset.index = i;
+        tile.dataset.label = dayNames[i] + ' ' + data.days[i];
+        renderDayTile(tile, values[i], dailyDirty.get(key) || cellBookingMeta(cell));
+        if (editable) {
+            tile.type = 'button';
+            tile.classList.add('grid-editable-day');
+        } else tile.classList.add('grid-day-read');
+        wrapper.append(tile);
+    }
+    return wrapper;
+}
+const gridColumnCache = new WeakMap();
+function gridColumns(table) {
+    if (gridColumnCache.has(table)) return gridColumnCache.get(table);
+    const heads = [...table.querySelectorAll('.week-header-row .week-cell')];
+    const months = [...table.querySelectorAll('.month-row .month-cell')];
+    const keys = [...new Set(heads.map(h => h.dataset.week.slice(0,7)))];
+    const totals = [...table.querySelectorAll('.totals-row .week-total-cell')];
+    const result = new Map(heads.map((h,i) => [h,{month:months[keys.indexOf(h.dataset.week.slice(0,7))],total:totals[i],cells:[]}]));
+    for (const row of table.querySelectorAll('tbody tr.gantt-row')) {
+        row.querySelectorAll('.gantt-cell').forEach((cell,i) => { if (heads[i]) result.get(heads[i]).cells.push(cell); });
+    }
+    gridColumnCache.set(table,result);
+    return result;
+}
+const lazyGridObservers = new WeakMap();
+function lazyGridObserver(table) {
+    if (lazyGridObservers.has(table)) return lazyGridObservers.get(table);
+    const root = table.closest('.gantt-table-container');
+    const visibleColumns = new Set(), visibleRows = new Set(), mounted = new Set();
+    let frame = 0;
+    function refresh() {
+        frame = 0;
+        const wanted = new Map();
+        const views = dailyExpanded.get(table);
+        for (const head of visibleColumns) {
+            const week = head.dataset.week, view = views?.get(week);
+            if (!view?.lazy) continue;
+            for (const row of visibleRows) {
+                const cell = view.lazyCells.get(row);
+                if (cell) wanted.set(cell, {week,view});
+            }
+        }
+        const focused = document.activeElement;
+        for (const cell of mounted) {
+            if (wanted.has(cell)) continue;
+            const view = views?.get(cell.dataset.lazyWeek);
+            if (!view?.lazy || !cell.classList.contains('grid-expanded-cell')) { mounted.delete(cell); continue; }
+            const activePopup = editingDay?.closest('td') === cell || window.availabilityDetailAnchor?.() === cell;
+            if (activePopup || cell.contains(focused) || (dailyPainting && cell.matches(':hover'))) continue;
+            cell.replaceChildren(); cell.classList.add('grid-day-pending'); mounted.delete(cell);
+        }
+        for (const [cell,{week,view}] of wanted) {
+            if (!cell.classList.contains('grid-day-pending')) continue;
+            cell.replaceChildren(viewDayCell(cell,week,view.data));
+            cell.classList.remove('grid-day-pending'); mounted.add(cell);
+        }
+    }
+    function schedule() { if (!frame) frame = requestAnimationFrame(refresh); }
+    const columns = new IntersectionObserver(entries => {
+        for (const {target,isIntersecting} of entries) {
+            if (isIntersecting) visibleColumns.add(target); else visibleColumns.delete(target);
+        }
+        schedule();
+    },{root,rootMargin:'0px 320px'});
+    const rows = new IntersectionObserver(entries => {
+        for (const {target,isIntersecting} of entries) {
+            const row = target.closest('tr');
+            if (isIntersecting) visibleRows.add(row); else visibleRows.delete(row);
+        }
+        schedule();
+    },{root,rootMargin:'96px 0px'});
+    for (const row of table.querySelectorAll('tbody tr.gantt-row')) {
+        // The sticky identifying cell remains visible even while the weeks scroll horizontally.
+        const anchor = row.querySelector(':scope > .sticky-col');
+        if (anchor) rows.observe(anchor);
+    }
+    root.addEventListener('focusout', schedule);
+    root.addEventListener('refresh-daily-viewport', schedule);
+    const controller = {observe(head) { columns.observe(head); }, unobserve(head) {
+        columns.unobserve(head); visibleColumns.delete(head); schedule();
+    }};
+    lazyGridObservers.set(table,controller);
+    return controller;
+}
+async function toggleGridWeek(button, preloaded = null, lazy = false) {
+    const head = button.closest('th'), table = head.closest('table'), week = head.dataset.week;
+    if (!week || dailySaving || saving || openingWeeks.has(button)) return;
+    closeCellPopup();
+    if (!dailyExpanded.has(table)) dailyExpanded.set(table, new Map());
+    const tableWeeks = dailyExpanded.get(table), existing = tableWeeks.get(week);
+    if (existing) {
+        if (existing.lazy) lazyGridObservers.get(table)?.unobserve(head);
+        for (const item of existing.items) {
+            item.cell.replaceChildren(...item.children); item.cell.colSpan = item.span;
+            item.cell.className = item.className;
+            if (item.tab !== null) item.cell.setAttribute('tabindex', item.tab);
+            if (item.role !== null) item.cell.setAttribute('role', item.role);
+        }
+        existing.month.colSpan -= 4; head.colSpan = 1; head.classList.remove('week-expanded-parent');
+        button.replaceChildren(...existing.closedHeading);
+        button.setAttribute('aria-expanded', 'false'); tableWeeks.delete(week); window.restoreGridCopyHighlight?.(); return;
+    }
+    openingWeeks.add(button); button.disabled = true;
+    try {
+        const data = preloaded ?? (head.dataset.days ? {days:JSON.parse(head.dataset.days), capacities:JSON.parse(head.dataset.capacities)} : await api('/api/booking/grid-days?' + new URLSearchParams({week,...(new URLSearchParams(location.search).has('types') && document.querySelector('[data-plan-type-switches]') ? {display:'1',types:new URLSearchParams(location.search).get('types')} : {})})));
+        const column = gridColumns(table).get(head);
+        if (!column?.month) throw new Error('Hafta sütunu bulunamadı.');
+        const {month, total} = column;
+        const view = {data, month, items:[], rows:new Map(), closedHeading:[...button.childNodes], lazy, lazyCells:lazy ? new Map() : null};
+        tableWeeks.set(week, view);
+        const cells = total ? [...column.cells,total] : column.cells;
+        for (const cell of cells) {
+            view.items.push({cell, span:cell.colSpan, className:cell.className, children:[...cell.childNodes], tab:cell.getAttribute('tabindex'), role:cell.getAttribute('role')});
+            cell.colSpan = 5;
+            if (cell === total) cell.classList.add('week-expanded-total');
+            else cell.className = 'gantt-cell grid-expanded-cell expanded-week-cell' + (Number(cell.dataset.bookingMissing||cell.dataset.avUnallocated)>0 ? ' booking-unallocated' : '');
+            cell.removeAttribute('tabindex'); cell.removeAttribute('role');
+            if (cell !== total) {
+                if (lazy) {
+                    cell.replaceChildren(); cell.classList.add('grid-day-pending');
+                    cell.dataset.lazyWeek = week;
+                    view.lazyCells.set(cell.closest('tr'),cell);
+                }
+                else cell.replaceChildren(viewDayCell(cell, week, data));
+                if (cell.dataset.personId) view.rows.set(dayKey(cell.dataset.personId, cell.dataset.engagementId, week), cell);
+            }
+        }
+        const labels = document.createElement('span'); labels.className = 'day-header-row';
+        dayNames.forEach((name,i) => {
+            const item = document.createElement('span'); item.className = 'day-header-item';
+            const day = document.createElement('span'); day.className = 'day-name'; day.textContent = name;
+            const date = document.createElement('span'); date.className = 'day-date'; date.textContent = data.days[i];
+            item.title = formatHours(data.capacities[i]) + ' saat kapasite';
+            item.append(day,date); labels.append(item);
+        });
+        month.colSpan += 4; head.colSpan = 5; head.classList.add('week-expanded-parent');
+        button.replaceChildren(labels);
+        button.setAttribute('aria-expanded', 'true');
+        if (lazy) lazyGridObserver(table).observe(head);
+        window.restoreGridCopyHighlight?.();
+    } catch (err) { dailyStatus(err.message); }
+    finally { button.disabled = false; openingWeeks.delete(button); }
+}
+function rememberExpandedDays() {
+    const buttons = [...document.querySelectorAll('.grid-week-toggle')];
+    try { sessionStorage.setItem('grid-days:' + location.pathname + location.search, JSON.stringify(buttons.flatMap((b,i) => b.getAttribute('aria-expanded') === 'true' ? [i] : []))); } catch (_) {}
+}
+async function restoreExpandedDays() {
+    const key = 'grid-days:' + location.pathname + location.search;
+    try {
+        const ids = JSON.parse(sessionStorage.getItem(key)) || []; sessionStorage.removeItem(key);
+        const buttons = [...document.querySelectorAll('.grid-week-toggle')];
+        const payload = byId('grid-daily-data');
+        if (payload) {
+            for (const table of document.querySelectorAll('.gantt-table')) table.classList.add('daily-viewport-grid');
+            const data = JSON.parse(payload.textContent);
+            // Each engagement table needs its own mutable daily view state.
+            for (const button of buttons) {
+                const week = button.closest('th').dataset.week;
+                const snapshot = data[week];
+                if (snapshot && button.getAttribute('aria-expanded') !== 'true') {
+                    await toggleGridWeek(button, {...snapshot, rows:{...snapshot.rows}}, typeof IntersectionObserver !== 'undefined');
+                }
+            }
+            return;
+        }
+        await Promise.all(ids.filter(i => buttons[i]).map(i => toggleGridWeek(buttons[i])));
+    } catch (_) {}
+}
+document.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('.grid-week-toggle').forEach(button => {
+        button.closest('th').addEventListener('click', () => toggleGridWeek(button));
+    });
+    document.addEventListener('mousedown', e => {
+        const tile = e.target.closest('.grid-editable-day');
+        if (!tile || e.button !== 0 || dailySaving || saving || !byId('grid-standard')?.checked) return;
+        e.preventDefault(); dailyPainting = tile.closest('tr'); paintDay(tile);
+    });
+    document.addEventListener('mouseover', e => {
+        if (!dailyPainting || !(e.buttons & 1)) return;
+        const tile = e.target.closest('.grid-editable-day');
+        if (tile && dailyPainting === tile.closest('tr')) paintDay(tile);
+    });
+    document.addEventListener('click', e => {
+        const tile = e.target.closest('.grid-editable-day');
+        if (!tile) return;
+        if (byId('grid-standard')?.checked) paintDay(tile);
+        else openDayEditor(tile);
+    });
+    window.addEventListener('mouseup', () => { dailyPainting = null; });
+    window.addEventListener('blur', () => { dailyPainting = null; });
+    byId('grid-standard')?.addEventListener('change', event => {
+        dailyPainting = null;
+        byId('grid-standard-hours').disabled = !event.target.checked;
+    });
+    byId('grid-save-days')?.addEventListener('click', async () => {
+        if (dailySaving || saving || !dailyDirty.size) return;
+        dailySaving = true; syncDailyControls(); dailyStatus('Kaydediliyor…');
+        const button = byId('grid-save-days');
+        clearTimeout(button.confirmTimer); button.classList.remove('save-confirm'); button.textContent = 'Kaydediliyor…';
+        try {
+            const result = await api('/api/booking/grid-days', {rows:[...dailyDirty.values()].map(row=>({...row,...bookingViewScope()}))});
+            for (const row of result.saved) {
+                for (const [table, weeks] of dailyExpanded) {
+                    const view = weeks.get(row.week_start);
+                    if (!view || !view.data.rows) continue;
+                    view.data.rows[row.person_id + ':' + row.engagement_id] = {weekly:row.weekly, daily:row.daily};
+                    refreshDailyRow(table, row.week_start, dayKey(row.person_id,row.engagement_id,row.week_start), row.daily);
+                }
+            }
+            dailyDirty.clear(); dailyStatus('Kaydedildi.');
+            button.textContent = 'Kaydedildi ✓'; button.classList.add('save-confirm');
+            showBookingUndo(result.undo_token);
+            button.confirmTimer = setTimeout(() => { button.textContent = 'Günlük saatleri kaydet'; button.classList.remove('save-confirm'); }, 1500);
+            try { await syncRenderedGrids(); }
+            catch (_) { dailyStatus('Kaydedildi. Güncel tablo için sayfayı yenile.'); }
+        } catch (err) { button.textContent = 'Günlük saatleri kaydet'; dailyStatus(err.message); }
+        finally { dailySaving = false; syncDailyControls(); }
+    });
+    byId('grid-reset-days')?.addEventListener('click', () => {
+        if (dailySaving) return;
+        const changes = [...dailyDirty]; dailyDirty.clear();
+        for (const [key, row] of changes) {
+            for (const table of dailyExpanded.keys()) refreshDailyRow(table, row.week_start, key, row.original.daily);
+        } syncDailyControls(); dailyStatus('Değişiklikler geri alındı.');
+    });
+    window.addEventListener('beforeunload', e => { if (dailyDirty.size) { e.preventDefault(); e.returnValue = ''; } });
+    restoreExpandedDays().finally(restoreGridScroll);
+});

@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Dashboard - Resource Planner{% endblock %}
+{% block page_title %}Dashboard{% endblock %}
+{% macro card(icon, color, value, label, note='') %}<div class="stat-card"><div class="stat-icon {{ color }}"><i class="fas {{ icon }}" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-number">{{ value }}</span><span class="stat-label">{{ label }}</span>{% if note %}<small class="dash-card-note">{{ note }}</small>{% endif %}</div></div>{% endmacro %}
+{% macro hours(value) %}{{ '%g'|format(value) }} sa{% endmacro %}
+{% block content %}
+<section class="dashboard-section"><h2 class="section-title">Genel durum</h2>
+<p class="availability-note">{% if weeks %}Booking aralığı: {{ weeks[0].strftime('%d/%m/%Y') }} – {{ plan_end.strftime('%d/%m/%Y') }}.{% else %}Planlama aralığı boş.{% endif %} Engagement ve kişi sayıları tüm workspace’e ait.</p>
+<div class="dashboard-grid">
+{{ card('fa-briefcase','purple',total_engagements,'Toplam engagement',active_engagements ~ ' aktif') }}
+{{ card('fa-calendar-check','green',staffed,'Booking’i olan engagement','Planlama aralığında') }}
+{{ card('fa-users','blue',total_people,'Aktif kişi') }}
+{{ card('fa-clock','orange',hours(planned),'Toplam planlanan booking',hours(ghost) ~ ' Ghost dahil') }}
+</div></section>
+<section class="dashboard-section"><h2 class="section-title">Bu hafta · {{ get_week_label(cw) }}</h2><p class="availability-note">Aktif ekip için planlanan saatler, Ghost dahil.</p>
+<div class="dashboard-grid">
+{{ card('fa-calendar-week','blue',hours(week_hours),'Planlanan saat') }}
+{{ card('fa-gauge','green',hours(week_capacity),'Toplam kapasite') }}
+{{ card('fa-triangle-exclamation','orange',over|length,'Kapasiteyi aşan kişi') }}
+{{ card('fa-calendar-day','purple',hours(week_missing),'Günlere dağıtılmamış') }}
+</div></section>
+<section class="dashboard-section"><h2 class="section-title">Aksiyon gerekenler</h2><div class="dash-action-grid">
+<div class="util-table-card"><div class="util-table-header"><div class="util-table-title">Kapasite aşımı</div></div><div class="util-table-container"><table class="util-table"><thead><tr><th>Kişi</th><th>Planlanan</th><th>Aşım</th></tr></thead><tbody>
+{% for r in over %}<tr><td><a href="{{ url_for('availability',focus_person=r.person.id,focus_week=cw,focus_status='over') }}">{{ r.person.name }}</a></td><td>{{ hours(r.hours) }}</td><td class="cell-red">+{{ hours(r.excess) }}</td></tr>{% else %}<tr><td colspan="3">Bu hafta kapasite aşımı yok.</td></tr>{% endfor %}</tbody></table></div></div>
+<div class="util-table-card"><div class="util-table-header"><div class="util-table-title">Günlere dağıtılmamış booking’ler</div></div><div class="util-table-container"><table class="util-table"><thead><tr><th>Kişi</th><th>Engagement</th><th>Dağıtılmamış</th></tr></thead><tbody>
+{% for r in missing %}<tr><td><a href="{{ url_for('availability',focus_person=r.person.id,focus_week=cw,focus_status='unallocated') }}">{{ r.person.name }}</a></td><td>{{ r.engagement }}</td><td>{{ hours(r.hours) }}</td></tr>{% else %}<tr><td colspan="3">Bu hafta dağıtılmamış saat yok.</td></tr>{% endfor %}</tbody></table></div></div>
+</div></section>
+<section class="dashboard-section"><h2 class="section-title">Dört haftalık ünite görünümü</h2><p class="availability-note">Bu hafta dahil. Saat ve kapasite kişinin ünite üyeliğine göre gösterilir; birden fazla üniteye bağlı kişiler her ilgili satıra dahil olduğundan satırlar toplanmamalıdır.</p>
+<div class="util-table-card"><div class="util-table-container"><table class="util-table"><thead><tr><th>Ünite</th>{% for w in upcoming %}<th>{{ get_week_label(w) }}</th>{% endfor %}</tr></thead><tbody>
+{% for unit in unit_rows %}<tr><th scope="row">{{ unit.name }} ({{ unit.short }})</th>{% for slot in unit.cells %}<td class="{{ 'cell-' ~ workload_color(slot.hours,slot.cap) if slot.hours else '' }}">{{ '%g'|format(slot.hours) }} / {{ hours(slot.cap) }}</td>{% endfor %}</tr>{% else %}<tr><td colspan="5">Aktif ünite yok.</td></tr>{% endfor %}</tbody></table></div></div></section>
+{% endblock %}

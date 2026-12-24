@@ -1,0 +1,17 @@
+{% if current_user.is_admin() %}
+<button type="button" id="profile-edit" class="btn btn-outline">Düzenle</button>
+<div id="profile-popup" class="cell-popup planner-panel" role="dialog" aria-label="Bilgileri düzenle">
+<div class="cell-popup-header">Bilgileri düzenle <button class="cell-popup-close" type="button" data-close aria-label="Kapat">&times;</button></div>
+<form class="cell-popup-body" id="profile-form" data-url="{{ url_for('edit_profile', kind=profile_kind, record_id=record.id) }}">
+<label>Ad <input class="planner-field" name="name" value="{{ record.name }}" required maxlength="{{ 100 if profile_kind == 'person' else 200 }}"></label>
+{% if profile_kind == 'person' %}
+<label>Unvan <select class="planner-field" name="title">{% if record.title not in active_titles|map(attribute='name')|list %}<option selected>{{ record.title }}</option>{% endif %}{% for title in active_titles %}<option {% if title.name == record.title %}selected{% endif %}>{{ title.name }}</option>{% endfor %}</select></label>
+<fieldset><legend>Üniteler</legend>{% for unit in active_units %}<label class="planner-toggle"><input type="checkbox" name="units" value="{{ unit.short_name }}" {% if unit.short_name in record.get_departments() %}checked{% endif %}> {{ unit.short_name }}</label>{% endfor %}</fieldset>
+{% else %}
+<label>Müşteri <input class="planner-field" name="client" value="{{ record.client or '' }}" maxlength="200"></label>
+<label>Ünite <select class="planner-field" name="unit">{% if record.category not in active_units|map(attribute='short_name')|list %}<option selected>{{ record.category }}</option>{% endif %}{% for unit in active_units %}<option {% if unit.short_name == record.category %}selected{% endif %}>{{ unit.short_name }}</option>{% endfor %}</select></label>
+<label>Durum <select class="planner-field" name="status">{% for status in ['Active','Pipeline','Completed'] %}<option {% if status == record.status %}selected{% endif %}>{{ status }}</option>{% endfor %}</select></label>
+{% endif %}
+<div class="cell-popup-actions"><button class="btn btn-primary btn-sm" type="submit">Kaydet</button></div><p class="planner-msg" role="status"></p>
+</form></div>
+{% endif %}

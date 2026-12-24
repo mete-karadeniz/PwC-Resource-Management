@@ -1,0 +1,10 @@
+<button class="btn btn-outline btn-sm" type="button" id="plan-settings" aria-haspopup="dialog" aria-expanded="false" aria-controls="plan-settings-popup"><i class="fas fa-sliders" aria-hidden="true"></i> Ayarlar</button>
+<div id="plan-settings-popup" class="cell-popup planner-settings-popup" role="dialog" aria-labelledby="plan-settings-title">
+ <div class="cell-popup-header"><span id="plan-settings-title">Plan ayarları</span><button type="button" class="cell-popup-close" data-popover-close aria-label="Kapat">&times;</button></div>
+ <div class="cell-popup-body">
+  <label class="planner-toggle planner-switch"><input type="checkbox" id="plan-assigned-only" role="switch" checked><span class="switch-track" aria-hidden="true"></span><span>Yalnızca kişi atanmış işler</span></label>
+  <label class="planner-toggle planner-switch"><input type="checkbox" id="plan-show-people" role="switch" checked><span class="switch-track" aria-hidden="true"></span><span>Kişileri göster</span></label>
+  {% if current_user.is_admin() %}<label class="planner-toggle planner-switch"><input type="checkbox" id="plan-show-replace" role="switch"><span class="switch-track" aria-hidden="true"></span><span>Değiştirme tuşunu göster</span></label>{% endif %}
+  {% include "_booking_type_switches.html" %}
+ </div>
+</div>

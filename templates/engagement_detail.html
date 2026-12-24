@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block title %}{{ engagement.name }} - Resource Planner{% endblock %}
+{% block page_title %}{{ engagement.name }}{% endblock %}
+
+{% block content %}
+<div class="detail-header">
+    <div class="detail-avatar eng-avatar"><i class="fas fa-briefcase"></i></div>
+    <div class="detail-info">
+        <h2>{{ engagement.name }}</h2>
+        <p>
+            {{ engagement.client }}
+            &middot;
+            <span class="badge badge-unit">{{ engagement.category }}</span>
+            <span class="badge badge-{{ 'success' if engagement.status == 'Active' else 'warning' if engagement.status == 'Pipeline' else 'default' }}">
+                {{ engagement.status }}
+            </span>
+        </p>
+    </div>
+    {% with profile_kind="engagement", record=engagement %}{% include "_profile_edit.html" %}{% endwith %}
+    <a href="javascript:history.back()" class="btn btn-ghost"><i class="fas fa-arrow-left"></i> Geri</a>
+</div>
+
+<div class="gantt-controls" style="margin-top:1rem;">
+    <div class="gantt-controls-left">
+        {% include "_capacity_key.html" %}
+    </div>
+    <div class="gantt-controls-right">{% include "_grid_scale_control.html" %}
+        {% with eng=engagement %}{% include "_assign_button.html" %}{% endwith %}
+        {% include "_grid_daily_toolbar.html" %}
+    </div>
+</div>
+
+<div class="gantt-outer" style="margin-top: {% if current_user.is_admin() %}0.5{% else %}1.5{% endif %}rem;">
+    <div class="gantt-table-container">
+        <table class="gantt-table">
+            <thead>
+                <tr class="month-row">
+                    <th class="sticky-col col-person-single" rowspan="3">Kişi</th>
+                    <th class="sticky-col col-title-single" rowspan="3">Title</th>
+                    {% set ns = namespace(cm='') %}
+                    {% for w in weeks %}
+                        {% set mk = w.strftime('%Y-%m') %}
+                        {% if mk != ns.cm %}
+                            {% set ns.cm = mk %}
+                            {% set cnt = [] %}
+                            {% for ww in weeks %}
+                                {% if ww.strftime('%Y-%m') == mk %}{% if cnt.append(1) %}{% endif %}{% endif %}
+                            {% endfor %}
+                            <th colspan="{{ cnt|length }}" class="month-cell">
+                                {{ get_month_label(w) }} {{ w.year }}
+                            </th>
+                        {% endif %}
+                    {% endfor %}
+                </tr>
+                <tr class="totals-row">
+                    {% for w in weeks %}
+                    <th class="week-total-cell {% if weekly_totals[w] > 0 %}has-hours{% endif %}"
+                        data-week="{{ w.strftime('%Y-%m-%d') }}">
+                        {% if weekly_totals[w] > 0 %}{{ weekly_totals[w]|int }}{% endif %}
+                    </th>
+                    {% endfor %}
+                </tr>
+                <tr class="week-header-row">
+                    {% for w in weeks %}
+                    <th class="week-cell" data-week="{{ w.strftime('%Y-%m-%d') }}" data-col-index="{{ loop.index0 }}" title="{{ get_week_label(w) }}"><button class="grid-week-toggle" type="button" aria-expanded="false" title="Günleri aç veya kapat">{{ w.strftime('%d/%m') }}</button></th>
+                    {% endfor %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for person_id, pb_data in person_bookings.items() %}
+                <tr class="gantt-row">
+                    <td class="sticky-col col-person-single">
+                        <a href="{{ url_for('person_detail', person_id=pb_data.person.id) }}" class="person-link">
+                            {{ pb_data.person.name }}
+                        </a>
+                        {% if not pb_data.person.is_active %}
+                            <span class="inactive-label">Deaktif</span>
+                        {% endif %}
+                    </td>
+                    <td class="sticky-col col-title-single">{{ pb_data.person.title }}</td>
+                    {% for w in weeks %}
+                        {% set b = pb_data.bookings.get(w) %}
+                        <td class="gantt-cell {% if b and b.hours > 0 %}booked cell-{{ grid_colors.get((pb_data.person.id, w), 'green') }} booking-type-{{ b.booking_type }}{% if b.note %} booking-has-note{% endif %}{% endif %}"
+                            data-person-id="{{ pb_data.person.id }}"
+                            data-engagement-id="{{ engagement.id }}"
+                            data-week="{{ w.strftime('%Y-%m-%d') }}"
+                            data-hours="{{ b.hours if b else 0 }}" data-booking-type="{{ b.booking_type if b else 'final' }}" data-booking-note="{{ b.note or '' if b else '' }}"{% if b and b.hours > 0 and (b.note or b.booking_type != 'final') %} title="{{ booking_type_labels[b.booking_type] }}{% if b.note %} · Booking notu var{% endif %}"{% endif %}
+                            {% if current_user.is_admin() %}onclick="openCellEdit(this)"{% endif %}>
+                            {% if b and b.hours > 0 %}{{ "%g"|format(b.hours) }}{% endif %}
+                        </td>
+                    {% endfor %}
+                </tr>
+                {% endfor %}
+                {% if not person_bookings %}
+                <tr>
+                    <td class="sticky-col col-person-single" colspan="2"></td>
+                    <td colspan="{{ weeks|length }}" class="text-center text-muted py-3">
+                        Bu engagement için booking bulunmuyor
+                    </td>
+                </tr>
+                {% endif %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
