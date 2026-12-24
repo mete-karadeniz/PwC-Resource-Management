@@ -16,6 +16,48 @@ function splitBookingSequentially(cents, limits) {
     });
 }
 
+// Booking details arrive as compact data; a detail form is built only when it is opened.
+const availabilityDetails = (() => {
+    let data = null;
+    const read = doc => JSON.parse(doc.getElementById('av-detail-data')?.textContent || '{}');
+    const current = () => data ||= read(document);
+    const escapes = {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'};
+    const esc = value => String(value).replace(/[&<>"']/g, c => escapes[c]);
+    const nameOf = eid => current().jobs[eid];
+    function jobs(key) {
+        return (current().cells?.[key]?.[2] || []).map(([eid,hours,type,note,split,daily]) =>
+            ({id:String(eid), name:nameOf(eid), hours:Number(hours), type, note, split:split === 1, daily:daily.map(Number)}));
+    }
+    function form(pid, week, [eid,hours,type,note,split,daily,left]) {
+        return `
+  <form class="daily-form av-daily-form" data-pid="${pid}" data-eid="${eid}" data-week="${week.week}" data-weekly-hours="${hours}" data-booking-type="${type}" data-booking-note="${esc(note)}" data-block-start="${split}" data-day-capacities='${week.capacities}' onsubmit="saveDaily(event)">
+    <div><strong data-job-name>${esc(nameOf(eid))}</strong>${type !== 'final' ? ` <span class="booking-kind-label">${esc(data.types[type])}</span>` : ''} · ${Number(hours)} sa haftalık · ${left} sa dağıtılmamış</div>
+    ${note ? `<p class="av-booking-note">${esc(note)}</p>` : ''}
+    <div class="av-inputs">${week.days.map((day,i) => `<label>${day} <input type="number" min="0" max="24" step="0.01" value="${daily[i]}" ${IS_ADMIN ? '' : 'readonly'} required></label>`).join('')}</div>
+    ${IS_ADMIN ? `
+    <div class="cell-popup-actions">
+      <button type="submit" class="btn btn-primary btn-sm">Dağılımı kaydet</button>
+      <button type="button" class="btn btn-outline btn-sm" data-split="even">Eşit böl</button>
+      <button type="button" class="btn btn-outline btn-sm" data-split="sequential" title="Pazartesiden başlayarak günlük kapasite kadar doldur">Sırayla böl</button>
+    </div>
+    <span role="status"></span>
+    ` : ''}
+  </form>
+  `;
+    }
+    function template(key) {
+        const cell = current().cells?.[key];
+        if (!cell) return null;
+        const [pid,index] = key.split('-'), week = data.weeks[index], el = document.createElement('template');
+        el.innerHTML = `
+  <p><strong>${esc(data.people[pid])}</strong> · ${esc(week.label)} · ${cell[0]} sa booking · ${cell[1]} sa dağıtılmamış</p>
+  ${cell[2].map(job => form(pid,week,job)).join('')}
+`;
+        return el;
+    }
+    return {jobs, template, sync(doc) { data = read(doc); }};
+})();
+
 document.addEventListener('DOMContentLoaded', () => {
     const table = document.getElementById('av-table');
     if (!table) return;
@@ -129,7 +171,8 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     const rows = [...table.querySelectorAll('[data-team-name]')];
     const scrollbox = table.closest('.gantt-table-container');
-    const queryParams=new URLSearchParams(location.search), focusWeek=queryParams.get('focus_week');
+    const carried=planFilters.take(); // Newer than a dashboard link that is still in the address.
+    const queryParams=new URLSearchParams(carried ? '' : location.search), focusWeek=queryParams.get('focus_week');
     const focusHeader=buttons.map(b=>b.closest('th')).find(h=>h.dataset.week===focusWeek);
     let focusedPerson=focusHeader && rows.some(row=>row.dataset.teamPersonId===queryParams.get('focus_person')) ? queryParams.get('focus_person') : null;
     const focusedRow=rows.find(row=>row.dataset.teamPersonId===focusedPerson);
@@ -140,6 +183,13 @@ document.addEventListener('DOMContentLoaded', () => {
         if(status==='over') over.setAttribute('aria-pressed','true');
         if(status==='unallocated') unallocated.setAttribute('aria-pressed','true');
     }
+    const textFilters={name:nameFilter,unit:unitFilter,title:titleFilter,from:fromDate,to:toDate}, toggleFilters={over,unallocated};
+    if(carried) {
+        for(const [key,field] of Object.entries(textFilters)) if(typeof carried[key]==='string') field.value=carried[key];
+        for(const [key,button] of Object.entries(toggleFilters)) button.setAttribute('aria-pressed',String(carried[key]===true));
+    }
+    planFilters.track(()=>({...Object.fromEntries(Object.entries(textFilters).map(([key,field])=>[key,field.value])),
+        ...Object.fromEntries(Object.entries(toggleFilters).map(([key,button])=>[key,button.getAttribute('aria-pressed')==='true']))}));
     function applyTeamFilters() {
         focusedPerson=null;
         syncQuickFilters();
@@ -166,6 +216,7 @@ document.addEventListener('DOMContentLoaded', () => {
             row.hidden = !show;
             if (show) count++;
         }
+        syncPlanChunks(table);
         byId('team-no-results').hidden = count !== 0;
         byId('team-count').textContent = count + ' / ' + rows.length + ' kişi';
         if (anchorCell?.closest('tr')?.hidden) closeDetail();
@@ -192,7 +243,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     table.addEventListener('click', e => {
         const btn = e.target.closest('[data-detail]');
-        const tpl = btn && document.getElementById('av-detail-' + btn.dataset.detail);
+        const tpl = btn && availabilityDetails.template(btn.dataset.detail);
         if (!tpl) return;
         if (activeDetail === btn.dataset.detail && currentAnchor() === btn) { closeDetail(true); return; }
         activeDetail = btn.dataset.detail;
@@ -225,16 +276,11 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     window.syncAvailabilityDetails = fresh => {
         applyTeamFilters();
-        const nextTemplates=new Map([...fresh.querySelectorAll('template[id^="av-detail-"]')].map(t=>[t.id,t]));
-        for (const old of document.querySelectorAll('template[id^="av-detail-"]')) {
-            if (nextTemplates.has(old.id)) { old.replaceWith(nextTemplates.get(old.id)); nextTemplates.delete(old.id); }
-            else old.remove();
-        }
-        for (const t of nextTemplates.values()) document.body.append(t);
+        availabilityDetails.sync(fresh);
         const util=byId('team-utilization'), freshUtil=fresh.getElementById('team-utilization');
         if (util&&freshUtil) util.replaceChildren(...freshUtil.childNodes);
         applyTeamFilters();
-        const active = activeDetail && document.getElementById('av-detail-' + activeDetail);
+        const active = activeDetail && availabilityDetails.template(activeDetail);
         if (active) content.firstElementChild.textContent = active.content.firstElementChild.textContent;
         if (active) {
             const nextForms = [...active.content.querySelectorAll('.av-daily-form')];
@@ -290,7 +336,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function render() {
         const left = host.scrollLeft, top = host.scrollTop;
         byId('jobly-display-note').textContent=(group.checked?'Çakışan işler tek kutuda.':'İşler kişi altında ayrı şeritlerde.')+' Üzerine gelince haftalık saat ve blok toplamı görünür.'+(IS_ADMIN?' Sürükleyerek taşı veya kenarından boyutlandır. Bölmek için sağ tıkla.':'');
-        const table = document.createElement('table'); table.className = 'jobly-grid';
+        const table = document.createElement('table'); table.className = 'jobly-grid plan-chunks';
         table.style.setProperty('--jobly-week-count', weeks.length);
         const cols = add(table,'colgroup'); add(cols,'col','jobly-person-col');
         for (const _ of weeks) add(cols,'col','jobly-week-col');
@@ -314,21 +360,18 @@ document.addEventListener('DOMContentLoaded', () => {
             th.scope='col'; th.dataset.week=w; th.title=w;
             if (w === byId('team-filters').dataset.currentWeek) { th.classList.add('planner-current-week'); th.setAttribute('aria-current','date'); th.title += ' · Bu hafta'; }
         });
-        const body=add(table,'tbody');
         people.forEach((row, personIndex) => {
+            const body=add(table,'tbody'); body.dataset.planChunk='';
             const tr=add(body,'tr','team-person-start'); tr.dataset.personIndex=personIndex; tr.dataset.tbPerson=row.dataset.teamPersonId;
             const person=add(tr,'th','jobly-person'); person.scope='row';
             const link=row.querySelector('.person-link'); if (link) person.append(link.cloneNode(true)); else add(person,'span','',row.dataset.teamName);
             add(person,'small','',row.dataset.teamTitle);
             const byJob=new Map();
             const slots=[...row.querySelectorAll('.gantt-cell')].map((cell,i) => {
-                const tpl=cell.dataset.avKey && byId('av-detail-'+cell.dataset.avKey);
                 const jobs=[];
-                if (!tpl) return jobs;
-                for (const form of tpl.content.querySelectorAll('.av-daily-form')) {
-                    const id=form.dataset.eid, hours=Number(form.dataset.weeklyHours);
-                    if (!(hours>0)) continue;
-                    const job={id,hours,type:form.dataset.bookingType,split:form.dataset.blockStart==='1', name:form.querySelector('[data-job-name]').textContent};
+                for (const job of availabilityDetails.jobs(cell.dataset.avKey)) {
+                    const id=job.id;
+                    if (!(job.hours>0)) continue;
                     jobs.push(job);
                     if (!byJob.has(id)) byJob.set(id,Array(weeks.length).fill(null));
                     byJob.get(id)[i]=job;
@@ -401,15 +444,31 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             });
         });
-        const empty=add(add(body,'tr'),'td','jobly-no-results','Filtrelere uygun kişi yok.'); empty.colSpan=weeks.length+1;
+        const empty=add(add(add(table,'tbody'),'tr'),'td','jobly-no-results','Filtrelere uygun kişi yok.'); empty.colSpan=weeks.length+1;
         host.replaceChildren(table); rendered=true; stale=false;
+        reserveJoblyHeights(table); window.addColumnTools?.(table);
         window.refreshJoblyVisibility(); host.scrollLeft=left; host.scrollTop=top;
+    }
+    // Lane rows follow their content, so measure one person per lane count to size the chunks not shown yet.
+    function reserveJoblyHeights(table) {
+        const heights=new Map(), chunks=[...table.tBodies].filter(chunk=>Object.hasOwn(chunk.dataset,'planChunk'));
+        for (const chunk of chunks.slice(1).concat(chunks.slice(0,1))) {
+            const count=chunk.rows.length;
+            if (heights.has(count)) continue;
+            const height=[...chunk.rows].reduce((sum,row)=>sum+row.getBoundingClientRect().height,0);
+            if (height) heights.set(count,height/count);
+        }
+        for (const chunk of chunks) {
+            const count=chunk.rows.length;
+            chunk.style.setProperty('--plan-rows',count);
+            if (heights.has(count)) chunk.style.setProperty('--plan-row-height',heights.get(count)+'px');
+        }
     }
     window.refreshJoblyVisibility=()=>{
         if (!rendered) return;
         let visible=false;
         for (const row of host.querySelectorAll('[data-person-index]')) {
-            row.hidden=people[Number(row.dataset.personIndex)].hidden;
+            row.hidden=row.parentElement.hidden=people[Number(row.dataset.personIndex)].hidden;
             if (!row.hidden) visible=true;
         }
         host.querySelector('.jobly-no-results').parentElement.hidden=visible;

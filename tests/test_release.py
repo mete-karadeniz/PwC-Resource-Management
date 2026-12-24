@@ -220,9 +220,9 @@ with app.app_context():
   assert viewer.post('/login',data={'username':'role-review','password':'synthetic-only'}).status_code==302
   g.pop('_login_user',None); page=BeautifulSoup(viewer.get('/merge').data,'html.parser')
   assert page.select_one('.sidebar-user-role').get_text(strip=True).startswith(label+' ·')
-  g.pop('_login_user',None); assert viewer.post('/api/booking',json=booking).status_code==403
+  g.pop('_login_user',None); assert viewer.post('/api/booking',json=booking).status_code==(400 if role=='resourcer' else 403)  # Hours are missing: only a resourcer gets as far as validation.
   g.pop('_login_user',None)
- print('PASS: role choices, correct labels, unchanged booking authorization and workspace scope.')
+ print('PASS: role choices, correct labels, resourcer booking rights and workspace scope.')
 
  page=BeautifulSoup(c.get('/availability?scale=day').data,'html.parser')
  assert not page.select_one('script[src$="daily_window.js"]') and page.select_one('#grid-daily-data')

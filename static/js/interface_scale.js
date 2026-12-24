@@ -3,8 +3,13 @@
     const normalize = value => Math.max(50, Math.min(150, Math.round(Number(value) || 100)));
     let applied = 100;
     try { applied = normalize(localStorage.getItem(key)); } catch (_) {}
-    const paint = () => { document.documentElement.style.zoom = String(applied / 100); };
+    // Viewport units shrink with the zoom, so the stylesheet divides it back out (--page-h).
+    const paint = () => { document.documentElement.style.zoom = String(applied / 100); document.documentElement.style.setProperty('--ui-zoom', String(applied / 100)); };
     paint();
+    try {
+        for (const [name, width] of Object.entries(JSON.parse(localStorage.getItem('planner.columns')) || {}))
+            if (/^--[a-z-]+$/.test(name) && width >= 80 && width <= 600) document.documentElement.style.setProperty(name, width + 'px');
+    } catch (_) {}
     document.addEventListener('DOMContentLoaded', () => {
         const field = document.getElementById('interface-scale');
         if (!field) return;
@@ -22,6 +27,7 @@
             try { localStorage.setItem(key, String(applied)); } catch (_) {}
             field.value = String(applied);
             preview();
+            window.dispatchEvent(new Event('resize')); // Tables and open popups follow the new scale.
         }
         field.value = String(applied);
         field.addEventListener('input', preview);

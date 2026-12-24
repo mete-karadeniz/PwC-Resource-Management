@@ -108,7 +108,7 @@
             const url=new URL(location.href);
             if (next==='week') url.searchParams.delete('scale'); else url.searchParams.set('scale',next);
             url.searchParams.delete('period'); url.searchParams.delete('on');
-            setPending(true);
+            setPending(true); planFilters.carry();
             requestAnimationFrame(() => requestAnimationFrame(() => location.assign(url.href)));
         });
         if (initial==='week') return;

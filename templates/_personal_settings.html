@@ -1,0 +1,11 @@
+<div id="personal-settings-popup" class="cell-popup planner-settings-popup personal-settings" role="dialog" aria-labelledby="personal-settings-title">
+ <div class="cell-popup-header"><span id="personal-settings-title">Kişisel ayarlar</span><button type="button" class="cell-popup-close" data-popover-close aria-label="Kapat">&times;</button></div>
+ <div class="cell-popup-body">
+  <p>Yalnızca bu tarayıcıda geçerlidir, başka kimseyi etkilemez.</p>
+  <label class="planner-toggle planner-switch"><input type="checkbox" id="remember-team-format" role="switch" aria-describedby="remember-team-format-desc"><span class="switch-track" aria-hidden="true"></span><span>Format seçimimi hatırla</span></label>
+  <small id="remember-team-format-desc">Ekip Planı son kullandığın görünümle (Hourly, Hourly Detail, Jobly, Utilization) açılır.</small>
+  <label class="setting-label" for="interface-scale">Arayüz ölçeği</label>
+  <div class="interface-scale-control"><input type="range" id="interface-scale" min="50" max="150" step="1" value="100"><output for="interface-scale" id="interface-scale-value">%100</output><button type="button" class="btn btn-outline btn-sm" id="interface-scale-reset">Sıfırla</button><button type="button" class="setting-save-btn" id="interface-scale-apply" title="Ölçeği uygula" aria-label="Ölçeği uygula" disabled><i class="fas fa-check" aria-hidden="true"></i></button></div>
+  {% include "_palette_settings.html" %}
+ </div>
+</div>

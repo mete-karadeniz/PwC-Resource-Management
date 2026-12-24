@@ -1,4 +1,4 @@
-{% if current_user.is_admin() %}
+{% if current_user.can_edit_plan() %}
 <div class="standard-fill">
   <label class="standard-cb-label planner-switch"><input type="checkbox" id="grid-standard" role="switch"><span class="switch-track" aria-hidden="true"></span><span>Standart</span></label>
   <input type="number" class="standard-hours-input" id="grid-standard-hours" aria-label="Standart günlük saat" min="0" max="24" step="0.01" value="8" disabled>

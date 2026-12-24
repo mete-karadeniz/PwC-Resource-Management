@@ -44,6 +44,12 @@
                 <i class="fas fa-search"></i>
                 <span>Arama</span>
             </a>
+            {% if current_user.can_request() %}
+            <a href="{{ url_for('my_requests') }}" class="nav-item {% if request.endpoint == 'my_requests' %}active{% endif %}">
+                <i class="fas fa-user-plus"></i>
+                <span>Talep Oluştur</span>
+            </a>
+            {% endif %}
 
             {% if active_units %}
             <div class="nav-divider">Üniteler</div>
@@ -56,9 +62,18 @@
             {% endfor %}
             {% endif %}
 
-            {% if current_user.is_admin() %}
+            {% if current_user.can_edit_plan() %}
             <div class="nav-divider">Yönetim</div>
 
+            <a href="{{ url_for('demands') }}" class="nav-item {% if request.endpoint == 'demands' %}active{% endif %}">
+                <i class="fas fa-inbox"></i>
+                <span>Gelen Talepler</span>{% if pending_requests %}<b class="nav-count" aria-label="{{ pending_requests }} bekleyen talep">{{ pending_requests }}</b>{% endif %}
+            </a>
+            <a href="{{ url_for('booking_history') }}" class="nav-item {% if request.endpoint == 'booking_history' %}active{% endif %}">
+                <i class="fas fa-clock-rotate-left"></i>
+                <span>Geçmiş</span>
+            </a>
+            {% if current_user.is_admin() %}
             <a href="{{ url_for('manage_engagements') }}" class="nav-item {% if request.endpoint == 'manage_engagements' %}active{% endif %}">
                 <i class="fas fa-briefcase"></i>
                 <span>Engagement'lar</span>
@@ -72,6 +87,7 @@
                 <span>Ayarlar</span>
             </a>
             {% endif %}
+            {% endif %}
         </nav>
 
         <div class="sidebar-footer">
@@ -80,7 +96,8 @@
                     <span class="sidebar-user-name">{{ current_user.display_name }}</span>
                     <span class="sidebar-user-role">{{ user_roles.get(current_user.role, 'User') }} · {{ ws_code }}</span>
                 </div>
-                <a href="{{ url_for('logout') }}" class="sidebar-logout" title="Çıkış">
+                <button type="button" id="personal-settings" class="sidebar-logout sidebar-settings" title="Kişisel ayarlar" aria-label="Kişisel ayarlar" aria-haspopup="dialog" aria-expanded="false" aria-controls="personal-settings-popup"><i class="fas fa-sliders" aria-hidden="true"></i></button>
+                <a href="{{ url_for('logout') }}" class="sidebar-logout" title="Çıkış" aria-label="Çıkış">
                     <i class="fas fa-sign-out-alt"></i>
                 </a>
             </div>
@@ -97,7 +114,7 @@
                 <button class="mobile-menu-btn" onclick="toggleSidebar()">
                     <i class="fas fa-bars"></i>
                 </button>
-                {% set readonly_title = request.endpoint == 'person_detail' or (request.endpoint in ('merge','unit_view','availability','engagement_detail') and (not current_user.is_admin() or grid_scale in ('month','year'))) %}
+                {% set readonly_title = request.endpoint == 'person_detail' or (request.endpoint in ('merge','unit_view','availability','engagement_detail') and (not current_user.can_edit_plan() or grid_scale in ('month','year'))) %}
                 <h1 class="page-title" data-readonly-base="{{ 'true' if readonly_title else 'false' }}"><span id="planner-readonly-mark" class="planner-readonly-mark" title="Salt okunur görünüm" {% if not readonly_title %}hidden{% endif %}><span aria-hidden="true">* </span><span class="planner-sr-status">Salt okunur görünüm: </span></span>{% block page_title %}Resource Planner{% endblock %}</h1>
             </div>
             <div class="top-bar-right">
@@ -130,6 +147,7 @@
     </main>
 
     {% include "_page_info.html" %}
+    {% include "_personal_settings.html" %}
     <div class="cell-popup" id="cell-popup">
         <div class="cell-popup-header">
             <span id="cell-popup-title">Hücre Düzenle</span>
@@ -153,7 +171,7 @@
         </div>
     </div>
 
-    {% if show_assign_popup and current_user.is_admin() %}
+    {% if show_assign_popup and current_user.can_edit_plan() %}
     <div id="assign-popup" class="cell-popup" role="dialog" aria-labelledby="assign-heading">
       <div class="cell-popup-header"><span id="assign-heading">Engagement’a kişi ekle</span>
         <button class="cell-popup-close" type="button" onclick="closeAssign(true)" aria-label="Kapat">&times;</button>
@@ -174,17 +192,18 @@
     </div>
     {% endif %}
     <script>
-        var IS_ADMIN = {{ 'true' if current_user.is_admin() else 'false' }};
+        var IS_ADMIN = {{ 'true' if current_user.can_edit_plan() else 'false' }};
     </script>
     <script src="{{ url_for('static', filename='js/main.js') }}"></script>
     <script src="{{ url_for('static', filename='js/planner_actions.js') }}"></script>
     <script src="{{ url_for('static', filename='js/plan_preferences.js') }}"></script>
     <script src="{{ url_for('static', filename='js/multi_filter.js') }}"></script>
     <script src="{{ url_for('static', filename='js/page_info.js') }}"></script>
-    {% if current_user.is_admin() and not plan_type_filter_on %}<script src="{{ url_for('static', filename='js/grid_copy.js') }}"></script>{% endif %}
+    {% if current_user.can_edit_plan() and not plan_type_filter_on %}<script src="{{ url_for('static', filename='js/grid_copy.js') }}"></script>{% endif %}
     {% if request.endpoint in ('availability','merge','unit_view','person_detail','engagement_detail') %}
     {% if grid_scale == 'day' %}<script type="application/json" id="grid-daily-data">{{ daily_grid_data()|tojson }}</script>{% endif %}
     <script src="{{ url_for('static', filename='js/grid_scale.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/page_layout.js') }}"></script>
     {% endif %}
     {% block extra_js %}{% endblock %}
     {% if request.endpoint in ('merge','unit_view','availability') %}<script src="{{ url_for('static',filename='js/plan_export.js') }}"></script>{% endif %}

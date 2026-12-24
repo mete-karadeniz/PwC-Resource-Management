@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Değişiklik Geçmişi - Resource Planner{% endblock %}
+{% block page_title %}Değişiklik Geçmişi{% endblock %}
+{% macro short(names) %}{{ names[:2]|join(', ') }}{% if names|length > 2 %} <span class="text-muted">+{{ names|length - 2 }}</span>{% endif %}{% endmacro %}
+{% block content %}
+<form class="staff-form" method="get">
+  <label class="staff-wide">Kişi veya engagement <input class="planner-field" type="search" name="q" value="{{ q }}" placeholder="İsim ara…"></label>
+  <label>Kullanıcı <select class="planner-field" name="user"><option value="">Tümü</option>{% for u in users %}<option value="{{ u.id }}" {% if u.id == user %}selected{% endif %}>{{ u.display_name }}</option>{% endfor %}</select></label>
+  <label>Başlangıç <input class="planner-field" type="date" name="from" value="{{ day['from'] or '' }}"></label>
+  <label>Bitiş <input class="planner-field" type="date" name="to" value="{{ day['to'] or '' }}"></label>
+  <button class="btn btn-primary" type="submit">Filtrele</button>{% if keep %}<a class="btn btn-outline" href="{{ url_for('booking_history') }}">Temizle</a>{% endif %}
+</form>
+{% if entries %}<div class="util-table-card"><div class="staff-table-wrap"><table class="util-table staff-table"><thead><tr><th>Zaman</th><th>Kullanıcı</th><th>İşlem</th><th>Kişi</th><th>Engagement</th><th>Değişiklik</th></tr></thead><tbody>
+{% for e in entries %}<tr>
+  <td>{{ e.when.strftime('%d/%m/%Y %H:%M') }}</td><td>{{ e.first.user_name }}</td><td>{{ e.first.action }}</td>
+  <td>{{ short(e.people) if e.people else '—' }}</td><td>{{ short(e.engagements) if e.engagements else '—' }}</td>
+  <td>{% if e.rows|length == 1 %}{{ e.texts[0] }}{% if e.first.week_start %}<small>{{ e.first.week_start.strftime('%d/%m/%Y') }} haftası</small>{% endif %}
+  {% else %}<details><summary>{{ e.rows|length }} kayıt{% if e.texts|length == 1 %} · {{ e.texts[0] }}{% endif %}</summary><ul class="staff-changes">{% for i in e.rows %}<li>{% if i.row.week_start %}{{ i.row.week_start.strftime('%d/%m/%Y') }} · {% endif %}{{ i.row.person_name }}{% if e.engagements|length > 1 %} · {{ i.row.engagement_name }}{% endif %}: {{ i.text }}</li>{% endfor %}</ul></details>{% endif %}</td>
+</tr>{% endfor %}</tbody></table></div></div>
+{% if page > 1 or more %}<nav class="staff-pages" aria-label="Sayfalar">{% if page > 1 %}<a class="btn btn-outline btn-sm" href="{{ url_for('booking_history', page=page-1, **keep) }}">Daha yeni</a>{% endif %}<span>Sayfa {{ page }}</span>{% if more %}<a class="btn btn-outline btn-sm" href="{{ url_for('booking_history', page=page+1, **keep) }}">Daha eski</a>{% endif %}</nav>{% endif %}
+{% else %}<p class="staff-empty">{{ 'Bu filtreye uyan değişiklik yok.' if keep else 'Henüz kayıt yok. Booking değişiklikleri bundan sonra burada görünecek.' }}</p>{% endif %}
+{% endblock %}
