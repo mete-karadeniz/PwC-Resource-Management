@@ -1,0 +1,157 @@
+# Resource Planner — Haftalık booking ve ekip müsaitliği
+
+## Yerel demo
+
+1. Python 3.11+ ile sanal ortam oluştur ve etkinleştir (`python -m venv .venv`).
+2. `python -m pip install -r requirements.txt`
+3. `python app.py` ile başlat; tarayıcıda `http://127.0.0.1:5000` adresini aç.
+4. Yeni veritabanında yerel demo hesabı `admin` / `admin`. Bu başlangıç yalnızca yerel, sentetik verili demo içindir.
+
+ZIP, eski SQLite verisini ve Windows sanal ortamını içermez. Mevcut veriyi korumak için uygulamayı durdur, eski `instance/resource_planner.db` dosyasını yedekle ve yeni uygulamanın `instance` dizinine kopyala. `python app.py` ilk açılışta yalnızca yeni günlük dağılım tablosunu ekler; haftalık kayıtlar korunur. Tarayıcıda daha önce saklanan günlük dağılımlar içe aktarılmaz; Müsaitlik ekranından tekrar girilmelidir. Eski haftalık saatler kendiliğinden günlere yayılmaz.
+
+## Kullanım
+
+- Ana Sayfa veya ünite ekranı → engagement satırındaki **Kişi ekle**. Listede sistemdeki aktif kişiler bulunur; yeni profil hâlâ **Kişiler** ekranından açılır. Satıra eklemek saat atamaz.
+- Haftalık hücreye tıkla veya aynı satırda birden fazla haftayı seç. Düzenleme penceresi diğer engagement’ları ve yeni saat yazıldığında kalacak kapasiteyi gösterir. Renkler kişinin toplam haftalık yüküne göre otomatik: <%85 yeşil, %85–100 sarı, >%100 kırmızı. Aşım uyarıdır. 0 saat kapasitede pozitif booking kırmızı olur.
+- **Müsaitlik** → tüm planlama haftalarını aynı tabloda gör → ilgili booking hücresinden detayı aç ve haftalık saatleri Pzt–Cum günlerine paylaştır. Kalan saatler haftalık toplamda görünür. Hafta başlığından Pzt–Cum sütunlarını açabilir veya **Tüm günleri göster** seçeneğini kullanabilirsin. Günlük dağılım haftalık toplamı aşamaz; haftalık toplamı düşürmek için önce gerekirse günlük dağılımı azalt.
+- **Ayarlar → Mevsimsel haftalık kapasite**: varsayılan Ocak–Nisan 45 saat, Mayıs–Aralık 40 saat. Ay sınırında her iş günü kendi ayının limitinin beşte birini alır. Resmî tatil, izin ve kişi bazlı limit bu sürümde yok.
+- Eski aylık Utilization ayrı rapordur ve eski aylık kapasite ayarlarını kullanır.
+
+## Sınır
+
+Bu paket kurumsal dağıtım paketi değildir. Team Builder, SSO, kurumsal yetkilendirme, tam güvenlik testi ve birden çok manager için sürüm çakışması kontrolü kapsamında değildir. Demo hesabı bulunan ortamı ağda yayımlama. Gerçek veri öncesinde kurum onayları ve güvenlik kontrolleri gerekir.
+
+## Haftalık grid: açılır günler ve standart saat
+
+Hafta başlığına tıklayınca Pzt–Cum açılır. Saatleri tek tek yazabilir veya **Standart saat** seçip (varsayılan 8 sa) günlere tıklayabilir/sürükleyebilirsiniz. **Günlük değişiklikleri kaydet** demeden sunucuya yazılmaz. Başlığı açıp kapatmak kayıtları değiştirmez. Dağıtılmış saat artarken önce mevcut dağıtılmamış haftalık saat kullanılır, yetmezse toplam artar; dağıtılmış saat azalırsa kalan dağıtılmamış saat korunarak haftalık toplam azalır. 0 girerek günü temizleyin. Bu değişiklikler Müsaitlik ekranıyla aynı veritabanı tablosunu kullanır.
+
+Hafta açıldığında ilk sürümdeki Pzt–Cum başlıkları, animasyon ve günlük kutucuklar kullanılır. Standart mod kapalıyken bir kutuya tıklayarak saat giriş penceresini açın.
+
+Engagement ekranlarında başlangıç/bitiş tarihi kullanılmaz. Mevcut tarih sütunları eski veritabanlarıyla uyumluluk için korunur; saat girişine kısıt koymaz. Müsaitlik, engagement tablosuyla aynı haftalık açılımı kullanır. Saat kaydederken tüm sayfa yenilenmez.
+
+Günlük kutuya tıklayınca haftalık düzenleyici, hücrenin yanında günlük modda açılır. Diğer engagement’ların o günkü saatleri, kapasite ve yeni saatin etkisi görünür. **Uygula** değişikliği tabloya ekler; **Günlük saatleri kaydet** veritabanına yazar.
+
+**Kişi ekle:** Açılan seçim kutusu butonun yanındadır. İlk listede engagement ünitesinin aktif ve henüz eklenmemiş üyeleri çıkar. Başka üniteden biri gerekiyorsa **Diğer üniteleri de göster** seçeneğini kullan.
+
+**Müsaitlik → Booking detayı** hücrenin yanında açılır. Her engagement satırındaki **Eşit böl**, o booking’in haftalık saatini Pzt–Cum alanlarına dağıtır. Küsuratı gerektiğinde ilk günlere 0,01 saat ekleyerek haftalık toplamı korur. Bu işlem yalnızca alanları doldurur; **Dağılımı kaydet** ile kalıcı olur.
+
+**Sırayla böl**, Pazartesiden başlayarak her günü kendi kapasitesine kadar doldurur. Günlük kapasite ayarlardaki haftalık ay limitinin beşte biridir; iki aya yayılan haftalarda her gün kendi ayını kullanır. Sığmıyorsa Eşit böl ya da elle dağıtma seçilebilir.
+
+## CSV toplu yükleme (admin)
+
+Kişiler veya Engagement’lar ekranındaki Toplu yükle bölümünden şablonu indirin. Excel’de doldurup CSV UTF-8 olarak kaydedin; `;` ve `,` ayıraçları kabul edilir. En fazla 512 KB ve 1.000 satır. Başlıklar, sıraları ve boş bırakılabilen sütunlar dahil korunmalıdır.
+
+- Kişiler: `name;title`. Unvan Ayarlar’da aktif olmalı. Ünite, e-posta ve kullanıcı hesabı oluşturulmaz. Ünitesiz kişiler engagement seçiminde **Diğer üniteleri de göster** ile görünür.
+- Engagement’lar: `name;unit;client;status`. Ünite, Ayarlar’daki aktif kısa koddur. Müşteri ve durum boş olabilir; boş durum Active olur.
+- Kişi tekrar kontrolü ad + unvan, engagement kontrolü ad + ünite + müşteri üzerinden yapılır. Hata varsa tüm dosya reddedilir; mevcut kayıtlar güncellenmez.
+- Uygulama rolleri ve booking onayı bu güncellemede değişmemiştir.
+
+## Planlama ekranları
+
+- **Engagement Planı** ve ünite ekranlarında **Booking başlat**, mevcut bir işi bulup aynı satıra götürür. Boş işe kişi seçiciyi açar; ikinci iş veya saat oluşturmaz. **Yalnızca kişi atanmış işler** açıksa seçilen boş iş geçici olarak gösterilir. Kişi ekle listesinde birden çok kişiyi işaretleyebilirsiniz; filtre değişse de seçimler korunur.
+- Kişi seçici ve engagement booking satırları, Ayarlar’daki aktif unvan sırası ve ardından aynı unvandaki Türkçe ad sırasını kullanır. Ayarlarda bulunmayan unvanlar sona gelir.
+- **Ekip Planı**, tüm haftaları korur. İsim, ünite ve unvan tüm satırlara; aşım ve dağıtılmamış saat filtreleri seçili haftaya uygulanır. İki durum filtresi açıksa ikisi de eşleşmelidir. **Bu haftaya git** yalnızca aralıkta mevcutsa kaydırır. Eski Utilization menüden kaldırıldı; URL ve veri korunur.
+
+## Son planlama güncellemesi
+
+- Engagement Planı varsayılan olarak atanmamış işleri gizler. Booking başlat araması bunları bulur. Ekip Planı durum filtreleri seçilen tarihlerle kesişen Pzt–Cum haftalarına bakar; tüm sütunlar görünür. İki durum filtresi açıksa koşullar seçili aralıkta farklı haftalarda karşılanabilir.
+- Kişi detayındaki booking'ler salt okunur. Admin, kişi ve engagement bilgilerini detay sayfasındaki Düzenle ile değiştirebilir.
+- Haftayı kopyala menüsü yerine: Ctrl (Mac: Cmd) + sol tıkla kaynak hücreyi seç. Aynı kişi ve engagement satırında Ctrl + sağ tıkla veya sağ tuşla sürükleyip bırakarak yapıştır. Haftalık saat ve günlük dağılım taşınır; dolu hedefler atlanır. Esc veya sayfadan ayrılma kaynak vurgusunu temizler.
+- Son saat kaydı/kopyalama için geri alma 60 saniye geçerlidir ve etkilenen satırlara yapılan sonraki booking değişikliklerinde iptal olur.
+- Mevcut SQLite veritabanını önce yedekleyin. `python app.py` ilk çalıştırmada `booking_undo` tablosunu ekler. WSGI ile çalıştırıyorsanız yayına almadan önce uygulama context'inde `db.create_all()` çalıştırın.
+
+## Temaya göre PwC logosu
+
+Sol menüde RP Tool yanındaki logo ve sekme ikonu, uygulamanın temasını takip eder. Gündüz için `static/img/pwc_logo_light.png`, gece için `static/img/pwc_logo_night.png` kullanılır. PNG dosyaları pakette yoksa bu adlarla proje içindeki `static/img` klasörüne kopyalayın. Görsel bulunmazsa v15’teki geçici işaret gösterilir. PNG özgün görüntüyü korumak için doğrudan kullanılır.
+
+## Plan görünümü güncellemesi
+
+Ekip Planı, Hourly ile açılır; Jobly tek kişi satırı kullanır. Çakışan işler aynı haftalık kutuda metin olarak yan yana görünür. Tek başına devam eden haftalar aynı iş bloğu olarak birleşir; tüm kesintisiz serinin toplamı çakışma olan haftaları da içerir. Fare veya klavyeyle haftalık saat ve blok toplamı okunabilir. Tek hafta açılımı durur; toplu gün açma kaldırılmıştır. Detay sayfasında dönemi ve referans tarihi seçip Uygula’ya basın. Kişi planı ve günlük/haftalık özetler salt okunurdur. Paket v16 rollback tabanlıdır.
+
+## v19 — Plan zaman ölçeği
+
+Ekip Planı, Engagement Planı, üniteler ve iki detay ekranında aynı zaman ölçeği: Haftalık, Aylık, Yıllık, Günlük. Tarih veya Uygula adımı yok; tüm workspace planlama aralığı kullanılır. Haftalık klasik grid’dir; Günlük aynı grid’in tüm haftalarını açık başlatır ve düzenleme yetkilerini korur. Aylık/Yıllık aynı kişi/engagement satırlarında özet sunar: Aylık ve Yıllık, haftaları pazartesi tarihine göre birleştirir; Günlük kayıtlı Pzt–Cum saatlerini gösterir; yetkili kullanıcılar mevcut kutulardan düzenleyebilir. Dağıtılmamış saatler günlere otomatik atanmaz. Ekip Planı’ndaki mevcut durum filtrelerinin tarihleri, zaman ölçeğinden bağımsızdır. Jobly haftalık ölçekte kullanılabilir.
+
+Jobly’de hafta sütunları 116 px sabittir. Devam eden iş şeritlerinde ve boş haftalarda haftalık çizgiler kalır; sıkışan adlar kısaltılır ve haftada üçten fazla iş varsa kalanlar +N üzerinden okunabilir.
+
+## v22
+
+Jobly’de ay ve yıl başlığı eklenir; sabit hafta ölçüsü korunur. Aynı işin bitişik şerit parçaları arasındaki çizgi gizlenir; boş hafta ve diğer işler arasındaki çizgiler kalır. Günlük görünüm bütün haftaları açık düzenler, gerçek saat kutucuklarını kaydırma alanına yaklaştıkça oluşturur. Zaman ölçeği değiştirilirken küçük bir bekleme göstergesi görünür.
+
+## v23
+
+Günlük grid, görünür haftalar ve satırların çevresindeki saat kutularını üretir; ekran dışında kalanları DOM’dan çıkarır. Saat verileri ve taslaklar kutulardan bağımsız tutulur. Plan başlıklarında bu hafta (ay/yıl özetlerinde onu kapsayan dönem) vurgulanır. Jobly ardışık şeritleri sütun sınırındaki boşluğu kapatır.
+
+## Booking tipi ve notu (v24)
+
+Saat penceresinde Final, Ghost, Stok seçilebilir; son elle seçilen tip sekme oturumunda yeni booking’ler için hatırlanır. Var olan booking kendi tipiyle açılır. Not isteğe bağlıdır, en fazla 200 karakterdir ve aynı kişi–engagement–haftadaki günler arasında ortaktır. İşlem geri alındığında tip/not da geri alınır; hafta yapıştırma kaynak tipini ve notunu taşır. Kapasite hesabı bu sürümde değişmez. Eski kayıtlar Final kalır. Mevcut veritabanını yedekleyip `python app.py` çalıştırın; başlangıç eksik booking_type sütununu ekler. WSGI dağıtımında başlangıçtan önce uygulama bağlamında `init_planner_schema()` çalıştırın.
+
+## v25 — Plan ayarları ve hızlı filtreler
+
+Açık/koyu temada PwC’den esinlenen örnek renkler kullanılır; resmî kurum paleti olarak doğrulanmamıştır. Plan Ayarları’nda kişi satırları gizlenerek engagement toplamları görülebilir. Günlük toplamlar yalnızca kaydedilmiş dağılımı içerir; `*` hücrede dağıtılmamış saat olduğunu belirtir. Sayfa başındaki `*` salt okunur modu belirtir. Ekip filtreleri pencereye taşındı; `+` ile en çok üç kontrol sabitlenebilir. Yerleşim saklanır, filtre değerleri saklanmaz.
+
+## v26 — Tema seçenekleri
+
+Ayarlar → Genel Ayarlar → Görünüm teması: sekiz paletin her biri Gündüz ve Gece modunda denenebilir. Momentum varsayılandır ve resmî marka kılavuzu iddiası taşımaz. Seçimler bu tarayıcıda saklanır; workspace geneline uygulanmaz.
+
+## v27
+
+- Ekip Planı → Utilization: aylık planlanan saatler Ghost dahil, pazartesi tarihine göre ve yalnızca görünen plan aralığındaki haftalardan hesaplanır. Ayarlar → Aylık çalışılabilir saatler, kişi başına aylık kapasiteyi yıl bazında tanımlar; boş ve sıfır farklıdır. Günlük dağıtım haftalık saat değişmedikçe yüzdeyi değiştirmez.
+- Okyanus / Momentum karma teması ve Ekip Planı → Ayarlar → Jobly çakışma tercihi tarayıcıda saklanır.
+- Engagement Planı: kişi yanındaki ⇄ veya kişi adına Ctrl/Cmd+sol tık ile kişi değiştir. Yalnız ilgili engagement’ın tüm haftaları devredilir. Önizleme aşımı gösterir; hedef kişi zaten atanmışsa hiçbir kayıt değişmez.
+
+## v28 — Booking devri önizlemesi
+
+Engagement Planı → Ayarlar → Değiştirme tuşunu göster varsayılan olarak kapalıdır ve bu tarayıcıda hatırlanır. Ctrl/Cmd + kişi adına tıklama, tuş görünmese de çalışır. Önizleme devir yapılacak haftaları iki kişi satırı halinde gösterir. Yeni kişinin hücresi mevcut yük → devir sonrası yüktür; saat detayında diğer engagement’lar görünür.
+
+## v29 — Ekip Planı booking
+
+Hourly Detail: haftalık modda engagement satırından düzenle veya + ile yeni iş seç. Günlük, aylık ve yıllık görünümler özettir. Jobly’de hücreye sağ tıkla (veya odakta Shift+F10): saat düzenle, taşı, genişlet/daralt, böl veya devret. Blok gövdesi yatay taşır, kenarlar aralığı değiştirir. Onaydan önce önizleme yapılır; dikey sürükleme yok. Ghost tercihi yalnızca Jobly’yi etkiler. SQLite dosyasını yedekle; normal uygulama başlangıcı blok sınırı sütununu ekler (WSGI için init_planner_schema).
+
+## v30
+Jobly bloklarını haftalar ve kişiler arasında doğrudan sürükle; kenarlardan boyutlandır. Yalnız yeni kapasite aşımı onay ister, dolu hedef reddedilir. Yeni haftalar bitişik kenar haftasının saatini alır; günlük dağılım uydurulmaz. Sağ tık → Böl, en yakın blok içi hafta sınırını kullanır. Hourly Detail aynı Hourly grid stilini kullanır.
+
+## v31
+
+Sola genişletme eski sınırı yeni başlangıca taşır. Jobly’de mevcut hafta ve fareyle işaretlenen hücre hafifçe vurgulanır; gri iş şeritleri yalnızca Ghost için kullanılır. Sağ tık menüsü engagement seçilmeden işlem başlatmaz.
+
+Jobly: Sağ tık menüsünde Böl görünür. Doğrudan çok haftalı bir iş şeridine sağ tıklandığında Böl, açılır listede otomatik seçim yapmadan o şeridi hedefler. Kutunun boş alanına tıklandığında önce iş seçilir. Tek haftalık booking bölünemez.
+
+## v33
+
+Arama düğmesinin solundaki i düğmesi uygulama sayfasının kullanımını ve kısayollarını gösterir. Ayarlar → Genel Ayarlar → Format seçimimi hatırla açılırsa Ekip Planı’nın son formatı bu tarayıcıda saklanır; kapalıyken yeni girişte Hourly açılır. Zaman ölçeği ayrıdır; Jobly yalnız haftalık ölçekte açılır.
+
+## v34
+
+Bilgi ve arama ikonları yan yana ve aynı boyutta. Uygulamanın Ctrl/Cmd+C ve Ctrl/Cmd+V kısayolları kaldırıldı; Ctrl/Cmd + fare ile booking kopyalama ve Esc korundu. Jobly sağ tık menüsünde yalnızca Engagement seç listesi görünür.
+
+## v35
+Engagement Planı ve ünitelerde filtre penceresi ve üç hızlı filtre. Excel düğmesi Görünüm ve Booking verisi sayfaları oluşturur; notlar dışarıda kalır. Sol üst halka dağıtılmamış saat, sağ üst dolu nokta nottur.
+
+Excel özelliği için güncel bağımlılıkları `python -m pip install -r requirements.txt` ile kurun. Günlük genişletilmiş görünümde günler Excel hücresinde Pzt–Cum sırasıyla yazılır; ayrı sayfada her gün bağımsız sütundur.
+
+## v37
+
+- Excel Görünüm: Engagement Planı ve ünitede iş ve müşteri ayrı sütunlardadır. Booking verisi iki adı da ayrı verir. İki sayfada da Wrap Text kapalıdır.
+- Günlük kutuyu açıp Eşit böl veya Sırayla böl ile kaydedilmiş haftalık booking’i taslak olarak dağıtabilirsin. Kalıcı kayıt için Günlük saatleri kaydet. Haftaya sığmayan sıralı dağıtım mevcut saatlere dokunmaz.
+- Dashboard genel planlama durumu, aktif ekibin bu haftaki yükü, ilgili Ekip Planı filtrelerine bağlantılar ve dört haftalık ünite karşılaştırmasını içerir.
+
+## v38 — Kullanıcı rolleri
+
+Admin, Ayarlar → Kullanıcılar bölümünde Admin, Resourcer, Planner veya User atayabilir. Roller planlanan kişi kartına değil oturum açan kullanıcı hesabına aittir. Bu sürüm izinleri değiştirmez: Resourcer ve Planner, User ile aynı görüntüleme erişimine sahiptir; booking yazma ve yönetim mevcut Admin kontrollerine bağlıdır. Onay, izin ve farklı yetkiler sonraki tasarım çalışmasına bırakılmıştır. Şema değişikliği yoktur; yeni katılımcılar User olarak başlar.
+
+## v40
+
+Günlük görünüm v38 davranışına döndü. Genel Ayarlar’daki %50–150 ölçek kaydırıcısı sadece seçili yüzdeyi gösterir; tik düğmesi değişikliği uygular ve bu tarayıcıya kaydeder. Sıfırla %100’e döner. v39 menü sırası ve rol taslağı korunur.
+
+## v41 — Booking görünüm filtreleri
+
+Engagement Planı, üniteler ve Ekip Planı: görünüm seçicilerinden sonra sağdaki Ayarlar penceresinde Final, Ghost ve Stok saatlerini bağımsız açıp kapatabilirsin. Filtre günlük/haftalık/aylık/yıllık görünümlerin, Jobly ve Utilization hesaplarının ve Excel çıktısının saatlerini belirler. Kapasite değişmez. Gizli booking’lerin yanlışlıkla düzenlenmemesi için filtreli ekran salt okunur; düzenlemek için üç tipi tekrar aç. Zaman ölçeği değişirken filtre URL’de korunur. Genel Ayarlar’da Sıfırla, ölçek uygulama tikinden önce gelir. Günlük kaydırma ve rol yetkileri değişmez.
+
+## Görünüm düzenleme ve Jobly sınırları
+
+Tip filtresiyle görünen kayıtlar düzenlenebilir; gizli kaydın üzerine yazma sunucuda engellenir. Tüm haftaları devreden kişi değişimi ve Engagement Planı toplu kopyalama için önce tüm tipleri gösterin. Jobly’de Ctrl/Cmd+sol tık böler, Ctrl/Cmd+sağ tık bitişik aynı tipteki iş bloklarının sınırını kaldırır. Kişi, engagement ve unvan filtrelerinde çoklu seçim desteklenir.
+
+Jobly → Birleştir (Ctrl/Cmd + sağ tık): seçilen haftadan sola ve sağa uzanan, aynı kişinin aynı engagement ve tipteki tüm bitişik parçalarını tek işlemde birleştirir. Başka iş olan haftalar (filtreyle gizlense de), boşluklar ve tip değişiklikleri zinciri durdurur. Saat, not ve dağılım değişmez.
+#   P w C - R e s o u r c e - M a n a g e m e n t  
+ 
