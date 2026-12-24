@@ -22,6 +22,17 @@ function bindPlanPopover(button, popup) {
     return {close,adjust};
 }
 
+// Filters survive reloads the app itself starts (time scale, booking types, saved changes), but not a fresh visit.
+const planFilters = (() => {
+    const key = 'planner.filters:' + location.pathname;
+    let current = null;
+    return {
+        track(read) { current = read; },
+        carry() { try { if (current) sessionStorage.setItem(key, JSON.stringify(current())); } catch (_) {} },
+        take() { try { const saved = JSON.parse(sessionStorage.getItem(key)); sessionStorage.removeItem(key); return saved; } catch (_) { return null; } }
+    };
+})();
+
 // This is a browser preference, not a workspace-wide setting.
 const teamFormatPreferences = (() => {
     const flag = 'planner.team.rememberFormat', key = 'planner.team.format';
@@ -36,6 +47,7 @@ const teamFormatPreferences = (() => {
 document.addEventListener('DOMContentLoaded', () => {
     const field = byId('remember-team-format');
     if (!field) return;
+    bindPlanPopover(byId('personal-settings'), byId('personal-settings-popup'));
     const sync = () => { field.checked = teamFormatPreferences.enabled(); };
     sync(); window.addEventListener('pageshow', sync);
     field.addEventListener('change', () => teamFormatPreferences.set(field.checked));
@@ -56,7 +68,7 @@ document.addEventListener('DOMContentLoaded',()=>{
         const mode=byId('team-view-mode');
         if(mode)try{sessionStorage.setItem('planner.typeFilterTeamView',JSON.stringify({path:url.pathname+url.search,value:mode.value}));}catch(_){}
         try{sessionStorage.setItem('grid-scroll:'+url.pathname+url.search,JSON.stringify({left:[...document.querySelectorAll('.gantt-table-container')].map(node=>node.scrollLeft),vertical:[...document.querySelectorAll('.gantt-table-container')].map(node=>node.scrollTop),top:window.scrollY}));}catch(_){}
-        location.assign(url.href);
+        planFilters.carry(); location.assign(url.href);
     });
     window.addEventListener('pageshow',event=>{if(event.persisted)for(const field of switches)field.checked=initial.includes(field.dataset.planBookingType);});
 });

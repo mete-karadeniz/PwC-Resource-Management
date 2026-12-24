@@ -10,10 +10,7 @@ document.addEventListener('DOMContentLoaded',()=>{
         records.clear();
         for(const p of people){
             const weeksByIndex=[...p.querySelectorAll('.gantt-cell')];
-            records.set(p.dataset.teamPersonId,weeksByIndex.map(cell=>{
-                const template=byId('av-detail-'+cell.dataset.avKey);
-                return [...(template?.content.querySelectorAll('.av-daily-form')||[])].map(form=>({id:form.dataset.eid,name:form.querySelector('[data-job-name]').textContent,hours:Number(form.dataset.weeklyHours),type:form.dataset.bookingType,note:form.dataset.bookingNote,split:form.dataset.blockStart==='1',daily:[...form.querySelectorAll('.av-inputs input')].map(input=>Number(input.value))}));
-            }));
+            records.set(p.dataset.teamPersonId,weeksByIndex.map(cell=>availabilityDetails.jobs(cell.dataset.avKey)));
         }
     }
     function openWeek(anchor,pid,eid,i){
@@ -26,10 +23,10 @@ document.addEventListener('DOMContentLoaded',()=>{
     function drawDetail(){
         if(mode.value!=='detail')return;
         read(); const left=detail.scrollLeft,top=detail.scrollTop;
-        const table=add(document.createDocumentFragment(),'table','gantt-table availability-gantt hourly-detail-view');
+        const compact=scale==='month'||scale==='year';
+        const table=add(document.createDocumentFragment(),'table','gantt-table availability-gantt hourly-detail-view'+(compact?'':' plan-chunks'));
         const groups=[];
         weeks.forEach((w,i)=>{const key=scale==='year'?w.slice(0,4):scale==='month'?w.slice(0,7):w;if(groups.at(-1)?.key!==key)groups.push({key,indices:[i]});else groups.at(-1).indices.push(i);});
-        const compact=scale==='month'||scale==='year';
         const thead=add(table,'thead'), topRow=add(thead,'tr','month-row');
         const leftHead=add(topRow,'th','sticky-col col-person-single','Kişi');
         const titleHead=add(topRow,'th','sticky-col col-title-single','Title');
@@ -47,7 +44,7 @@ document.addEventListener('DOMContentLoaded',()=>{
         });
         for(const p of people){
             const pid=p.dataset.teamPersonId, slots=records.get(pid);
-            const body=add(table,'tbody','team-detail-group');body.dataset.detailPid=pid;
+            const body=add(table,'tbody','team-detail-group');body.dataset.detailPid=pid;body.dataset.planChunk='';
             const summary=add(body,'tr','gantt-row team-person-start');const cell=add(summary,'td','sticky-col col-person-single');
             add(summary,'td','sticky-col col-title-single',p.dataset.teamTitle);
             const link=p.querySelector('.person-link');
@@ -93,9 +90,12 @@ document.addEventListener('DOMContentLoaded',()=>{
                 weeks.forEach((w,i)=>{const b=add(add(line,'td','gantt-cell team-detail-cell'),'button','team-detail-edit','+');b.type='button';b.setAttribute('aria-label',w+' haftasına booking ekle');b.addEventListener('click',()=>openMenu(b,pid,i,null));});
             }
         }
-        detail.replaceChildren(table);window.refreshHourlyDetailVisibility();detail.scrollLeft=left;detail.scrollTop=top;
+        for(const chunk of table.tBodies)chunk.style.setProperty('--plan-rows',[...chunk.rows].filter(row=>!row.hidden).length);
+        table.classList.toggle('plan-days-open',!compact&&Boolean(table.querySelector('.expanded-week-cell')));
+        detail.replaceChildren(table);if(!compact)alignPlanChunks(table);window.addColumnTools?.(table);window.refreshHourlyDetailVisibility();detail.scrollLeft=left;detail.scrollTop=top;
     }
-    window.refreshHourlyDetailVisibility=()=>{for(const body of detail.querySelectorAll('[data-detail-pid]'))body.hidden=people.find(p=>p.dataset.teamPersonId===body.dataset.detailPid)?.hidden||false;};
+    const personRow=new Map(people.map(p=>[p.dataset.teamPersonId,p]));
+    window.refreshHourlyDetailVisibility=()=>{for(const body of detail.querySelectorAll('[data-detail-pid]'))body.hidden=personRow.get(body.dataset.detailPid)?.hidden||false;};
     window.refreshHourlyDetail=drawDetail;
     window.jumpHourlyDetail=week=>{const head=[...detail.querySelectorAll('[data-detail-week]')].find(h=>h.dataset.detailWeek<=week&&h.dataset.detailLast>=week);if(head)detail.scrollLeft+=head.getBoundingClientRect().left-detail.getBoundingClientRect().left-[...detail.querySelectorAll('thead .sticky-col')].reduce((sum,cell)=>sum+cell.offsetWidth,0);};
     const popup=byId('team-booking-menu');if(!popup)return;

@@ -89,7 +89,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         sum.forEach(h=>add(totals,'th','week-total-cell'+(h?' has-hours':''),h?formatHours(h):''));
         if(!used) add(add(body,'tr'),'td','grid-scale-empty','Gösterilecek engagement yok.').colSpan=periods.length+1;
-        const x=host.scrollLeft,y=host.scrollTop; host.replaceChildren(table); host.scrollLeft=x;host.scrollTop=y;
+        const x=host.scrollLeft,y=host.scrollTop; host.replaceChildren(table); window.addColumnTools?.(table); host.scrollLeft=x;host.scrollTop=y;
     }
     function refreshTotals() {
         if (showPeople.checked) return;
@@ -151,6 +151,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if(group.cell){if(group.cell.parentElement!==first)first.prepend(group.cell);group.cell.rowSpan=Math.max(1,visible.length);}
             first.classList.add('plan-block-start');
         }
+        tables.forEach(syncPlanChunks);
         window.syncPlanScaleRows?.();
         refreshTotals();
     }
@@ -172,6 +173,9 @@ document.addEventListener('DOMContentLoaded', () => {
         for(const node of fields.values())for(const event of ['input','change'])field(node).addEventListener(event,change);
         byId('eng-filter-reset').onclick=()=>{for(const node of fields.values())field(node).value='';change();};render();
     }
+    const carried=planFilters.take();
+    if(carried)for(const [k,node] of fields)if(typeof carried[k]==='string')field(node).value=carried[k];
+    planFilters.track(()=>Object.fromEntries([...fields].map(([k,node])=>[k,field(node).value])));
     setupFilters();
     try { only.checked = sessionStorage.getItem(key) !== 'false'; } catch (_) {}
     applyPeople();

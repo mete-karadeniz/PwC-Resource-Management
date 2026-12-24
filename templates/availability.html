@@ -42,7 +42,7 @@
 {% if columns and rows %}
 <div class="gantt-outer" id="team-hourly-grid">
   <div class="gantt-table-container" tabindex="0" role="region" aria-label="Ekip Planı tablosu">
-    <table class="gantt-table availability-gantt" id="av-table">
+    <table class="gantt-table availability-gantt plan-chunks" id="av-table">
       <thead>
         <tr class="month-row">
           <th class="sticky-col col-person-single" rowspan="3" scope="col">Kişi</th>
@@ -54,16 +54,11 @@
         <tr class="totals-row">{% for col in columns %}<th class="week-total-cell" title="Kişi başına haftalık kapasite" data-week="{{ col.week }}">{{ '%g'|format(col.cap) }} sa</th>{% endfor %}</tr>
         <tr class="week-header-row">{% for col in columns %}<th class="week-cell" scope="col" data-week="{{ col.week }}" data-week-end="{{ col.end }}" data-days='{{ col.labels|tojson }}' data-capacities='{{ col.caps|tojson }}'><button type="button" class="grid-week-toggle" aria-expanded="false" aria-label="{{ get_week_label(col.week) }} günlerini aç veya kapat">{{ col.week.strftime('%d/%m') }}</button></th>{% endfor %}</tr>
       </thead>
-      <tbody>{% for row in rows %}{% set person_i = loop.index0 %}<tr class="gantt-row" data-team-person-id="{{ row.person.id }}" data-team-name="{{ row.person.name }}" data-team-title="{{ row.person.title }}" data-team-units='{{ row.units|tojson }}'>
+      {% for chunk in rows|batch(20) %}<tbody data-plan-chunk style="--plan-rows:{{ chunk|length }}">{% for row in chunk %}<tr class="gantt-row" data-team-person-id="{{ row.person.id }}" data-team-name="{{ row.person.name }}" data-team-title="{{ row.person.title }}" data-team-units='{{ row.units|tojson }}'>
         <td class="sticky-col col-person-single"><a class="person-link" href="{{ url_for('person_detail', person_id=row.person.id) }}">{{ row.person.name }}</a></td>
         <td class="sticky-col col-title-single">{{ row.person.title }}</td>
-        {% for cell in row.cells %}{% set i = loop.index0 %}{% set col = columns[i] %}{% set key = row.person.id ~ '-' ~ i %}
-        <td class="gantt-cell{% if cell.total %} booked cell-{{ workload_color(cell.total,col.cap) }}{% endif %}{% if cell.unallocated > 0 %} booking-unallocated{% endif %}{% set kinds = cell.bookings|map(attribute=0)|map(attribute='booking_type')|unique|list %}{% if kinds|length == 1 %} booking-type-{{ kinds[0] }}{% endif %}"
-            data-week="{{ col.week }}" data-job-count="{{ cell.job_count }}" data-scale-hours="{{ cell.total }}" data-scale-cap="{{ col.cap }}" data-av-daily='{{ cell.daily|tojson }}' data-av-colors='{{ day_colors[person_i][i]|tojson }}' data-av-unallocated="{{ cell.unallocated }}" data-av-over="{{ 1 if cell.remaining < 0 else 0 }}"
-            title="{{ '%g'|format(cell.remaining|abs) }} sa {{ 'aşım' if cell.remaining < 0 else 'boş' }}{% if cell.unallocated > 0 %} · {{ '%g'|format(cell.unallocated) }} saat henüz günlere dağıtılmadı{% endif %}" {% if cell.bookings %}data-av-key="{{ key }}"{% endif %}>
-          {% if cell.bookings %}<button class="av-detail" data-detail="{{ key }}" type="button" aria-label="{{ row.person.name }} · {{ get_week_label(col.week) }} booking detayı{% if cell.unallocated > 0 %} · {{ '%g'|format(cell.unallocated) }} saat henüz günlere dağıtılmadı{% endif %}">{{ '%g'|format(cell.total) }}</button>{% endif %}
-        </td>{% endfor %}
-      </tr>{% endfor %}<tr id="team-no-results" hidden><td colspan="2">Filtrelere uygun kişi yok.</td></tr></tbody>
+        {{ row.cells }}
+      </tr>{% endfor %}</tbody>{% endfor %}<tbody><tr id="team-no-results" hidden><td colspan="2">Filtrelere uygun kişi yok.</td></tr></tbody>
     </table>
   </div>
 </div>
@@ -88,7 +83,7 @@
  <tr id="team-util-empty" hidden><td colspan="{{ utilization_months|length + 1 }}">Filtrelere uygun kişi yok.</td></tr></tbody></table></div></div>
 </section>{% endif %}
 {% if columns and rows %}<section id="team-hourly-detail" hidden aria-label="Hourly Detail"><p class="availability-note">Kişi toplamı ve engagement saatleri. Saat hücresine tıklayarak booking’i düzenleyebilirsin.</p><div class="gantt-outer"><div class="gantt-table-container" id="team-detail-scroll" tabindex="0" role="region" aria-label="Kişi ve engagement saatleri"></div></div></section>{% endif %}
-{% if current_user.is_admin() and columns and rows %}{% include "_team_booking_menu.html" %}{% endif %}
+{% if current_user.can_edit_plan() and columns and rows %}{% include "_team_booking_menu.html" %}{% endif %}
 <section id="team-jobly" hidden aria-label="Jobly"><p class="availability-note" id="jobly-display-note">Aynı haftaya denk gelen işler tek kutuda gösterilir. Bir işin üstüne gelince haftalık saat ve kesintisiz bloğun toplamı görünür.</p><p id="jobly-hour-detail" class="availability-note" aria-live="polite"></p><div class="gantt-outer"><div class="gantt-table-container" id="team-jobly-scroll" tabindex="0" role="region" aria-label="Jobly tablosu"></div></div></section>
 <div id="av-popup" class="cell-popup" role="dialog" aria-labelledby="av-popup-title">
   <div class="cell-popup-header"><span id="av-popup-title">Booking detayı</span>
@@ -96,25 +91,6 @@
   </div>
   <div id="av-detail-content" class="cell-popup-body"></div>
 </div>
-{% for row in rows %}{% for cell in row.cells %}{% if cell.bookings %}{% set col = columns[loop.index0] %}
-<template id="av-detail-{{ row.person.id }}-{{ loop.index0 }}">
-  <p><strong>{{ row.person.name }}</strong> · {{ get_week_label(col.week) }} · {{ '%g'|format(cell.total) }} sa booking · {{ '%g'|format(cell.unallocated) }} sa dağıtılmamış</p>
-  {% for booking, allocation in cell.bookings %}
-  <form class="daily-form av-daily-form" data-pid="{{ row.person.id }}" data-eid="{{ booking.engagement_id }}" data-week="{{ col.week }}" data-weekly-hours="{{ booking.hours }}" data-booking-type="{{ booking.booking_type }}" data-booking-note="{{ booking.note or '' }}" data-block-start="{{ '1' if booking.block_start else '0' }}" data-day-capacities='{{ col.caps|tojson }}' onsubmit="saveDaily(event)">
-    <div><strong data-job-name>{{ booking.engagement.name }}</strong>{% if booking.booking_type != 'final' %} <span class="booking-kind-label">{{ booking_type_labels[booking.booking_type] }}</span>{% endif %} · {{ '%g'|format(booking.hours) }} sa haftalık · {{ '%g'|format((booking.hours - allocation.values()|sum)|round(2)) }} sa dağıtılmamış</div>
-    {% if booking.note %}<p class="av-booking-note">{{ booking.note }}</p>{% endif %}
-    <div class="av-inputs">{% for d in col.days %}<label>{{ d.strftime('%d/%m') }} <input type="number" min="0" max="24" step="0.01" value="{{ '%g'|format(allocation.get(d, 0)) }}" {% if not current_user.is_admin() %}readonly{% endif %} required></label>{% endfor %}</div>
-    {% if current_user.is_admin() %}
-    <div class="cell-popup-actions">
-      <button type="submit" class="btn btn-primary btn-sm">Dağılımı kaydet</button>
-      <button type="button" class="btn btn-outline btn-sm" data-split="even">Eşit böl</button>
-      <button type="button" class="btn btn-outline btn-sm" data-split="sequential" title="Pazartesiden başlayarak günlük kapasite kadar doldur">Sırayla böl</button>
-    </div>
-    <span role="status"></span>
-    {% endif %}
-  </form>
-  {% endfor %}
-</template>
-{% endif %}{% endfor %}{% endfor %}
+<script type="application/json" id="av-detail-data">{{ detail_data|tojson }}</script>
 {% endblock %}
 {% block extra_js %}<script src="{{ url_for('static', filename='js/availability.js') }}"></script><script src="{{ url_for('static', filename='js/team_bookings.js') }}"></script>{% endblock %}

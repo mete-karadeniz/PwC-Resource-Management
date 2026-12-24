@@ -3,7 +3,7 @@
 {% block page_title %}{{ demand_page_name }}{% endblock %}
 
 {% block content %}
-{% if current_user.is_admin() %}{% include "_replace_person.html" %}{% endif %}
+{% if current_user.can_edit_plan() %}{% include "_replace_person.html" %}{% endif %}
 <div class="gantt-controls">
     <div class="gantt-controls-left">
         {% include "_booking_start.html" %}
@@ -28,7 +28,7 @@
 
     <div class="gantt-outer">
         <div class="gantt-table-container">
-            <table class="gantt-table">
+            <table class="gantt-table{% if data[unit.short_name] %} plan-chunks{% endif %}">
                 <thead>
                     <tr class="month-row">
                         <th class="sticky-col col-engagement" rowspan="3">Engagement</th>
@@ -57,8 +57,7 @@
                         {% for w in weeks %}<th class="week-cell" data-week="{{ w.strftime('%Y-%m-%d') }}" data-col-index="{{ loop.index0 }}" title="{{ get_week_label(w) }}"><button class="grid-week-toggle" type="button" aria-expanded="false" title="Günleri aç veya kapat">{{ w.strftime('%d/%m') }}</button></th>{% endfor %}
                     </tr>
                 </thead>
-                <tbody>
-                    {% for ed in data[unit.short_name] %}
+                {% for ed in data[unit.short_name] %}<tbody data-plan-chunk style="--plan-rows:{{ ed.persons|length }}"{% if not ed.persons %} hidden{% endif %}>
                         {% set eng = ed.engagement %}
                         {% for pd in ed.persons %}
                             <tr class="gantt-row{% if loop.first %} plan-block-start{% endif %}" data-plan-id="{{ eng.id }}" data-plan-assigned="{{ 1 if ed.persons else 0 }}" data-plan-person="{{ pd.person.name }}" data-plan-title="{{ pd.person.title }}">
@@ -71,18 +70,10 @@
                                 </td>
                                 {% endif %}
                                 <td class="sticky-col col-person">
-                                    <a href="{{ url_for('person_detail', person_id=pd.person.id) }}" class="person-link" data-replace-person-link>{{ pd.person.name }}</a>{% if current_user.is_admin() and not plan_type_filter_on %}<button type="button" class="planner-replace-trigger" aria-label="{{ pd.person.name }} yerine başka birini ata" title="Kişiyi değiştir" hidden data-replace-trigger data-source="{{ pd.person.id }}" data-engagement="{{ eng.id }}" data-source-name="{{ pd.person.name }}" data-engagement-name="{{ eng.name }}"><span aria-hidden="true">⇄</span></button>{% endif %}
+                                    <a href="{{ url_for('person_detail', person_id=pd.person.id) }}" class="person-link" data-replace-person-link>{{ pd.person.name }}</a>{% if current_user.can_edit_plan() and not plan_type_filter_on %}<button type="button" class="planner-replace-trigger" aria-label="{{ pd.person.name }} yerine başka birini ata" title="Kişiyi değiştir" hidden data-replace-trigger data-source="{{ pd.person.id }}" data-engagement="{{ eng.id }}" data-source-name="{{ pd.person.name }}" data-engagement-name="{{ eng.name }}"><span aria-hidden="true">⇄</span></button>{% endif %}
                                 </td>
                                 <td class="sticky-col col-title">{{ pd.person.title }}</td>
-                                {% for w in weeks %}
-                                    {% set b = pd.bookings.get(w) %}{% set missing = grid_missing.get(b.id, 0) if b else 0 %}
-                                    <td class="gantt-cell {% if b and b.hours > 0 %}booked cell-{{ grid_colors.get((pd.person.id, w), 'green') }} booking-type-{{ b.booking_type }}{% if missing %} booking-unallocated{% endif %}{% if b.note %} booking-has-note{% endif %}{% endif %}"
-                                        data-person-id="{{ pd.person.id }}" data-engagement-id="{{ eng.id }}"
-                                        data-week="{{ w.strftime('%Y-%m-%d') }}" data-hours="{{ b.hours if b else 0 }}" data-booking-missing="{{ missing }}" data-booking-type="{{ b.booking_type if b else 'final' }}" data-booking-note="{{ b.note or '' if b else '' }}"{% if b and b.hours > 0 and (missing or b.note or b.booking_type != 'final') %} title="{{ booking_type_labels[b.booking_type] }}{% if missing %} · {{ '%g'|format(missing) }} saat henüz günlere dağıtılmadı{% endif %}{% if b.note %} · Booking notu var{% endif %}"{% endif %}
-                                        {% if current_user.is_admin() %}onclick="openCellEdit(this)"{% endif %}>
-                                        {% if b and b.hours > 0 %}{{ "%g"|format(b.hours) }}{% endif %}
-                                    </td>
-                                {% endfor %}
+                                {{ pd.cells }}
                             </tr>
                         {% endfor %}
                         {% if not ed.persons %}
@@ -97,15 +88,14 @@
                                 {% for w in weeks %}<td class="gantt-cell empty-cell"></td>{% endfor %}
                             </tr>
                         {% endif %}
-                    {% endfor %}
+                </tbody>{% endfor %}
                     {% if not data[unit.short_name] %}
-                    <tr><td class="sticky-col" colspan="3"></td><td colspan="{{ weeks|length }}" class="text-center text-muted py-3">Bu ünitede engagement yok</td></tr>
+                <tbody><tr><td class="sticky-col" colspan="3"></td><td colspan="{{ weeks|length }}" class="text-center text-muted py-3">Bu ünitede engagement yok</td></tr></tbody>
                     {% endif %}
-                </tbody>
             </table>
         </div>
     </div>
 </div>
 {% endfor %}
 {% endblock %}
-{% block extra_js %}{% if current_user.is_admin() and not plan_type_filter_on %}<script src="{{ url_for('static', filename='js/replace_person.js') }}"></script>{% endif %}<script src="{{ url_for('static', filename='js/engagement_plan.js') }}"></script>{% endblock %}
+{% block extra_js %}{% if current_user.can_edit_plan() and not plan_type_filter_on %}<script src="{{ url_for('static', filename='js/replace_person.js') }}"></script>{% endif %}<script src="{{ url_for('static', filename='js/engagement_plan.js') }}"></script>{% endblock %}

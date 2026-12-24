@@ -87,6 +87,13 @@ class User(UserMixin, db.Model):
     def is_admin(self):
         return self.role == 'admin'
 
+    def can_edit_plan(self):
+        # Resourcers decide on requests and change bookings; workspace settings stay with admins.
+        return self.role in ('admin', 'resourcer')
+
+    def can_request(self):
+        return self.role in ('admin', 'resourcer', 'planner')
+
 
 class Unit(db.Model):
     __tablename__ = 'units'
@@ -177,6 +184,8 @@ class Booking(db.Model):
 
     __table_args__ = (
         db.UniqueConstraint('person_id', 'engagement_id', 'week_start', name='unique_booking'),
+        db.Index('ix_bookings_engagement', 'engagement_id'),
+        db.Index('ix_bookings_week', 'week_start'),
     )
 
 class DailyAllocation(db.Model):
@@ -195,3 +204,88 @@ class BookingUndo(db.Model):
     token = db.Column(db.String(64), nullable=False)
     payload = db.Column(db.Text, nullable=False)
     expires = db.Column(db.DateTime, nullable=False)
+
+
+class StaffingDemand(db.Model):
+    """A request to change the plan. Nothing is booked until a resourcer approves it.
+
+    kind: new (a named person, or a title and headcount), hours, release or swap.
+    """
+    __tablename__ = 'staffing_demands'
+    id = db.Column(db.Integer, primary_key=True)
+    workspace_id = db.Column(db.Integer, db.ForeignKey('workspaces.id'), nullable=False, index=True)
+    engagement_id = db.Column(db.Integer, db.ForeignKey('engagements.id'), nullable=False, index=True)
+    title = db.Column(db.String(100), nullable=False, default='')
+    people_count = db.Column(db.Integer, nullable=False, default=1)
+    hours = db.Column(db.Float, nullable=False)
+    first_week = db.Column(db.Date, nullable=False)
+    last_week = db.Column(db.Date, nullable=False)
+    booking_type = db.Column(db.String(8), nullable=False, default='final')
+    note = db.Column(db.String(200), nullable=True)
+    is_closed = db.Column(db.Boolean, nullable=False, default=False)  # Replaced by status; kept for existing databases.
+    kind = db.Column(db.String(10), nullable=False, default='new', server_default='new')
+    status = db.Column(db.String(10), nullable=False, default='pending', server_default='pending')
+    # Names are copied so a request stays readable after a person is deleted.
+    person_id = db.Column(db.Integer, db.ForeignKey('persons.id'), nullable=True)
+    person_name = db.Column(db.String(100), nullable=False, default='', server_default='')
+    new_person_id = db.Column(db.Integer, db.ForeignKey('persons.id'), nullable=True)
+    new_person_name = db.Column(db.String(100), nullable=False, default='', server_default='')
+    requested_by = db.Column(db.Integer, nullable=True)
+    decided_by = db.Column(db.String(100), nullable=False, default='', server_default='')
+    decided_at = db.Column(db.DateTime, nullable=True)
+    decision_note = db.Column(db.String(200), nullable=True)
+    result = db.Column(db.Text, nullable=True)
+    undo_token = db.Column(db.String(64), nullable=True)
+    created_by = db.Column(db.String(100), nullable=False, default='')
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+    engagement = db.relationship('Engagement', backref=db.backref('demands', cascade='all, delete-orphan'))
+    assignments = db.relationship('DemandAssignment', cascade='all, delete-orphan')
+    week_rows = db.relationship('DemandWeek', cascade='all, delete-orphan', order_by='DemandWeek.week_start')
+    person = db.relationship('Person', foreign_keys=[person_id], backref='requests')
+    new_person = db.relationship('Person', foreign_keys=[new_person_id], backref='swap_requests')
+
+    @property
+    def is_named(self):
+        return self.kind != 'new' or bool(self.person_name)
+
+
+class DemandWeek(db.Model):
+    # Requested hours per week, only for requests about a named person.
+    __tablename__ = 'demand_weeks'
+    demand_id = db.Column(db.Integer, db.ForeignKey('staffing_demands.id'), primary_key=True)
+    week_start = db.Column(db.Date, primary_key=True)
+    hours = db.Column(db.Float, nullable=False)
+
+
+class DemandAssignment(db.Model):
+    # A row counts only while the person still has hours there, so undo and transfers reopen the demand.
+    __tablename__ = 'demand_assignments'
+    demand_id = db.Column(db.Integer, db.ForeignKey('staffing_demands.id'), primary_key=True)
+    person_id = db.Column(db.Integer, db.ForeignKey('persons.id'), primary_key=True)
+
+    person = db.relationship('Person', backref=db.backref('demand_assignments', cascade='all, delete-orphan'))
+
+
+class BookingAudit(db.Model):
+    """Permanent history. Names are copied so entries survive deleted people, engagements and users."""
+    __tablename__ = 'booking_audit'
+    id = db.Column(db.Integer, primary_key=True)
+    workspace_id = db.Column(db.Integer, nullable=False)
+    batch = db.Column(db.String(32), nullable=False, index=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    user_id = db.Column(db.Integer, nullable=True)
+    user_name = db.Column(db.String(100), nullable=False)
+    action = db.Column(db.String(60), nullable=False)
+    person_id = db.Column(db.Integer, nullable=True)
+    person_name = db.Column(db.String(100), nullable=False, default='')
+    engagement_id = db.Column(db.Integer, nullable=True)
+    engagement_name = db.Column(db.String(200), nullable=False, default='')
+    week_start = db.Column(db.Date, nullable=True)
+    before = db.Column(db.Text, nullable=True)
+    after = db.Column(db.Text, nullable=True)
+
+    __table_args__ = (
+        db.Index('ix_audit_workspace', 'workspace_id', 'id'),
+        db.Index('ix_audit_cell', 'person_id', 'engagement_id', 'week_start'),
+    )

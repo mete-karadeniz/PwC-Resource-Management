@@ -1,4 +1,4 @@
-{% if current_user.is_admin() %}
+{% if current_user.can_edit_plan() %}
 <button class="btn btn-primary btn-sm" type="button" id="booking-start" aria-haspopup="dialog" aria-expanded="false">Booking başlat</button>
 <div id="booking-start-popup" class="cell-popup" role="dialog" aria-labelledby="booking-start-title">
   <div class="cell-popup-header"><span id="booking-start-title">Booking başlat</span><button class="cell-popup-close" type="button" id="booking-start-close" aria-label="Kapat">&times;</button></div>

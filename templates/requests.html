@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% import "_request_state.html" as ui %}
+{% block title %}Talep Oluştur - Resource Planner{% endblock %}
+{% block page_title %}Talep Oluştur{% endblock %}
+{% block content %}
+<form id="request-form" class="req-form" data-max-weeks="{{ max_weeks }}">
+  <fieldset class="req-kinds"><legend>Ne istiyorsun?</legend>
+    <label><input type="radio" name="kind" value="new" checked> <span><strong>Yeni kişi veya saat</strong><small>Bir işe birini istiyorum</small></span></label>
+    <label><input type="radio" name="kind" value="hours"> <span><strong>Saat veya süre</strong><small>Artır, azalt, uzat ya da kısalt</small></span></label>
+    <label><input type="radio" name="kind" value="swap"> <span><strong>Kişi değişikliği</strong><small>Birini başkasıyla değiştir</small></span></label>
+    <label><input type="radio" name="kind" value="release"> <span><strong>Kişiyi bırak</strong><small>Artık bu işte gerekmiyor</small></span></label>
+  </fieldset>
+  <div class="req-fields">
+    <label class="staff-wide">Engagement <select class="planner-field" name="engagement_id" required><option value="">Seç…</option>{% for e in engagements %}<option value="{{ e.id }}" {% if e.id == chosen %}selected{% endif %}>{{ e.name }}{% if e.client %} — {{ e.client }}{% endif %}</option>{% endfor %}</select></label>
+    <div class="req-who" data-for="new" role="radiogroup" aria-label="Kişi belli mi?"><label><input type="radio" name="who" value="person" checked> Kişi belli</label><label><input type="radio" name="who" value="role"> Kişi belli değil</label></div>
+    <div class="staff-wide" data-for="person"><label for="req-person">Kişi</label><div class="person-picker" data-name="person_id" data-id="req-person"{% if person %} data-value="{{ person.id }}" data-text="{{ person.name }}"{% endif %}></div></div>
+    <label class="staff-wide" data-for="team"><span id="team-label">Kişi</span> <select class="planner-field" name="team_person"><option value="">Önce engagement seç</option></select></label>
+    <div class="staff-wide" data-for="swap"><label for="req-new-person">Yerine <small>(boş bırakırsan resourcer seçer)</small></label><div class="person-picker" data-name="new_person_id" data-id="req-new-person"></div></div>
+    <label data-for="role">Unvan <select class="planner-field" name="title"><option value="">Fark etmez</option>{% for t in active_titles %}<option>{{ t.name }}</option>{% endfor %}</select></label>
+    <label data-for="role">Kişi sayısı <input class="planner-field" type="number" name="people_count" min="1" max="50" value="1"></label>
+    <label>Başlangıç <input class="planner-field" type="date" name="start" value="{{ start }}" required></label>
+    <label>Süre (hafta) <input class="planner-field" type="number" name="weeks" min="1" max="{{ max_weeks }}" value="{{ weeks }}" required></label>
+    <label data-for="hours">Haftalık saat <input class="planner-field" type="number" name="hours" min="0" max="168" step="0.5" value="{{ '%g'|format(hours) }}"></label>
+  </div>
+  <div id="request-weeks" class="req-weeks" aria-live="polite"></div>
+  <div class="req-send"><label class="staff-wide">Açıklama (isteğe bağlı) <input class="planner-field" name="note" maxlength="200" placeholder="Resourcer’ın bilmesi gereken bir şey varsa"></label>
+  <button class="btn btn-primary" type="submit">Talebi gönder</button></div><p class="planner-msg" role="status"></p>
+</form>
+<div class="staff-result-head"><strong>Taleplerim</strong>{% set waiting = rows|selectattr('state','in',['open','late'])|list|length %}{% if waiting %}<span>{{ waiting }} bekleyen</span>{% endif %}</div>
+{% if rows %}<div class="util-table-card"><div class="staff-table-wrap"><table class="util-table staff-table"><thead><tr><th>Talep</th><th>Engagement</th><th>Ne istedin</th><th>Başlangıç</th><th>Sonuç</th><th></th></tr></thead><tbody>
+{% for r in rows %}<tr data-demand="{{ r.demand.id }}"><td>{{ r.kind }}</td><td><a class="eng-link" href="{{ url_for('engagement_detail', engagement_id=r.demand.engagement_id) }}">{{ r.demand.engagement.name }}</a><small>{{ r.demand.engagement.client or '' }}</small></td>
+<td><strong>{{ r.what }}</strong><small>{{ r.detail }}</small>{% if r.demand.note %}<small>“{{ r.demand.note }}”</small>{% endif %}</td><td>{{ r.demand.first_week.strftime('%d/%m/%Y') }}</td><td>{{ ui.state(r) }}{{ ui.outcome(r) }}</td>
+<td class="staff-action">{% if r.state in ('open','late') %}<button type="button" class="btn btn-outline btn-sm" data-demand-action="withdraw">Geri çek</button>{% endif %}</td></tr>{% endfor %}</tbody></table></div></div>
+{% else %}<p class="staff-empty">Henüz talebin yok. Gönderdiklerini ve sonuçlarını burada göreceksin.</p>{% endif %}
+{% endblock %}
+{% block extra_js %}<script src="{{ url_for('static', filename='js/requests.js') }}"></script>{% endblock %}

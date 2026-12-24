@@ -38,14 +38,15 @@ function showToast(msg, dur) {
 
 let selectedCells = [], dragging = false, workload = [], previewToken = 0, saving = false;
 const byId = id => document.getElementById(id);
-const formatHours = h => Number(h).toLocaleString('tr-TR', {maximumFractionDigits: 2});
+const hourFormat = new Intl.NumberFormat('tr-TR', {maximumFractionDigits: 2});
+const formatHours = h => hourFormat.format(Number(h));
 
 async function api(path, payload) {
     const response = await fetch(path, payload === undefined ? {cache:'no-store'} : {
         method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)
     });
     const data = await response.json().catch(() => ({}));
-    if (!response.ok || !data.success) throw new Error(data.error || 'İşlem tamamlanamadı. Tekrar deneyin.');
+    if (!response.ok || !data.success) throw Object.assign(new Error(data.error || 'İşlem tamamlanamadı. Tekrar deneyin.'), {stale:data.stale === true, over:data.over});
     return data;
 }
 function clearSelection() {
@@ -81,7 +82,7 @@ function refreshGrid(anchor = null) {
         left:Array.from(document.querySelectorAll('.gantt-table-container'), el => el.scrollLeft), vertical:Array.from(document.querySelectorAll('.gantt-table-container'), el => el.scrollTop), top:window.scrollY,
         engagement:anchor?.dataset.engagement, anchorY:anchor?.getBoundingClientRect().top
     })); } catch (_) {}
-    location.reload();
+    planFilters.carry(); location.reload();
 }
 async function syncRenderedGrids() {
     const response = await fetch(location.href, {cache:'no-store'});
@@ -235,13 +236,23 @@ async function saveCellEdit() {
     saving = true; byId('cell-save').disabled = byId('cell-clear').disabled = true;
     try {
         const result = await api('/api/booking/bulk', {bookings:selectedCells.map(cell => ({person_id:Number(cell.dataset.personId),
-            engagement_id:Number(cell.dataset.engagementId), week_start:cell.dataset.week, hours:Number(field.value), ...bookingMetaEdits(), ...bookingViewScope()}))});
+            engagement_id:Number(cell.dataset.engagementId), week_start:cell.dataset.week, hours:Number(field.value),
+            expected:{hours:Number(cell.dataset.hours || 0), ...cellBookingMeta(cell)}, ...bookingMetaEdits(), ...bookingViewScope()}))});
         try { const fresh = await syncRenderedGrids(); window.syncAvailabilityDetails?.(fresh); }
         catch (_) { showToast('Kaydedildi. Güncel tablo için sayfayı yenile.', 5000); }
         showBookingUndo(result.undo_token);
         saving = false; closeCellPopup();
-    } catch (err) { showToast(err.message, 5000); }
+    } catch (err) {
+        showToast(err.message, err.stale ? 9000 : 5000);
+        if (err.stale) await showLatestBookings();
+    }
     finally { saving = false; byId('cell-save').disabled = byId('cell-clear').disabled = false; }
+}
+// Someone else changed the booking first: show the current plan instead of the outdated editor.
+async function showLatestBookings() {
+    try { const fresh = await syncRenderedGrids(); window.syncAvailabilityDetails?.(fresh); }
+    catch (_) { showToast('Tablo güncellenemedi. Sayfayı yenile.', 9000); }
+    saving = false; closeCellPopup();
 }
 function clearCell() { byId('cell-hours').value = '0'; saveCellEdit(); }
 const selectedAssignees = new Set();
@@ -310,14 +321,22 @@ async function saveDaily(event) {
     status.textContent = 'Kaydediliyor…';
     try {
         const result = await api('/api/booking/daily', {person_id:Number(form.dataset.pid), engagement_id:Number(form.dataset.eid),
-            week_start:form.dataset.week, hours});
+            week_start:form.dataset.week, hours, expected:{weekly:Number(form.dataset.weeklyHours), daily:inputs.map(input => Number(input.defaultValue))}});
         status.textContent = 'Kaydedildi.';
+        inputs.forEach((input,i) => { input.defaultValue = String(hours[i]); });
         showBookingUndo(result.undo_token);
         try {
             const fresh = await syncRenderedGrids();
             window.syncAvailabilityDetails?.(fresh);
         } catch (_) { showToast('Kaydedildi. Güncel tablo için sayfayı yenile.', 5000); }
-    } catch (err) { status.textContent = err.message; }
+    } catch (err) {
+        status.textContent = err.message;
+        if (err.stale) {
+            showToast(err.message, 9000);
+            byId('av-popup-close').click();
+            await showLatestBookings();
+        }
+    }
     finally { controls.forEach(control => { control.disabled = false; }); }
 }
 async function saveWeeklyLimits(event) {
@@ -589,6 +608,53 @@ function viewDayCell(cell, week, data) {
     }
     return wrapper;
 }
+// Large plans are split into <tbody> chunks that the browser lays out only near the viewport (see .plan-chunks).
+// All rows stay in the document, so filters, copy, export and find-in-page keep working on the whole plan.
+function syncPlanChunks(table) {
+    for (const chunk of table.tBodies) {
+        if (!Object.hasOwn(chunk.dataset,'planChunk')) continue;
+        const count = [...chunk.rows].filter(row => !row.hidden).length;
+        chunk.hidden = !count;
+        chunk.style.setProperty('--plan-rows', count);
+    }
+}
+// Opened day tiles make rows slightly taller; keep the reserved height of off-screen chunks in step.
+function syncPlanRowHeight(table) {
+    const open = [...(dailyExpanded.get(table)?.values() || [])].some(view => !view.lazy);
+    table.classList.toggle('plan-days-open', open && table.classList.contains('plan-chunks'));
+}
+document.addEventListener('contentvisibilityautostatechange', event => {
+    const chunk = event.target;
+    if (!chunk.matches?.('[data-plan-chunk]')) return;
+    // Browsers remember the height a chunk last had on screen, which filters and opened weeks make outdated.
+    chunk.style.height = event.skipped ? 'var(--plan-chunk-height)' : '';
+    if (event.skipped || chunk.closest('.daily-viewport-grid') || !chunk.querySelector('.day-cells-container')) return;
+    // Animations pause in skipped chunks. Finish them, so the week-opening effect never replays while scrolling.
+    for (const animation of chunk.getAnimations({subtree:true})) if (animation.animationName === 'expandIn') animation.finish();
+}, true);
+// Chunks size their columns independently. Repeat any width the header had to stretch, e.g. for a one-week month label.
+let planChunkTables = 0;
+const planChunkAligners = new WeakMap();
+function alignPlanChunks(table) {
+    const id = String(++planChunkTables), style = document.createElement('style');
+    table.dataset.planChunks = id; document.head.append(style);
+    const heads = [...table.tHead.querySelectorAll('.week-header-row .week-cell')];
+    const align = () => {
+        if (!table.getClientRects().length) return;
+        const cellWidth = parseFloat(getComputedStyle(table).getPropertyValue('--cell-width'));
+        const rules = heads.flatMap((head,i) => {
+            const width = parseFloat(getComputedStyle(head).width);
+            return Math.abs(width - (head.classList.contains('week-expanded-parent') ? 280 : cellWidth)) < .1 ? [] :
+                [`[data-plan-chunks="${id}"] > tbody > tr > .gantt-cell:nth-last-child(${heads.length-i}){width:${width}px;min-width:${width}px!important;max-width:${width}px}`];
+        }).join('');
+        if (style.textContent !== rules) style.textContent = rules;
+    };
+    align(); planChunkAligners.set(table, align);
+    const observer = new ResizeObserver(() => { if (table.isConnected) align(); else { observer.disconnect(); style.remove(); } });
+    observer.observe(table.tHead);
+    heads.forEach(head => observer.observe(head));
+}
+document.addEventListener('DOMContentLoaded', () => document.querySelectorAll('.gantt-table.plan-chunks').forEach(alignPlanChunks));
 const gridColumnCache = new WeakMap();
 function gridColumns(table) {
     if (gridColumnCache.has(table)) return gridColumnCache.get(table);
@@ -679,7 +745,7 @@ async function toggleGridWeek(button, preloaded = null, lazy = false) {
         }
         existing.month.colSpan -= 4; head.colSpan = 1; head.classList.remove('week-expanded-parent');
         button.replaceChildren(...existing.closedHeading);
-        button.setAttribute('aria-expanded', 'false'); tableWeeks.delete(week); window.restoreGridCopyHighlight?.(); return;
+        button.setAttribute('aria-expanded', 'false'); tableWeeks.delete(week); syncPlanRowHeight(table); planChunkAligners.get(table)?.(); window.restoreGridCopyHighlight?.(); return;
     }
     openingWeeks.add(button); button.disabled = true;
     try {
@@ -717,6 +783,7 @@ async function toggleGridWeek(button, preloaded = null, lazy = false) {
         month.colSpan += 4; head.colSpan = 5; head.classList.add('week-expanded-parent');
         button.replaceChildren(labels);
         button.setAttribute('aria-expanded', 'true');
+        syncPlanRowHeight(table);
         if (lazy) lazyGridObserver(table).observe(head);
         window.restoreGridCopyHighlight?.();
     } catch (err) { dailyStatus(err.message); }

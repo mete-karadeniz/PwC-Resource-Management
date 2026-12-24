@@ -36,7 +36,7 @@
 
 </div>
 
-<div class="gantt-outer" style="margin-top: {% if current_user.is_admin() %}0.5{% else %}1.5{% endif %}rem;">
+<div class="gantt-outer" style="margin-top: {% if current_user.can_edit_plan() %}0.5{% else %}1.5{% endif %}rem;">
     <div class="gantt-table-container">
         <table class="gantt-table" data-read-only>
             <thead>

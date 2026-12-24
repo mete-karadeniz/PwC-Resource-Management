@@ -4,7 +4,7 @@
  <div class="cell-popup-body">
   <label class="planner-toggle planner-switch"><input type="checkbox" id="plan-assigned-only" role="switch" checked><span class="switch-track" aria-hidden="true"></span><span>Yalnızca kişi atanmış işler</span></label>
   <label class="planner-toggle planner-switch"><input type="checkbox" id="plan-show-people" role="switch" checked><span class="switch-track" aria-hidden="true"></span><span>Kişileri göster</span></label>
-  {% if current_user.is_admin() %}<label class="planner-toggle planner-switch"><input type="checkbox" id="plan-show-replace" role="switch"><span class="switch-track" aria-hidden="true"></span><span>Değiştirme tuşunu göster</span></label>{% endif %}
+  {% if current_user.can_edit_plan() %}<label class="planner-toggle planner-switch"><input type="checkbox" id="plan-show-replace" role="switch"><span class="switch-track" aria-hidden="true"></span><span>Değiştirme tuşunu göster</span></label>{% endif %}
   {% include "_booking_type_switches.html" %}
  </div>
 </div>

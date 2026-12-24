@@ -56,15 +56,6 @@
                         <button onclick="saveWeekRange()" class="setting-save-btn"><i class="fas fa-check"></i></button>
                     </div>
                 </div>
-                <div class="setting-row format-preference">
-                    <div class="setting-info"><div class="setting-label">Format seçimimi hatırla</div><div class="setting-desc" id="remember-team-format-desc">Ekip Planı’na geri dönünce son Hourly, Hourly Detail, Jobly veya Utilization seçimini açar. Tercih bu tarayıcıya özeldir.</div></div>
-                    <label class="planner-toggle planner-switch"><input type="checkbox" id="remember-team-format" role="switch" aria-label="Format seçimimi hatırla" aria-describedby="remember-team-format-desc"><span class="switch-track" aria-hidden="true"></span></label>
-                </div>
-                <div class="setting-row format-preference">
-                    <div class="setting-info"><label class="setting-label" for="interface-scale">Arayüz ölçeği</label><div class="setting-desc">Yalnızca bu tarayıcıdaki arayüzün boyutunu değiştirir; planın zaman ölçeğini değiştirmez. Değeri seçip tik düğmesine basarak uygula.</div></div>
-                    <div class="setting-control interface-scale-control"><input type="range" id="interface-scale" min="50" max="150" step="1" value="100"><output for="interface-scale" id="interface-scale-value">%100</output><button type="button" class="btn btn-outline btn-sm" id="interface-scale-reset">Sıfırla</button><button type="button" class="setting-save-btn" id="interface-scale-apply" title="Ölçeği uygula" aria-label="Ölçeği uygula" disabled><i class="fas fa-check" aria-hidden="true"></i></button></div>
-                </div>
-                {% include "_palette_settings.html" %}
             </div>
         </div>
     </div>

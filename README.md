@@ -6,6 +6,11 @@
 2. `python -m pip install -r requirements.txt`
 3. `python app.py` ile başlat; tarayıcıda `http://127.0.0.1:5000` adresini aç.
 4. Yeni veritabanında yerel demo hesabı `admin` / `admin`. Bu başlangıç yalnızca yerel, sentetik verili demo içindir.
+5. İsteğe bağlı örnek veri (1008 kişi, 103 engagement, yaklaşık 47 bin booking; tamamı hayalî): uygulama kapalıyken `sample/resource_planner.db` dosyasını `instance/` klasörüne kopyala, giriş `admin` / `admin`. `instance/` içindeki mevcut veritabanının üzerine yazar, önce onu yedekle. PowerShell:
+
+   ```powershell
+   New-Item -ItemType Directory -Force instance; Copy-Item sample\resource_planner.db instance\resource_planner.db
+   ```
 
 ZIP, eski SQLite verisini ve Windows sanal ortamını içermez. Mevcut veriyi korumak için uygulamayı durdur, eski `instance/resource_planner.db` dosyasını yedekle ve yeni uygulamanın `instance` dizinine kopyala. `python app.py` ilk açılışta yalnızca yeni günlük dağılım tablosunu ekler; haftalık kayıtlar korunur. Tarayıcıda daha önce saklanan günlük dağılımlar içe aktarılmaz; Müsaitlik ekranından tekrar girilmelidir. Eski haftalık saatler kendiliğinden günlere yayılmaz.
 
@@ -155,3 +160,14 @@ Tip filtresiyle görünen kayıtlar düzenlenebilir; gizli kaydın üzerine yazm
 Jobly → Birleştir (Ctrl/Cmd + sağ tık): seçilen haftadan sola ve sağa uzanan, aynı kişinin aynı engagement ve tipteki tüm bitişik parçalarını tek işlemde birleştirir. Başka iş olan haftalar (filtreyle gizlense de), boşluklar ve tip değişiklikleri zinciri durdurur. Saat, not ve dağılım değişmez.
 #   P w C - R e s o u r c e - M a n a g e m e n t  
  
+
+## Uygun kişi, açık talepler ve geçmiş
+
+- **Arama → Uygun kişi bul:** Unvan, ünite, başlangıç, süre (en fazla 26 hafta) ve haftalık saat seç. Önce her haftaya sığanlar, sonra ortalama boş saati çok olanlar listelenir. Ghost dahil bütün booking'ler dolu sayılır. Admin bir iş seçerse kişiyi listeden atayabilir; kapasite aşımı onay ister.
+- **Roller:** User görüntüler. Planner talep açar. Resourcer talepleri sonuçlandırır ve booking'leri düzenler. Admin ayrıca kişi, engagement ve ayarları yönetir. Yetkiler sunucuda denetlenir.
+- **Talep Oluştur (Planner ve üstü):** Yeni kişi/saat, saat veya süre değişikliği, kişi değişikliği ve bırakma talebi. Talep planı değiştirmez, kapasiteye sayılmaz.
+- **Gelen Talepler (Resourcer ve Admin):** Kişi, hafta ve saatler değiştirilerek onaylanabilir; red için neden gerekir. Onay geri alınırsa talep yeniden bekler. Günlük dağılım yeni haftalık saate sığmıyorsa o haftada temizlenir. Kişisi belli olmayan talep, atanan kişilerin o dönemdeki booking'inden dolar.
+- **Geçmiş (Resourcer ve Admin):** Booking değişikliklerini kullanıcı, zaman ve eski/yeni değerle kalıcı olarak saklar. Bu sürümden önceki değişiklikler görünmez.
+- Haftalık saat ve günlere dağıtma, ekranda görülen değer bu arada değiştiyse kaydedilmez; kimin değiştirdiği gösterilir.
+- Tablolar pencere yüksekliğine uyar. Kişi, Engagement ve Title sütunları başlığın sağ kenarından sürüklenir; genişlik bu tarayıcıda saklanır.
+- İlk açılışta `staffing_demands`, `demand_weeks`, `demand_assignments` ve `booking_audit` tabloları eklenir; mevcut kayıtlar değişmez. Testler: `DATABASE_URL=sqlite://` ile `tests/test_release.py`, `tests/test_staffing.py` ve `tests/test_requests.py`.

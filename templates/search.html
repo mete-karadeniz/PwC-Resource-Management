@@ -3,6 +3,11 @@
 {% block page_title %}Arama{% endblock %}
 
 {% block content %}
+<nav class="page-tabs" aria-label="Arama türü">
+    <a href="{{ url_for('search') }}" {% if tab == 'text' %}class="active" aria-current="page"{% endif %}><i class="fas fa-search" aria-hidden="true"></i> Ara</a>
+    <a href="{{ url_for('search', tab='find') }}" {% if tab == 'find' %}class="active" aria-current="page"{% endif %}><i class="fas fa-user-check" aria-hidden="true"></i> Uygun kişi bul</a>
+</nav>
+{% if tab == 'find' %}{% include "_find_people.html" %}{% else %}
 <div class="search-page">
     <div class="search-box-large">
         <form method="get" action="{{ url_for('search') }}">
@@ -84,4 +89,6 @@
     </div>
     {% endif %}
 </div>
+{% endif %}
 {% endblock %}
+{% block extra_js %}{% if tab == 'find' %}<script src="{{ url_for('static', filename='js/staffing.js') }}"></script>{% endif %}{% endblock %}

@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% import "_request_state.html" as ui %}
+{% block title %}Gelen Talepler - Resource Planner{% endblock %}
+{% block page_title %}Gelen Talepler{% endblock %}
+{% block content %}
+{% if active %}<div class="staff-result-head"><strong>{{ active|length }} talep karar bekliyor</strong><span>Onaylamadan önce kişiyi, haftaları ve saatleri değiştirebilirsin.</span></div>
+{% for r in active %}{% set d = r.demand %}<article class="req-card" data-demand="{{ d.id }}" data-kind="{{ d.kind }}">
+  <div class="req-head"><span class="badge badge-unit">{{ r.kind }}</span>
+    <div class="req-main"><div><strong>{{ r.what }}</strong> · {{ r.detail }} · {{ d.first_week.strftime('%d/%m/%Y') }}</div>
+      <div><a class="eng-link" href="{{ url_for('engagement_detail', engagement_id=d.engagement_id) }}">{{ d.engagement.name }}</a> <span class="text-muted">{{ d.engagement.category }}{% if d.engagement.client %} · {{ d.engagement.client }}{% endif %}</span></div>
+      {% if d.note %}<div class="req-note">“{{ d.note }}”</div>{% endif %}{% if r.given %}<div class="text-muted">{{ r.given }}</div>{% endif %}</div>
+    <div class="req-side">{{ ui.state(r) }}<small class="text-muted">{{ d.created_by }}</small></div>
+    <div class="req-actions">{% if d.is_named %}<button type="button" class="btn btn-primary btn-sm" data-review aria-expanded="false">İncele</button>{% else %}<a class="btn btn-primary btn-sm" href="{{ url_for('search', tab='find', demand=d.id) }}">Kişi bul</a>{% endif %}<button type="button" class="btn btn-outline btn-sm" data-reject aria-expanded="false">Reddet</button></div></div>
+  <form class="req-reject" hidden><label class="staff-wide">Red nedeni <input class="planner-field" name="reason" minlength="3" maxlength="200" required></label><button class="btn btn-outline" type="submit">Reddi gönder</button></form>
+  <div class="req-panel" hidden></div>
+</article>{% endfor %}
+{% else %}<p class="staff-empty">Karar bekleyen talep yok.</p>{% endif %}
+{% if done %}<details class="staff-done"><summary>Sonuçlanan talepler ({{ done|length }})</summary><div class="util-table-card"><div class="staff-table-wrap"><table class="util-table staff-table"><thead><tr><th>Talep</th><th>Engagement</th><th>İstenen</th><th>İsteyen</th><th>Sonuç</th><th></th></tr></thead><tbody>
+{% for r in done %}<tr data-demand="{{ r.demand.id }}"><td>{{ r.kind }}</td><td>{{ r.demand.engagement.name }}</td><td><strong>{{ r.what }}</strong><small>{{ r.detail }} · {{ r.demand.first_week.strftime('%d/%m/%Y') }}</small></td><td>{{ r.demand.created_by }}</td><td>{{ ui.state(r) }}{{ ui.outcome(r) }}</td>
+<td class="staff-action">{% if r.state in ('rejected','withdrawn') %}<button type="button" class="btn btn-outline btn-sm" data-demand-action="reopen">Yeniden aç</button>{% endif %}{% if current_user.is_admin() %} <button type="button" class="btn btn-outline btn-sm" data-demand-action="delete" aria-label="Talebi sil" title="Sil"><i class="fas fa-trash" aria-hidden="true"></i></button>{% endif %}</td></tr>{% endfor %}</tbody></table></div></div></details>{% endif %}
+{% endblock %}
+{% block extra_js %}<script src="{{ url_for('static', filename='js/requests.js') }}"></script>{% endblock %}
