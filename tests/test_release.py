@@ -25,7 +25,7 @@ with app.app_context():
  preview=ok(route,args);assert preview['rows'][0]['over']; result=ok(route,dict(args,preview_token=preview['preview_token']));assert result['copied']==1
  b=Booking.query.filter_by(person_id=1,engagement_id=1,week_start=date.fromisoformat(target)).one();assert [a.hours for a in b.daily_allocations]==[8,8]
  ok('/api/booking/undo',{'token':result['undo_token']});assert Booking.query.filter_by(person_id=1,engagement_id=1).count()==1
- ok('/api/profile/person/1',dict(name='Ada Updated',title='Manager',units=['FS']));ok('/api/profile/engagement/1',dict(name='Audit Updated',unit='FS',status='Active',client='Client'))
+ ok('/api/profile/person/1',dict(name='Ada Updated',title='Manager',units=['FS']));ok('/api/profile/engagement/1',dict(name='Audit Updated',units=["FS"],status="Active",client="Client"))
  assert Booking.query.filter_by(engagement_id=1).count()==3
  snapshot={'weekly':16,'daily':[8,8,0,0,0]}
  route='/api/booking/paste-weeks'

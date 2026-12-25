@@ -109,7 +109,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const filters = byId('team-filters'), fromDate = byId('team-from'), toDate = byId('team-to');
     const nameFilter = byId('team-name'), unitFilter = byId('team-unit'), titleFilter = byId('team-title');
     const over = byId('team-over'), unallocated = byId('team-unallocated');
-    const pinLabels={name:'Kişi',unit:'Ünite',title:'Unvan',dates:'Tarih aralığı',over:'Yalnızca aşım',unallocated:'Dağıtılmamış saat'};
+    const pinLabels={name:'Kişi',unit:unitFilter.closest('label').firstChild.textContent.trim(),title:'Unvan',dates:'Tarih aralığı',over:'Yalnızca aşım',unallocated:'Dağıtılmamış saat'};
     const pinStorage='planner.team.filterPins';
     const pinHost=byId('team-pins'), pinTrigger=byId('team-pin-toggle'), pinOptions=byId('team-pin-options');
     let pins=[], teamChoices={};

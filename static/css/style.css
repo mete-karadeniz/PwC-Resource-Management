@@ -3090,3 +3090,15 @@ dialog.palette { width:min(620px,calc(100vw - 32px)); margin-top:12vh; padding:0
 /* The engagement name follows the scroll inside its block. */
 .gantt-table tbody .engagement-cell { vertical-align:top; } .engagement-cell > .engagement-info { position:sticky; top:calc(var(--thead-h,70px) + 6px); }
 @media (prefers-reduced-motion:reduce) { .content-area { transition:none; } .wait-card,dialog.confirm-dialog[open],dialog.palette[open],.gantt-table td.cell-changed,.gantt-table tr.row-added > td { animation:none; } .wait-card i { animation-duration:3s; } }
+
+/* Person and engagement details */
+.detail-facts { display:flex; flex-wrap:wrap; gap:.3rem 1.4rem; margin:.5rem 0 0; font-size:.8rem; }
+.detail-facts dt { color:var(--text-muted); font-size:.7rem; }
+.detail-facts dd { margin:0; }
+.eng-units { font-weight:600; }
+.profile-person { margin-top:.55rem; }
+.planner-panel fieldset legend { padding:0 .2rem; font-size:.72rem; }
+.profile-person .planner-field, .profile-person .person-options { font-size:.75rem; }
+.manage-form .person-picker, .profile-person .person-picker { position:relative; }
+.manage-form .person-picker input { width:100%; }
+.manage-form .field-row .field { min-width:0; }

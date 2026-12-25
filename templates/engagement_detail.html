@@ -10,11 +10,16 @@
         <p>
             {{ engagement.client }}
             &middot;
-            <span class="badge badge-unit">{{ engagement.category }}</span>
+            {% for code in engagement.get_units() %}<span class="badge badge-unit">{{ code }}</span>{% endfor %}
             <span class="badge badge-{{ 'success' if engagement.status == 'Active' else 'warning' if engagement.status == 'Pipeline' else 'default' }}">
                 {{ engagement.status }}
             </span>
         </p>
+        {% set roles = engagement.get_roles()|selectattr(2)|list %}{% if engagement.ipower_code or roles %}
+        <dl class="detail-facts">
+            {% if engagement.ipower_code %}<div><dt>iPower Code</dt><dd>{{ engagement.ipower_code }}</dd></div>{% endif %}
+            {% for _, label, person in roles %}<div><dt>{{ label }}</dt><dd><a class="person-link" href="{{ url_for('person_detail', person_id=person.id) }}">{{ person.name }}</a></dd></div>{% endfor %}
+        </dl>{% endif %}
     </div>
     {% with profile_kind="engagement", record=engagement %}{% include "_profile_edit.html" %}{% endwith %}
     <a href="javascript:history.back()" class="btn btn-ghost"><i class="fas fa-arrow-left"></i> Geri</a>
@@ -105,3 +110,4 @@
     </div>
 </div>
 {% endblock %}
+{% block extra_js %}{% if current_user.is_admin() %}<script src="{{ url_for('static', filename='js/person_picker.js') }}"></script>{% endif %}{% endblock %}

@@ -364,8 +364,8 @@ function filterAssign() {
     if (!assignData || assignSaving) return;
     const showAll = byId('assign-all').checked, list = byId('assign-person');
     const q = byId('assign-filter').value.trim().toLocaleLowerCase('tr-TR');
-    const {people, unit} = assignData;
-    const options = people.filter(p => (showAll || p.units.includes(unit)) &&
+    const {people, units} = assignData;
+    const options = people.filter(p => (showAll || p.units.some(unit => units.includes(unit))) &&
         (p.name + ' ' + p.title).toLocaleLowerCase('tr-TR').includes(q));
     list.replaceChildren();
     for (const p of options) {
@@ -375,7 +375,7 @@ function filterAssign() {
         label.append(check, document.createTextNode(`${p.name} — ${p.title}${showAll && p.units.length ? ' · ' + p.units.join(', ') : ''}`));
         list.append(label);
     }
-    if (!options.length) list.textContent = q ? 'Aramana uygun kişi yok.' : showAll ? 'Eklenebilecek aktif kişi yok.' : 'Bu ünitede eklenebilecek kişi yok.';
+    if (!options.length) list.textContent = q ? 'Aramana uygun kişi yok.' : showAll ? 'Eklenebilecek aktif kişi yok.' : 'Burada eklenebilecek kişi yok.';
     syncAssignSelection(); positionCellPopup(byId('assign-popup'), assignAnchor);
 }
 function syncAssignSelection() {

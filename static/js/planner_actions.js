@@ -45,6 +45,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const form = event.currentTarget, data = new FormData(form), payload = Object.fromEntries(data);
         const button = form.querySelector('button[type=submit]'), status = form.querySelector('[role=status]');
         if (button.disabled) return;
+        const loose = typeof unpickedPerson === 'function' && unpickedPerson(form);
+        if (loose) { status.textContent = loose; return; }
         payload.units = data.getAll('units'); button.disabled = true;
         try { await api(form.dataset.url, payload); rememberExpandedDays(); refreshGrid(); }
         catch (err) { status.textContent = err.message; }

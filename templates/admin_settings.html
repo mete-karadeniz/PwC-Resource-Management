@@ -34,7 +34,7 @@
                 <div class="setting-row" style="margin-bottom:16px;">
                     <div class="setting-info">
                         <div class="setting-label">Ana Sayfa Başlığı</div>
-                        <div class="setting-desc">Tüm ünitelerin listelendiği sayfanın adı (boş bırakılırsa "Ana Sayfa" görünür)</div>
+                        <div class="setting-desc">Bütün engagement’ların listelendiği sayfanın adı (boş bırakılırsa "Ana Sayfa" görünür)</div>
                     </div>
                     <div class="setting-control">
                         <input type="text" id="demand-name-input"
@@ -42,6 +42,16 @@
                                class="setting-input"
                                placeholder="Sayfa adı girin...">
                         <button onclick="saveDemandName()" class="setting-save-btn"><i class="fas fa-check"></i></button>
+                    </div>
+                </div>
+                <div class="setting-row" style="margin-bottom:16px;">
+                    <div class="setting-info">
+                        <div class="setting-label">“Ünite” yerine kullanılacak ad</div>
+                        <div class="setting-desc">Menü, filtre ve formlarda görünür (örn. Unit, LoS). Boş bırakılırsa “Ünite” kalır.</div>
+                    </div>
+                    <div class="setting-control">
+                        <input type="text" id="unit-label-input" value="{{ unit_label if unit_label != 'Ünite' else '' }}" class="setting-input" maxlength="30" placeholder="Ünite">
+                        <button onclick="saveUnitLabel()" class="setting-save-btn" aria-label="Adı kaydet"><i class="fas fa-check"></i></button>
                     </div>
                 </div>
                 <div class="setting-row">
@@ -111,8 +121,8 @@
     <div class="settings-section">
         <div class="settings-card">
             <div class="settings-card-header">
-                <i class="fas fa-sitemap"></i> Ünite Yönetimi
-                <button class="add-btn-sm" onclick="toggleEl('add-unit-form')"><i class="fas fa-plus"></i> Yeni Ünite</button>
+                <i class="fas fa-sitemap"></i> {{ unit_label }} Yönetimi
+                <button class="add-btn-sm" onclick="toggleEl('add-unit-form')"><i class="fas fa-plus"></i> Yeni {{ unit_label }}</button>
             </div>
             <div class="add-unit-form" id="add-unit-form" style="display:none;">
                 <div class="add-unit-fields">
@@ -154,7 +164,7 @@
                     </div>
                     {% endfor %}
                     {% if not units %}
-                    <div class="manage-empty"><i class="fas fa-sitemap"></i><p>Henüz ünite eklenmemiş. Engagement eklemeden önce en az bir ünite oluşturun.</p></div>
+                    <div class="manage-empty"><i class="fas fa-sitemap"></i><p>Henüz {{ unit_label|lower }} eklenmemiş. Engagement eklemeden önce en az bir {{ unit_label|lower }} oluşturun.</p></div>
                     {% endif %}
                 </div>
             </div>
@@ -344,6 +354,10 @@ function copyCode() {
     showToast('Kod kopyalandı!');
 }
 
+async function saveUnitLabel() {
+    try { await api('/api/settings/unit-label', {name: document.getElementById('unit-label-input').value}); location.reload(); }
+    catch (err) { showToast(err.message, 5000); }
+}
 function saveDemandName() {
     var val = document.getElementById('demand-name-input').value.trim();
     fetch('/api/settings/demand-name', {
@@ -434,7 +448,7 @@ function toggleUnit(id) {
 }
 
 async function deleteUnit(id) {
-    if (!await askConfirm('Bu ünite silinecek.', {ok:'Sil', danger:true})) return;
+    if (!await askConfirm({{ ('Bu ' ~ unit_label|lower ~ ' silinecek.')|tojson }}, {ok:'Sil', danger:true})) return;
     fetch('/api/unit/' + id, {method: 'DELETE'})
     .then(function(r) { return r.json() }).then(function(res) {
         if (res.success) {

@@ -115,10 +115,12 @@ document.addEventListener('DOMContentLoaded', () => {
         applyPeople();
     });
     window.refreshEngagementTotals = doc => { daily=readDaily(doc); refreshTotals(); };
-    const catalog = new Map(entries.map(e=>[e.dataset.planEngagement,e]));
+    // An engagement in several units is listed once per unit, so blocks are identified by unit and engagement.
+    const blockKey = el => el.dataset.planKey || el.dataset.planEngagement || el.dataset.planId;
+    const catalog = new Map(entries.map(e=>[blockKey(e),e]));
     const groups = new Map();
     for (const row of rows) {
-        const id=row.dataset.planId;
+        const id=blockKey(row);
         if(!groups.has(id)) groups.set(id,{rows:[],cell:catalog.get(id)?.closest('.engagement-cell')});
         groups.get(id).rows.push(row);
     }
@@ -134,8 +136,8 @@ document.addEventListener('DOMContentLoaded', () => {
     // Someone was added, replaced or undone: point the filters at the new rows of those engagements.
     window.replacePlanRows=pairs=>{
         for(const [old,next] of pairs){
-            const id=next.querySelector('[data-plan-id]').dataset.planId, entry=next.querySelector('[data-plan-engagement]'), fresh=[...next.querySelectorAll('[data-plan-id]')];
-            rows.splice(rows.findIndex(row=>row.dataset.planId===id),groups.get(id).rows.length,...fresh);
+            const id=blockKey(next.querySelector('[data-plan-id]')), entry=next.querySelector('[data-plan-engagement]'), fresh=[...next.querySelectorAll('[data-plan-id]')];
+            rows.splice(rows.findIndex(row=>blockKey(row)===id),groups.get(id).rows.length,...fresh);
             entries.splice(entries.indexOf(catalog.get(id)),1,entry); catalog.set(id,entry); groups.set(id,{rows:fresh,cell:entry.closest('.engagement-cell')});
         }
         multipicks.person.splice(0,multipicks.person.length,...planOptions(rows.map(row=>[row.querySelector('[data-person-id]')?.dataset.personId,row.dataset.planPerson])));
@@ -149,7 +151,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const badge=byId('eng-filter-count');badge.hidden=!count;badge.textContent=count;
         for(const [id,group] of groups){
             const e=catalog.get(id)?.dataset || {};
-            const matches=matchesChoice('name',id)&&(!v.client||normalize(e.client).includes(v.client))&&(!v.unit||normalize(e.unit)===v.unit);
+            const matches=matchesChoice('name',e.planEngagement)&&(!v.client||normalize(e.client).includes(v.client))&&(!v.unit||normalize(e.unit)===v.unit);
             const visible=[];
             for(const row of group.rows){
                 const show=id===revealed || (matches&&(!only.checked||row.dataset.planAssigned==='1')&&matchesChoice('person',row.querySelector('[data-person-id]')?.dataset.personId)&&matchesChoice('title',row.dataset.planTitle));
@@ -197,7 +199,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (focus) start.focus({preventScroll:true});
     }
     function pick(entry) {
-        revealed = entry.dataset.planEngagement; filter(); close();
+        revealed = blockKey(entry); filter(); close();
         const cell = entry.closest('.engagement-cell');
         cell.scrollIntoView({block:'center', inline:'nearest'});
         cell.classList.add('plan-highlight'); setTimeout(() => cell.classList.remove('plan-highlight'), 1300);

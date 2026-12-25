@@ -21,19 +21,39 @@
                 </select>
             </div>
             <div class="field">
-                <label>Ünite(ler)</label>
+                <label>{{ unit_label }} <small>(birden fazla olabilir)</small></label>
                 <div class="dept-checks">
                     {% for u in units %}
                     <label class="check-item">
-                        <input type="checkbox" name="departments" value="{{ u.short_name }}" {% if loop.first %}checked{% endif %}>
+                        <input type="checkbox" name="units" value="{{ u.short_name }}" {% if loop.first %}checked{% endif %}>
                         <span class="check-label">{{ u.short_name }}</span>
                     </label>
                     {% endfor %}
                 </div>
             </div>
             <div class="field">
-                <label>E-posta</label>
-                <input type="email" id="person-email" placeholder="email@sirket.com">
+                <label for="person-email">Mail</label>
+                <input type="email" id="person-email" maxlength="150" placeholder="email@sirket.com">
+            </div>
+            <div class="field-row">
+            <div class="field">
+                <label for="person-title-short">Title Short</label>
+                <input type="text" id="person-title-short" maxlength="50" placeholder="Örn: SM">
+            </div>
+            <div class="field">
+                <label for="person-title-2">Title 2</label>
+                <input type="text" id="person-title-2" maxlength="100" placeholder="">
+            </div>
+            </div>
+            <div class="field-row">
+            <div class="field">
+                <label for="person-city">City</label>
+                <input type="text" id="person-city" maxlength="100" placeholder="Örn: İstanbul">
+            </div>
+            <div class="field">
+                <label for="person-guid">Guid</label>
+                <input type="text" id="person-guid" maxlength="64" placeholder="">
+            </div>
             </div>
             <button type="submit" class="submit-btn"><i class="fas fa-plus"></i> Kişi Ekle</button>
         </form>
@@ -64,6 +84,7 @@
                         <div class="manage-item-meta">
                             {{ person.title }}
                             {% for dept in person.get_departments() %}<span class="tag tag-{{ dept|lower }}">{{ dept }}</span>{% endfor %}
+                            {{ [person.city, person.email]|select|join(' · ') }}
                         </div>
                     </div>
                     <div class="manage-item-actions">
@@ -85,18 +106,22 @@
 document.getElementById('add-person-form').addEventListener('submit', function(e) {
     e.preventDefault();
     var depts = [];
-    var checks = document.querySelectorAll('input[name="departments"]:checked');
+    var checks = document.querySelectorAll('input[name="units"]:checked');
     for (var i = 0; i < checks.length; i++) depts.push(checks[i].value);
-    if (!depts.length) { showToast('En az bir ünite seç.'); return; }
+    if (!depts.length) { showToast({{ ('En az bir ' ~ unit_label|lower ~ ' seç.')|tojson }}); return; }
     fetch('/api/person', {
         method: 'POST', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({
             name: document.getElementById('person-name').value,
             title: document.getElementById('person-title').value,
-            departments: depts,
+            units: depts,
             email: document.getElementById('person-email').value,
+            title_short: document.getElementById('person-title-short').value,
+            title_2: document.getElementById('person-title-2').value,
+            city: document.getElementById('person-city').value,
+            guid: document.getElementById('person-guid').value,
         })
-    }).then(function(r){ return r.json(); }).then(function(res){ if(res.success) location.reload(); });
+    }).then(function(r){ return r.json(); }).then(function(res){ if(res.success) location.reload(); else showToast(res.error, 5000); });
 });
 
 function togglePersonActive(id) {
