@@ -35,7 +35,7 @@ function personPicker(host, onChange = () => {}) {
         if (event.key === 'ArrowDown') { event.preventDefault(); list.querySelector('button')?.focus(); }
     });
     host.addEventListener('focusout', event => { if (!host.contains(event.relatedTarget)) close(); });
-    return {get value() { return hidden.value; }, get text() { return input.value; }};
+    return {get value() { return hidden.value; }, get text() { return input.value; }, clear() { input.value = hidden.value = ''; }};
 }
 /* columns: [heading, row => text]; the optional input column edits row[edit.key]; load(row) gives the week total that is coloured. */
 function requestWeekTable(rows, columns, edit = null) {
@@ -63,6 +63,11 @@ function requestWeekTable(rows, columns, edit = null) {
 const requestHours = value => value ? formatHours(value) + ' sa' : '—';
 
 document.addEventListener('DOMContentLoaded', () => {
+    // Refresh only the list, so a half-filled form or an open menu is left alone.
+    async function renew(message) {
+        let done = false; try { done = await swapContent(byId('request-list') ? '#request-list' : '.content-area'); } catch (_) {}
+        if (done) showToast(message); else location.reload();
+    }
     const form = byId('request-form');
     if (form) {
         const host = byId('request-weeks'), status = form.querySelector('[role=status]'), team = form.elements.team_person;
@@ -122,8 +127,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 Object.assign(payload, {person_id:personId(), new_person_id:kind() === 'swap' ? replacement.value : '', weeks:rows.map(row => ({week:row.week, hours:row.want}))});
             }
             button.disabled = true; status.textContent = 'Gönderiliyor…';
-            try { await api('/api/demand', payload); location.assign(location.pathname); }
-            catch (error) { status.textContent = error.message; button.disabled = false; }
+            try {
+                await api('/api/demand', payload); await renew('Talep gönderildi.');
+                const eid = f.engagement_id.value, asked = kind(), who = f.who.value;
+                form.reset(); f.engagement_id.value = eid; f.kind.value = asked; f.who.value = who; person.clear(); replacement.clear(); rows = []; status.textContent = '';
+                layout(); await loadTeam(); refresh();
+            } catch (error) { status.textContent = error.message; }
+            button.disabled = false;
         });
         layout(); loadTeam(); refresh();
     }
@@ -173,7 +183,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 let result;
                 try { result = await api(`/api/demand/${id}/approve`, payload); }
                 catch (error) {
-                    if (!error.over || !confirm(error.message + ' Yine de onaylansın mı?')) throw error;
+                    if (!error.over || !await askConfirm(error.message + ' Yine de onaylansın mı?', {ok:'Yine de onayla'})) throw error;
                     result = await api(`/api/demand/${id}/approve`, {...payload, allow_over:true});
                 }
                 card.replaceChildren(requestNode('p','req-done','Onaylandı ve plana işlendi.')); showBookingUndo(result.undo_token, 'Talep onaylandı.');
@@ -190,9 +200,9 @@ document.addEventListener('DOMContentLoaded', () => {
         const card = button.closest('[data-demand]');
         if (button.dataset.demandAction) {
             const action = button.dataset.demandAction;
-            if (action === 'delete' && !confirm('Talep kaydı kalıcı olarak silinsin mi? Plandaki booking’ler değişmez.')) return;
+            if (action === 'delete' && !await askConfirm('Talep kaydı kalıcı olarak silinecek. Plandaki booking’ler değişmez.', {ok:'Sil', danger:true})) return;
             button.disabled = true;
-            try { await api(`/api/demand/${card.dataset.demand}/${action}`, {}); location.reload(); }
+            try { await api(`/api/demand/${card.dataset.demand}/${action}`, {}); await renew({delete:'Talep silindi.', withdraw:'Talep geri çekildi.', reopen:'Talep yeniden açıldı.'}[action]); }
             catch (error) { showToast(error.message, 5000); button.disabled = false; }
             return;
         }
@@ -210,7 +220,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!event.target.matches('.req-reject')) return;
         event.preventDefault(); const form = event.target, button = form.querySelector('button');
         button.disabled = true;
-        try { await api(`/api/demand/${form.closest('[data-demand]').dataset.demand}/reject`, {reason:form.elements.reason.value}); location.reload(); }
+        try { await api(`/api/demand/${form.closest('[data-demand]').dataset.demand}/reject`, {reason:form.elements.reason.value}); await renew('Talep reddedildi.'); }
         catch (error) { showToast(error.message, 5000); button.disabled = false; }
     });
 });

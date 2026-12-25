@@ -39,7 +39,7 @@
                 <tr class="totals-row">
                     {% for w in weeks %}
                     <th class="week-total-cell {% if weekly_totals[w] > 0 %}has-hours{% endif %}">
-                        {% if weekly_totals[w] > 0 %}{{ weekly_totals[w]|int }}{% endif %}
+                        {% if weekly_totals[w] > 0 %}{{ weekly_totals[w]|int|tr_number }}{% endif %}
                     </th>{% endfor %}
                 </tr>
                 <tr class="week-header-row">
@@ -68,7 +68,7 @@
                                 <div class="engagement-info" data-plan-engagement="{{ eng.id }}" data-name="{{ eng.name }}" data-client="{{ eng.client or '' }}" data-unit="{{ eng.category }}" data-assigned="{{ 1 if ed.persons else 0 }}"><a href="{{ url_for('engagement_detail', engagement_id=eng.id) }}" class="eng-link">{{ eng.name }}</a><small>{{ eng.client }}</small>{% include "_assign_button.html" %}</div>
                             </td>
                             <td class="sticky-col col-person text-muted" colspan="2"><em>Henüz kişi atanmamış</em></td>
-                            {% for w in weeks %}<td class="gantt-cell empty-cell"></td>{% endfor %}
+                            {% for w in weeks %}<td class="gantt-cell empty-cell" data-week="{{ w }}"></td>{% endfor %}
                         </tr>
                     {% endif %}
             </tbody>{% endfor %}

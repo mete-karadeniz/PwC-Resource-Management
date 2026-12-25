@@ -91,8 +91,8 @@ document.getElementById('add-engagement-form').addEventListener('submit', functi
 });
 
 
-function deleteEngagement(id) {
-    if (!confirm('Silinsin mi?')) return;
+async function deleteEngagement(id) {
+    if (!await askConfirm('Engagement, bütün booking ve talepleriyle birlikte silinecek. Bu işlem geri alınamaz.', {ok:'Sil', danger:true})) return;
     fetch('/api/engagement/' + id, { method: 'DELETE' })
     .then(r => r.json()).then(res => {
         if (res.success) { document.getElementById('eng-item-' + id).remove(); showToast('Silindi ✓'); }

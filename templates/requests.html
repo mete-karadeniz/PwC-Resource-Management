@@ -26,11 +26,13 @@
   <div class="req-send"><label class="staff-wide">Açıklama (isteğe bağlı) <input class="planner-field" name="note" maxlength="200" placeholder="Resourcer’ın bilmesi gereken bir şey varsa"></label>
   <button class="btn btn-primary" type="submit">Talebi gönder</button></div><p class="planner-msg" role="status"></p>
 </form>
+<div id="request-list">
 <div class="staff-result-head"><strong>Taleplerim</strong>{% set waiting = rows|selectattr('state','in',['open','late'])|list|length %}{% if waiting %}<span>{{ waiting }} bekleyen</span>{% endif %}</div>
 {% if rows %}<div class="util-table-card"><div class="staff-table-wrap"><table class="util-table staff-table"><thead><tr><th>Talep</th><th>Engagement</th><th>Ne istedin</th><th>Başlangıç</th><th>Sonuç</th><th></th></tr></thead><tbody>
 {% for r in rows %}<tr data-demand="{{ r.demand.id }}"><td>{{ r.kind }}</td><td><a class="eng-link" href="{{ url_for('engagement_detail', engagement_id=r.demand.engagement_id) }}">{{ r.demand.engagement.name }}</a><small>{{ r.demand.engagement.client or '' }}</small></td>
 <td><strong>{{ r.what }}</strong><small>{{ r.detail }}</small>{% if r.demand.note %}<small>“{{ r.demand.note }}”</small>{% endif %}</td><td>{{ r.demand.first_week.strftime('%d/%m/%Y') }}</td><td>{{ ui.state(r) }}{{ ui.outcome(r) }}</td>
 <td class="staff-action">{% if r.state in ('open','late') %}<button type="button" class="btn btn-outline btn-sm" data-demand-action="withdraw">Geri çek</button>{% endif %}</td></tr>{% endfor %}</tbody></table></div></div>
 {% else %}<p class="staff-empty">Henüz talebin yok. Gönderdiklerini ve sonuçlarını burada göreceksin.</p>{% endif %}
+</div>
 {% endblock %}
 {% block extra_js %}<script src="{{ url_for('static', filename='js/requests.js') }}"></script>{% endblock %}

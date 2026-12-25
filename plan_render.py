@@ -36,7 +36,7 @@ def booking_cells(person_id, engagement_id, weeks, bookings, missing_hours, colo
                 if b.note:
                     title += ' · Booking notu var'
                 title = f' title="{title}"'
-            text = f'{b.hours:g}'
+            text = f'{b.hours:g}'.replace('.', ',')
         out.append(f'<td class="{css}" {ids}{week}" data-hours="{b.hours}" data-booking-missing="{missing}"'
                    f' data-booking-type="{b.booking_type}" data-booking-note="{escape(b.note or "")}"{title}{click}>{text}</td>')
     return Markup(''.join(out))
@@ -59,7 +59,7 @@ def team_cell(person_id, person_name, index, column, cell, day_colors, color):
         detail = f'{person_id}-{index}'
         key = f' data-av-key="{detail}"'
         button = (f'<button class="av-detail" data-detail="{detail}" type="button" aria-label="{escape(person_name)} · '
-                  f'{column["label"]} booking detayı{pending}">{total:g}</button>')
+                  f'{column["label"]} booking detayı{pending}">{f"{total:g}".replace(".", ",")}</button>')
     return (f'<td class="{css}" data-week="{column["week"]}" data-job-count="{cell["job_count"]}" data-scale-hours="{total}"'
             f' data-scale-cap="{column["cap"]}" data-av-daily=\'{json.dumps(cell["daily"])}\' data-av-colors=\'{json.dumps(day_colors)}\''
             f' data-av-unallocated="{unallocated}" data-av-over="{1 if remaining < 0 else 0}"'

@@ -60,7 +60,8 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     function range(end) {
         const start = gesture.start;
-        const cells = [...start.closest('tr').querySelectorAll('.gantt-cell[data-week]')];
+        // Weeks inside a collapsed month (Free scale) are not on screen, so they are never a paste target.
+        const cells = [...start.closest('tr').querySelectorAll('.gantt-cell[data-week]')].filter(cell => cell.getClientRects().length);
         const i = cells.indexOf(start), j = cells.indexOf(end);
         return cells.slice(Math.min(i,j), Math.max(i,j)+1);
     }

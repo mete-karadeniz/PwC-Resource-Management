@@ -4,9 +4,9 @@ document.addEventListener('DOMContentLoaded',()=>{
     const status=byId('replace-status'), confirm=byId('replace-confirm');
     const comparison=byId('replace-comparison'), weeksHost=byId('replace-weeks'), weekDetail=byId('replace-week-detail');
     const toggle=byId('plan-show-replace'), key='planner.showReplaceButtons';
-    const triggers=document.querySelectorAll('[data-replace-trigger]');
     try { toggle.checked=localStorage.getItem(key)==='true'; } catch (_) {}
-    function syncTriggers() { for (const trigger of triggers) trigger.hidden=!toggle.checked; }
+    function syncTriggers() { for (const trigger of document.querySelectorAll('[data-replace-trigger]')) trigger.hidden=!toggle.checked; }
+    window.syncReplaceTriggers=syncTriggers;
     syncTriggers();
     toggle.addEventListener('change',()=>{ syncTriggers(); try{localStorage.setItem(key,String(toggle.checked));}catch(_){} });
     function hideComparison() { comparison.hidden=true; weeksHost.replaceChildren(); weekDetail.textContent=''; }
@@ -93,6 +93,7 @@ document.addEventListener('DOMContentLoaded',()=>{
         busy=true;confirm.disabled=true;status.textContent='Booking’ler devrediliyor…';
         try{
             const result=await api(url(),{source_id:Number(source.source),target_id:candidate.id,preview_token:proof});
+            if(await updatePlanInPlace().catch(()=>false)){busy=false;close();if(result.undo_token)showBookingUndo(result.undo_token,'Kişi değiştirildi.');else showToast('Kişi değiştirildi.');return;}
             try{sessionStorage.setItem('planner.replaceFeedback',JSON.stringify({token:result.undo_token,path:location.pathname+location.search}));}catch(_){}
             rememberExpandedDays();refreshGrid();
         }catch(err){proof=null;status.textContent=err.message;}

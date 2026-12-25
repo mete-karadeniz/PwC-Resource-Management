@@ -398,8 +398,8 @@ function toggleTitle(id) {
     });
 }
 
-function deleteTitle(id) {
-    if (!confirm('Bu title silinsin mi?')) return;
+async function deleteTitle(id) {
+    if (!await askConfirm('Bu unvan listeden silinecek.', {ok:'Sil', danger:true})) return;
     fetch('/api/title/' + id, {method: 'DELETE'})
     .then(function(r) { return r.json() }).then(function(res) {
         if (res.success) {
@@ -433,8 +433,8 @@ function toggleUnit(id) {
     });
 }
 
-function deleteUnit(id) {
-    if (!confirm('Bu ünite silinsin mi?')) return;
+async function deleteUnit(id) {
+    if (!await askConfirm('Bu ünite silinecek.', {ok:'Sil', danger:true})) return;
     fetch('/api/unit/' + id, {method: 'DELETE'})
     .then(function(r) { return r.json() }).then(function(res) {
         if (res.success) {
@@ -455,8 +455,8 @@ function changeUserRole(id, role) {
     });
 }
 
-function deleteUser(id) {
-    if (!confirm('Bu kullanıcı silinsin mi?')) return;
+async function deleteUser(id) {
+    if (!await askConfirm('Kullanıcının hesabı silinecek ve bir daha giriş yapamayacak.', {ok:'Sil', danger:true})) return;
     fetch('/api/user/' + id, {method: 'DELETE'})
     .then(function(r) { return r.json() }).then(function(res) {
         if (res.success) {

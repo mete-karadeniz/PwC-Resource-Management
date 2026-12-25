@@ -105,13 +105,14 @@
             const below = i < boxes.length - 1 ? 84 : boxes.length > 1 ? 30 : 22 + (header ? 28 : 0);
             const height = Math.max(300, Math.floor(page - start - below)) + 'px';
             if (box.style.maxHeight !== height) box.style.maxHeight = height;
+            const head = box.querySelector('thead'); if (head) box.style.setProperty('--thead-h', head.offsetHeight + 'px'); // Engagement names stop below the headings.
         });
     }
     document.addEventListener('DOMContentLoaded', () => {
         document.querySelectorAll('.gantt-table').forEach(window.addColumnTools);
         markNarrow(); fit(); window.addEventListener('resize', fit);
         const watch = new ResizeObserver(() => requestAnimationFrame(fit));
-        document.querySelectorAll('.content-area, .gantt-controls').forEach(el => watch.observe(el));
+        document.querySelectorAll('.content-area, .gantt-controls, .gantt-table thead').forEach(el => watch.observe(el));
         document.getElementById('interface-scale-apply')?.addEventListener('click', fit);
     });
 })();

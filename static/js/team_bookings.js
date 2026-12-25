@@ -3,7 +3,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     const mode=byId('team-view-mode'), detail=byId('team-detail-scroll'), jobly=byId('team-jobly-scroll');
     const people=[...grid.querySelectorAll('[data-team-person-id]')];
     const weeks=[...grid.querySelectorAll('.week-header-row th[data-week]')].map(th=>th.dataset.week);
-    const scale=document.querySelector('[data-grid-scale]').value;
+    const free=document.querySelector('[data-grid-scale]').value==='free', scale=free?'week':document.querySelector('[data-grid-scale]').value;
     const add=(parent,tag,cls,text)=>{const el=document.createElement(tag);if(cls)el.className=cls;if(text!==undefined)el.textContent=text;parent.append(el);return el;};
     const records=new Map(), collapsed=new Set();
     function read(){
@@ -40,7 +40,7 @@ document.addEventListener('DOMContentLoaded',()=>{
             const i=indices[0], h=add(head,'th',compact?'month-cell':'week-cell',scale==='month'?monthLabel.format(new Date(key+'-01T00:00:00Z')):scale==='year'?key:key.slice(8,10)+'/'+key.slice(5,7));
             if(capacityRow)add(capacityRow,'th','week-total-cell',format(caps[i])+' sa');
             if(scale==='day'){h.classList.add('week-expanded-parent');h.textContent='';const strip=add(h,'span','day-header-row'); const dates=JSON.parse(grid.querySelector(`.week-header-row [data-week="${weeks[i]}"]`).dataset.days);['Pzt','Sal','Çar','Per','Cum'].forEach((d,j)=>{const item=add(strip,'span','day-header-item');add(item,'span','day-name',d);add(item,'span','day-date',dates[j]);});}
-            if(indices.some(i=>weeks[i]===current)){h.classList.add('planner-current-week');h.setAttribute('aria-current','date');}h.dataset.detailWeek=weeks[i];h.dataset.detailLast=weeks[indices.at(-1)];
+            if(indices.some(i=>weeks[i]===current)){h.classList.add('planner-current-week');h.setAttribute('aria-current','date');}if(free)h.dataset.week=weeks[i];h.dataset.detailWeek=weeks[i];h.dataset.detailLast=weeks[indices.at(-1)];
         });
         for(const p of people){
             const pid=p.dataset.teamPersonId, slots=records.get(pid);
@@ -54,7 +54,7 @@ document.addEventListener('DOMContentLoaded',()=>{
             function drawCells(row,eid){
                 for(const {indices,key} of groups){
                     const jobs=indices.flatMap(i=>slots[i]).filter(j=>eid===null||j.id===eid), h=jobs.reduce((s,j)=>s+j.hours,0);
-                    const td=add(row,'td','gantt-cell team-detail-cell');const i=indices[0];
+                    const td=add(row,'td','gantt-cell team-detail-cell');const i=indices[0];if(free){td.dataset.week=weeks[i];td.dataset.scaleHours=h;if(eid===null)td.dataset.scaleCap=caps[i];}
                     const kinds=new Set(jobs.map(job=>job.type));if(h&&kinds.size===1){td.classList.add('booked','booking-type-'+[...kinds][0]);}
                     if(eid===null&&scale==='week'&&h){
                         const cell=p.querySelector(`.gantt-cell[data-week="${weeks[i]}"]`);
@@ -87,12 +87,12 @@ document.addEventListener('DOMContentLoaded',()=>{
             }
             if(IS_ADMIN&&scale==='week'){
                 const line=add(body,'tr','team-detail-job');line.hidden=collapsed.has(pid);add(line,'td','sticky-col col-person-single hourly-detail-engagement','Booking oluştur');add(line,'td','sticky-col col-title-single');
-                weeks.forEach((w,i)=>{const b=add(add(line,'td','gantt-cell team-detail-cell'),'button','team-detail-edit','+');b.type='button';b.setAttribute('aria-label',w+' haftasına booking ekle');b.addEventListener('click',()=>openMenu(b,pid,i,null));});
+                weeks.forEach((w,i)=>{const slot=add(line,'td','gantt-cell team-detail-cell');if(free)slot.dataset.week=w;const b=add(slot,'button','team-detail-edit','+');b.type='button';b.setAttribute('aria-label',w+' haftasına booking ekle');b.addEventListener('click',()=>openMenu(b,pid,i,null));});
             }
         }
         for(const chunk of table.tBodies)chunk.style.setProperty('--plan-rows',[...chunk.rows].filter(row=>!row.hidden).length);
         table.classList.toggle('plan-days-open',!compact&&Boolean(table.querySelector('.expanded-week-cell')));
-        detail.replaceChildren(table);if(!compact)alignPlanChunks(table);window.addColumnTools?.(table);window.refreshHourlyDetailVisibility();detail.scrollLeft=left;detail.scrollTop=top;
+        detail.replaceChildren(table);if(!compact)alignPlanChunks(table);window.addColumnTools?.(table);if(free)window.freeColumns?.(table);window.refreshHourlyDetailVisibility();detail.scrollLeft=left;detail.scrollTop=top;
     }
     const personRow=new Map(people.map(p=>[p.dataset.teamPersonId,p]));
     window.refreshHourlyDetailVisibility=()=>{for(const body of detail.querySelectorAll('[data-detail-pid]'))body.hidden=personRow.get(body.dataset.detailPid)?.hidden||false;};

@@ -92,5 +92,15 @@ ok(res,f'/api/demand/{did}/approve',give(did,{0:0},q='?person=3&start='+iso[5]+'
 assert 'Talep onayı' in doc(res,'/history').text and doc(plan,'/search?tab=find').select_one('.staff-form')
 for c in (admin,res,plan,user):
  for path in ['/merge','/unit/FS','/availability','/dashboard','/search/person/2','/search/engagement/1','/search?tab=find&start='+iso[0]+'&weeks=2&hours=8']: doc(c,path)
+first=AppSettings.__table__
+with app.app_context(): expect=sum(b.hours for b in Booking.query.join(Person,Booking.person_id==Person.id).filter(Person.is_active.is_(True),Person.workspace_id==1,Booking.week_start.in_(W[:4])))
+page=doc(user,'/dashboard?range=4&unit=');import json as j
+weekly=j.loads(page.select_one('#exec-data').text)['weekly'];assert len(weekly)==4 and sum(w['final']+w['ghost']+w['stock'] for w in weekly)==expect>0
+assert doc(user,'/dashboard?range=x&unit=yok').select_one('.exec-hero') and 'Bu seçim için' in doc(user,'/dashboard?unit=FS').text
 doc(plan,f'/requests?engagement=1&person=2&start={iso[0]}&weeks=3&hours=16')
+q=lambda c,t:c.get('/api/quick-search',query_string={'q':t}).json
+assert [r['name'] for r in q(user,'BORA sen')['people']]==['Bora'] and q(user,'gizliis')['engagements'][0]['name']=='GizliIs' and not q(user,'Foreign')['engagements'] and not q(user,'Outsider')['people'] and q(user,' ')=={'success':True,'people':[],'engagements':[]}
+from app import fold_text
+assert fold_text('Ayşe IŞIK İğdır')==fold_text('ayse isik igdir')=='ayse isik igdir'
+for c in (admin,user): assert 'https://' not in c.get('/merge').text.replace('https://www.w3.org','')
 print('PASS: requests outlive deleted people, are escaped, appear in history, and every page renders for every role.')

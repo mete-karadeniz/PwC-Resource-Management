@@ -38,7 +38,7 @@
     <button id="team-settings" class="btn btn-outline btn-sm" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="team-settings-popup"><i class="fas fa-sliders" aria-hidden="true"></i> Ayarlar</button>{% else %}{% include "_grid_scale_control.html" %}{% endif %}
   </div>
 </div>
-<p class="availability-note" id="team-hourly-note">{% if grid_scale == "week" %}Hafta başlığına tıklayarak günleri aç.{% endif %} Haftalık saate veya dolu bir güne tıklayarak engagement dağılımını gör. Sol üstteki halka, henüz günlere dağıtılmamış saati gösterir.</p>
+<p class="availability-note" id="team-hourly-note">{% if grid_scale == "week" %}Hafta başlığına tıklayarak günleri aç.{% elif grid_scale == "free" %}Yıl, ay veya hafta başlığına tıklayarak aç ya da kapat.{% endif %} Haftalık saate veya dolu bir güne tıklayarak engagement dağılımını gör. Sol üstteki halka, henüz günlere dağıtılmamış saati gösterir.</p>
 {% if columns and rows %}
 <div class="gantt-outer" id="team-hourly-grid">
   <div class="gantt-table-container" tabindex="0" role="region" aria-label="Ekip Planı tablosu">

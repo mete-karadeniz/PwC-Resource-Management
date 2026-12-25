@@ -4,6 +4,52 @@
 {% macro card(icon, color, value, label, note='') %}<div class="stat-card"><div class="stat-icon {{ color }}"><i class="fas {{ icon }}" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-number">{{ value }}</span><span class="stat-label">{{ label }}</span>{% if note %}<small class="dash-card-note">{{ note }}</small>{% endif %}</div></div>{% endmacro %}
 {% macro hours(value) %}{{ '%g'|format(value) }} sa{% endmacro %}
 {% block content %}
+<div class="exec">
+<form class="exec-filters" method="get" aria-label="Dashboard filtreleri">
+ <label>Dönem <select class="planner-field" name="range">{% for key,label in ranges.items() %}<option value="{{ key }}" {% if key==period %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+ <label>Ünite <select class="planner-field" name="unit"><option value="">Bütün üniteler</option>{% for u in active_units %}<option value="{{ u.short_name }}" {% if u.short_name==chosen_unit %}selected{% endif %}>{{ u.long_name }}</option>{% endfor %}</select></label>
+ <noscript><button class="btn btn-outline btn-sm">Uygula</button></noscript>
+ {% if period_weeks %}<span>{{ period_weeks[0].strftime('%d/%m/%Y') }} – {{ (period_weeks[-1]).strftime('%d/%m/%Y') }} haftaları{% if headline %} · {{ headline.people|tr_number }} kişi{% endif %}</span>{% endif %}
+</form>
+{% if not headline %}<p class="staff-empty">Bu seçim için gösterilecek kişi veya hafta yok.</p>{% else %}{% set h=headline %}
+<section class="exec-top">
+ <div class="exec-hero exec-card"><span class="exec-label">Planlanan doluluk</span><strong>%{{ h.utilization|tr_number(1) }}</strong>
+  <div class="exec-meter" role="img" aria-label="Kesinleşen %{{ h.firm|tr_number(1) }}, toplam %{{ h.utilization|tr_number(1) }}"><i style="width:{{ [h.firm,100]|min }}%"></i><b style="width:{{ [[h.utilization,100]|min-[h.firm,100]|min,0]|max }}%"></b></div>
+  <p>Yalnızca Final booking’lerle <strong>%{{ h.firm|tr_number(1) }}</strong>. {{ h.booked|tr_number }} saat planlandı, kapasite {{ h.capacity|tr_number }} saat.</p></div>
+ <div class="exec-tiles">
+  <div class="exec-card exec-tile"><span class="exec-label">Boş kapasite</span><strong>{{ h.free|tr_number }} sa</strong><small>Yaklaşık {{ h.free_people|tr_number }} tam zamanlı kişi</small></div>
+  <div class="exec-card exec-tile"><span class="exec-label">Hiç işi olmayan</span><strong>{{ h.idle|tr_number }} kişi</strong><small>Dönem boyunca booking’i yok</small></div>
+  <div class="exec-card exec-tile"><span class="exec-label">Kapasitesini aşan</span><strong>{{ h.over_people|tr_number }} kişi</strong><small>En az bir haftada, toplam {{ h.over_hours|tr_number }} sa fazla</small></div>
+  <div class="exec-card exec-tile"><span class="exec-label">Karar bekleyen talep</span><strong>{{ h.waiting|tr_number }}</strong><small>{% if current_user.can_edit_plan() and h.waiting %}<a href="{{ url_for('demands') }}">Gelen Taleplere git</a>{% else %}Dönemden bağımsız{% endif %}</small></div>
+ </div>
+</section>
+<section class="exec-card"><header><h2>Haftalık plan ve kapasite</h2><p>En yoğun: {{ h.peak.label }}, %{{ h.peak.value|tr_number(1) }} doluluk. Planın henüz kesinleşmeyen payı (Ghost ve Stok): %{{ h.tentative|tr_number(1) }}.</p></header>
+ <ul class="exec-legend" aria-hidden="true"><li><i class="k-final"></i>Final</li><li><i class="k-ghost"></i>Ghost</li><li><i class="k-stock"></i>Stok</li><li><i class="k-cap"></i>Kapasite</li></ul>
+ <div class="exec-chart" id="exec-weekly" role="group" aria-label="Haftalara göre planlanan saat ve kapasite"></div>
+ <details class="exec-table"><summary>Tablo olarak göster</summary><div class="staff-table-wrap"><table><thead><tr><th>Hafta</th><th>Final</th><th>Ghost</th><th>Stok</th><th>Toplam</th><th>Kapasite</th></tr></thead><tbody>{% for w in exec_data.weekly %}<tr><td>{{ w.full }}</td><td>{{ w.final|tr_number }}</td><td>{{ w.ghost|tr_number }}</td><td>{{ w.stock|tr_number }}</td><td>{{ (w.final+w.ghost+w.stock)|tr_number }}</td><td>{{ w.cap|tr_number }}</td></tr>{% endfor %}</tbody></table></div></details>
+</section>
+<div class="exec-two">
+ <section class="exec-card"><header><h2>Ünite doluluğu</h2><p>Aylara göre, kapasitenin yüzdesi. Birden fazla ünitedeki kişi her birinde sayılır.</p></header>
+  <div class="staff-table-wrap"><table class="exec-heat"><thead><tr><th scope="col">Ünite</th>{% for m in months %}<th scope="col">{{ m }}</th>{% endfor %}<th scope="col">Dönem</th></tr></thead><tbody>
+  {% for u in heat %}<tr><th scope="row" title="{{ u.name }}">{{ u.short }}<small>{{ u.people|tr_number }} kişi</small></th>{% for c in u.cells %}<td class="heat-{{ [[(c.value/20)|int,0]|max,5]|min }}" title="{{ u.name }}, {{ months[loop.index0] }}: {{ c.hours|tr_number }} / {{ c.cap|tr_number }} sa">{{ c.value|tr_number }}{% if c.value>100 %} ▲{% endif %}</td>{% endfor %}<td class="heat-total">%{{ u.value|tr_number }}</td></tr>{% endfor %}</tbody></table></div>
+  <ul class="exec-legend exec-scale"><li>%0</li>{% for i in range(5) %}<li><i class="heat-{{ i }}"></i></li>{% endfor %}<li>%100</li><li><i class="heat-5"></i>▲ aşım</li></ul></section>
+ <section class="exec-card"><header><h2>Ekip ne kadar dolu?</h2><p>Kişi sayısı, dönem ortalamasına göre.</p></header><div class="exec-chart" id="exec-spread" role="group" aria-label="Doluluk aralığına göre kişi sayısı"></div></section>
+</div>
+<div class="exec-two">
+ <section class="exec-card"><header><h2>En büyük müşteriler</h2><p>{{ h.client_count|tr_number }} müşteri var. İlk beşinin planlanan saatteki payı: %{{ h.top_share|tr_number(1) }}.</p></header>
+  {% set top=clients[0].value if clients else 1 %}<ol class="exec-bars">{% for c in clients %}<li tabindex="0" data-tip="{{ c.value|tr_number }} sa" data-tip-more="{{ c.name }} · {{ c.jobs }} engagement · plandaki payı %{{ c.share|tr_number(1) }}"><span>{{ c.name }}</span><i><b style="width:{{ (100*c.value/top)|round(1) }}%"></b></i><em>{{ c.value|tr_number }} sa</em></li>{% else %}<li>Bu dönemde booking yok.</li>{% endfor %}</ol></section>
+ <section class="exec-card"><header><h2>Unvana göre doluluk</h2><p>Yük hangi seviyede birikiyor? Çizgi, tam kapasite.</p></header>
+  {% set scale=[110,(title_rows|map(attribute='value')|max)*1.05]|max %}<ol class="exec-bars exec-titles" style="--full:{{ (100/scale)|round(4) }}">{% for t in title_rows %}<li tabindex="0" data-tip="%{{ t.value|tr_number(1) }}" data-tip-more="{{ t.name }} · {{ t.people|tr_number }} kişi · {{ t.hours|tr_number }} / {{ t.cap|tr_number }} sa"><span>{{ t.name }}</span><i><b style="width:{{ (100*t.value/scale)|round(1) }}%"></b></i><em>%{{ t.value|tr_number }}</em></li>{% endfor %}</ol></section>
+</div>
+<div class="exec-two">
+ {% macro people(title,note,rows,empty,over) %}<section class="exec-card"><header><h2>{{ title }}</h2><p>{{ note }}</p></header>{% if rows %}<table class="exec-people"><tbody>{% for r in rows %}<tr><td><a href="{{ url_for('person_detail',person_id=r.id) }}">{{ r.name }}</a><small>{{ r.title }}</small></td><td>{{ r.value|tr_number }} sa{% if over %}<small>{{ r.weeks }} haftada</small>{% endif %}</td></tr>{% endfor %}</tbody></table>{% else %}<p class="staff-empty">{{ empty }}</p>{% endif %}</section>{% endmacro %}
+ {{ people('En çok aşanlar','Kapasitenin üstüne çıkan toplam saat.',most_over,'Bu dönemde kapasitesini aşan yok.',true) }}
+ {{ people('En çok yeri olanlar','Yeni işe ayrılabilecek toplam saat.',most_free,'Bu dönemde boş kapasite yok.',false) }}
+</div>
+<script type="application/json" id="exec-data">{{ exec_data|tojson }}</script>
+{% endif %}
+</div>
+<details class="exec-ops"><summary>Bu haftanın operasyon detayı</summary>
 <section class="dashboard-section"><h2 class="section-title">Genel durum</h2>
 <p class="availability-note">{% if weeks %}Booking aralığı: {{ weeks[0].strftime('%d/%m/%Y') }} – {{ plan_end.strftime('%d/%m/%Y') }}.{% else %}Planlama aralığı boş.{% endif %} Engagement ve kişi sayıları tüm workspace’e ait.</p>
 <div class="dashboard-grid">
@@ -28,4 +74,6 @@
 <section class="dashboard-section"><h2 class="section-title">Dört haftalık ünite görünümü</h2><p class="availability-note">Bu hafta dahil. Saat ve kapasite kişinin ünite üyeliğine göre gösterilir; birden fazla üniteye bağlı kişiler her ilgili satıra dahil olduğundan satırlar toplanmamalıdır.</p>
 <div class="util-table-card"><div class="util-table-container"><table class="util-table"><thead><tr><th>Ünite</th>{% for w in upcoming %}<th>{{ get_week_label(w) }}</th>{% endfor %}</tr></thead><tbody>
 {% for unit in unit_rows %}<tr><th scope="row">{{ unit.name }} ({{ unit.short }})</th>{% for slot in unit.cells %}<td class="{{ 'cell-' ~ workload_color(slot.hours,slot.cap) if slot.hours else '' }}">{{ '%g'|format(slot.hours) }} / {{ hours(slot.cap) }}</td>{% endfor %}</tr>{% else %}<tr><td colspan="5">Aktif ünite yok.</td></tr>{% endfor %}</tbody></table></div></div></section>
+</details>
 {% endblock %}
+{% block extra_js %}<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>{% endblock %}

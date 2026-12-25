@@ -6,7 +6,7 @@ function toggleTheme(){setTheme(getTheme()==='light'?'dark':'light')}
 document.addEventListener('DOMContentLoaded',function(){setTheme(getTheme())});
 
 // ============ SIDEBAR ============
-function toggleSidebar(){var sb=document.getElementById('sidebar');if(!sb)return;if(window.innerWidth<=768)sb.classList.toggle('mobile-open');else sb.classList.toggle('collapsed')}
+function toggleSidebar(){var sb=document.getElementById('sidebar');if(!sb)return;if(window.innerWidth<=768)sb.classList.toggle('mobile-open');else{const closed=sb.classList.toggle('collapsed');try{localStorage.setItem('planner.sidebar',closed?'collapsed':'open')}catch(_){}}}
 document.addEventListener('click',function(e){var sb=document.getElementById('sidebar');if(sb&&window.innerWidth<=768&&sb.classList.contains('mobile-open')&&!sb.contains(e.target)&&!e.target.closest('.mobile-menu-btn'))sb.classList.remove('mobile-open')});
 
 // ============ FILTER ============
@@ -82,12 +82,71 @@ function refreshGrid(anchor = null) {
         left:Array.from(document.querySelectorAll('.gantt-table-container'), el => el.scrollLeft), vertical:Array.from(document.querySelectorAll('.gantt-table-container'), el => el.scrollTop), top:window.scrollY,
         engagement:anchor?.dataset.engagement, anchorY:anchor?.getBoundingClientRect().top
     })); } catch (_) {}
-    planFilters.carry(); location.reload();
+    planFilters.carry(); window.showPageWait?.('Güncelleniyor…'); location.reload();
 }
-async function syncRenderedGrids() {
+async function fetchCurrentPage() {
     const response = await fetch(location.href, {cache:'no-store'});
     if (!response.ok || response.redirected) throw new Error('Tablo güncellenemedi. Sayfayı yenile.');
-    const incoming = new DOMParser().parseFromString(await response.text(), 'text/html');
+    return new DOMParser().parseFromString(await response.text(), 'text/html');
+}
+function flashChanged(nodes, name = 'cell-changed') {
+    // Enough to catch the eye after an edit; a whole-plan change does not need to light up.
+    if (!nodes.length || nodes.length > 200) return;
+    nodes.forEach(node => node.classList.add(name));
+    setTimeout(() => nodes.forEach(node => node.classList.remove(name)), 1600);
+}
+// Applies a saved change without reloading: only engagement blocks whose people changed are replaced.
+// Returns false when the current view cannot be patched safely, and the caller then reloads the page.
+async function updatePlanInPlace() {
+    const field = document.querySelector('[data-grid-scale]'), team = byId('av-table');
+    if (!field || field.value === 'month' || field.value === 'year') return false;
+    if (!team && (field.value === 'day' || [...dailyExpanded.values()].some(weeks => weeks.size))) return false;
+    const incoming = await fetchCurrentPage(), swaps = [];
+    const live = [...document.querySelectorAll('.gantt-table:not(.engagement-total-grid):not(.hourly-detail-view)')], fresh = [...incoming.querySelectorAll('.gantt-table')];
+    if (live.length !== fresh.length) return false;
+    const people = body => [...body.querySelectorAll('tr')].map(row => row.querySelector('[data-person-id]')?.dataset.personId || row.dataset.teamPersonId || '-');
+    for (const [i, table] of live.entries()) {
+        const before = [...table.tBodies], after = [...fresh[i].tBodies];
+        if (before.length !== after.length) return false;
+        for (const [k, body] of before.entries()) {
+            if (people(body).join() === people(after[k]).join()) continue;
+            const id = body.querySelector('[data-plan-id]')?.dataset.planId;
+            if (!Object.hasOwn(body.dataset,'planChunk') || !id || id !== after[k].querySelector('[data-plan-id]')?.dataset.planId || field.value !== 'week') return false;
+            swaps.push([body, after[k], table]);
+        }
+    }
+    const added = [];
+    const pairs = swaps.map(([body, source, table]) => {
+        const known = new Set(people(body)), next = document.importNode(source, true);
+        body.replaceWith(next); gridColumnCache.delete(table); if (IS_ADMIN) makeCellsFocusable(next);
+        for (const row of next.rows) { const pid = row.querySelector('[data-person-id]')?.dataset.personId; if (pid && !known.has(pid)) added.push(row); }
+        return [body, next];
+    });
+    if (pairs.length) window.replacePlanRows?.(pairs);
+    await syncRenderedGrids(incoming); // Not inside the optional call below: it would be skipped on engagement pages.
+    window.syncAvailabilityDetails?.(incoming);
+    flashChanged(added, 'row-added');
+    return true;
+}
+async function refreshAfterChange(message, anchor = null) {
+    let done = false;
+    try { done = document.querySelector('[data-grid-scale]') ? await updatePlanInPlace() : await swapContent('.content-area'); } catch (_) {}
+    if (done) { showToast(message); return true; }
+    rememberExpandedDays(); refreshGrid(anchor); return false;
+}
+// For pages without a plan grid. Their handlers are on the document, so new markup keeps working.
+async function swapContent(selector) {
+    const incoming = await fetchCurrentPage(), live = document.querySelector(selector), next = incoming.querySelector(selector);
+    if (!live || !next) return false;
+    const open = [...live.querySelectorAll('details')].map(node => node.open);
+    live.replaceChildren(...next.childNodes);
+    live.querySelectorAll('details').forEach((node, i) => { if (open[i]) node.open = true; });
+    const menu = document.querySelector('.sidebar-nav'), freshMenu = incoming.querySelector('.sidebar-nav');
+    if (menu && freshMenu) menu.replaceChildren(...freshMenu.childNodes);
+    return true;
+}
+async function syncRenderedGrids(incoming = null) {
+    incoming ||= await fetchCurrentPage();
     const fresh = [...incoming.querySelectorAll('.gantt-table')];
     const tables = [...document.querySelectorAll('.gantt-table:not(.engagement-total-grid):not(.hourly-detail-view)')];
     if (fresh.length !== tables.length) throw new Error('Tablo yapısı değişti. Sayfayı yenile.');
@@ -97,6 +156,7 @@ async function syncRenderedGrids() {
         if (liveCells.length !== newCells.length || liveCells.some((cell,i) => ['personId','engagementId','week'].some(key => cell.dataset[key] !== newCells[i].dataset[key]))) return;
         const views = dailyExpanded.get(table), expanded = new Map();
         if (views) for (const [week, view] of views) for (const item of view.items) expanded.set(item.cell, {week,view,item});
+        const changed = [];
         const container = table.closest('.gantt-table-container'), left = container.scrollLeft, top = container.scrollTop;
         liveCells.forEach((cell,i) => {
             const next = newCells[i], entry = expanded.get(cell);
@@ -116,12 +176,15 @@ async function syncRenderedGrids() {
                     if (record) refreshDailyRow(table,entry.week,key,dailyDirty.get(key)?.daily || record.daily);
                 }
             } else {
+                if (cell.textContent.trim() !== next.textContent.trim() && cell.matches('.gantt-cell')) changed.push(cell);
                 cell.className = next.className;
                 cell.replaceChildren(...next.childNodes);
             }
         });
         container.scrollLeft = left; container.scrollTop = top;
+        flashChanged(changed);
     });
+    window.refreshFreeTotals?.();
     window.restoreGridCopyHighlight?.();
     window.refreshEngagementTotals?.(incoming);
     return incoming;
@@ -347,14 +410,17 @@ async function saveWeeklyLimits(event) {
     catch (err) { status.textContent = err.message; }
     finally { button.disabled = false; }
 }
+const editableWeekly = '.gantt-cell[data-person-id]:not(.grid-expanded-cell)';
+function makeCellsFocusable(root) {
+    for (const cell of root.querySelectorAll(editableWeekly)) {
+        cell.tabIndex = 0; cell.setAttribute('role', 'button');
+        cell.setAttribute('aria-label', cell.dataset.week + ' — ' + cell.dataset.hours + ' saat' + (Number(cell.dataset.bookingMissing)>0 ? ' · '+formatHours(cell.dataset.bookingMissing)+' saat henüz günlere dağıtılmadı' : ''));
+    }
+}
 document.addEventListener('DOMContentLoaded', () => {
-    const editableWeekly = '.gantt-cell[data-person-id]:not(.grid-expanded-cell)';
     if (IS_ADMIN) {
         for (const table of document.querySelectorAll('.gantt-table:not([data-read-only])')) {
-            for (const cell of table.querySelectorAll(editableWeekly)) {
-                cell.tabIndex = 0; cell.setAttribute('role', 'button');
-                cell.setAttribute('aria-label', cell.dataset.week + ' — ' + cell.dataset.hours + ' saat' + (Number(cell.dataset.bookingMissing)>0 ? ' · '+formatHours(cell.dataset.bookingMissing)+' saat henüz günlere dağıtılmadı' : ''));
-            }
+            makeCellsFocusable(table);
             table.addEventListener('mousedown', e => {
                 const cell = e.target.closest(editableWeekly);
                 if (!cell || e.button !== 0 || saving) return;
@@ -403,7 +469,9 @@ document.addEventListener('DOMContentLoaded', () => {
         assignSaving = true; submit.disabled = true; status.textContent = 'Ekleniyor…';
         try {
             await api('/api/engagement/' + eid + '/add-person', {person_ids:[...selectedAssignees]});
-            rememberExpandedDays(); refreshGrid(assignAnchor);
+            const count = selectedAssignees.size, anchor = assignAnchor;
+            assignSaving = false; closeAssign();
+            await refreshAfterChange(count === 1 ? 'Kişi eklendi.' : count + ' kişi eklendi.', anchor);
         } catch (err) { status.textContent = err.message; }
         finally { assignSaving = false; controls.forEach(input => { input.disabled = false; }); submit.disabled = !selectedAssignees.size; }
     });
@@ -644,8 +712,8 @@ function alignPlanChunks(table) {
         const cellWidth = parseFloat(getComputedStyle(table).getPropertyValue('--cell-width'));
         const rules = heads.flatMap((head,i) => {
             const width = parseFloat(getComputedStyle(head).width);
-            return Math.abs(width - (head.classList.contains('week-expanded-parent') ? 280 : cellWidth)) < .1 ? [] :
-                [`[data-plan-chunks="${id}"] > tbody > tr > .gantt-cell:nth-last-child(${heads.length-i}){width:${width}px;min-width:${width}px!important;max-width:${width}px}`];
+            return isNaN(width) || Math.abs(width - (head.classList.contains('week-expanded-parent') ? 280 : cellWidth)) < .1 ? [] :
+                [`[data-plan-chunks="${id}"] > tbody > tr > .gantt-cell:nth-last-child(${heads.length-i} of .gantt-cell){width:${width}px;min-width:${width}px!important;max-width:${width}px}`];
         }).join('');
         if (style.textContent !== rules) style.textContent = rules;
     };
@@ -745,7 +813,7 @@ async function toggleGridWeek(button, preloaded = null, lazy = false) {
         }
         existing.month.colSpan -= 4; head.colSpan = 1; head.classList.remove('week-expanded-parent');
         button.replaceChildren(...existing.closedHeading);
-        button.setAttribute('aria-expanded', 'false'); tableWeeks.delete(week); syncPlanRowHeight(table); planChunkAligners.get(table)?.(); window.restoreGridCopyHighlight?.(); return;
+        button.setAttribute('aria-expanded', 'false'); tableWeeks.delete(week); syncPlanRowHeight(table); window.refreshFreeHeader?.(table); planChunkAligners.get(table)?.(); window.restoreGridCopyHighlight?.(); return;
     }
     openingWeeks.add(button); button.disabled = true;
     try {
@@ -783,7 +851,7 @@ async function toggleGridWeek(button, preloaded = null, lazy = false) {
         month.colSpan += 4; head.colSpan = 5; head.classList.add('week-expanded-parent');
         button.replaceChildren(labels);
         button.setAttribute('aria-expanded', 'true');
-        syncPlanRowHeight(table);
+        syncPlanRowHeight(table); window.refreshFreeHeader?.(table);
         if (lazy) lazyGridObserver(table).observe(head);
         window.restoreGridCopyHighlight?.();
     } catch (err) { dailyStatus(err.message); }
@@ -873,5 +941,10 @@ document.addEventListener('DOMContentLoaded', () => {
         } syncDailyControls(); dailyStatus('Değişiklikler geri alındı.');
     });
     window.addEventListener('beforeunload', e => { if (dailyDirty.size) { e.preventDefault(); e.returnValue = ''; } });
-    restoreExpandedDays().finally(restoreGridScroll);
+    // The page arrives as the weekly grid. Show the chosen scale only once every script has finished building it.
+    const reveal = () => document.body.classList.remove('scale-preparing');
+    restoreExpandedDays().finally(() => {
+        restoreGridScroll();
+        setTimeout(() => { requestAnimationFrame(() => requestAnimationFrame(reveal)); setTimeout(reveal, 400); });
+    });
 });

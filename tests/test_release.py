@@ -44,7 +44,7 @@ with app.app_context():
   if '/engagement/' in path: assert not soup.select_one('#copy-week') and soup.select_one('#profile-edit') and soup.select_one('script[src$="grid_copy.js"]')
  print('PASS: copy preview and stale confirmation, skip occupied, daily/weekly undo, profile edits and updated templates.')
  for url in ['/merge','/unit/FS','/availability','/search/person/1','/search/engagement/1']:
-  for scale in ('year','month','week','day'):
+  for scale in ('year','month','week','day','free'):
    reply=c.get(url,query_string={'scale':scale}); assert reply.status_code==200,(url,scale)
    doc=BeautifulSoup(reply.data,'html.parser'); assert doc.select_one('[data-grid-scale] option[selected]')['value']==scale
    assert not doc.select_one('input[name=on],select[name=period]')
