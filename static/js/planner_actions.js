@@ -10,8 +10,9 @@ function showBookingUndo(token, label = 'Kaydedildi.') {
         if (saving || dailySaving || dailyDirty.size) { message.textContent = 'Önce açık değişiklikleri bitir.'; return; }
         button.disabled = true;
         try {
-            await api('/api/booking/undo', {token});
+            const undone = await api('/api/booking/undo', {token});
             clearTimeout(timer); bar.remove();
+            if (await Promise.resolve(window.syncTeamPeople?.(undone.people)).catch(() => false)) { showToast('Geri alındı.'); return; }
             await refreshAfterChange('Geri alındı.');
         } catch (err) { message.textContent = err.message; }
     });

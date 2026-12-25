@@ -157,7 +157,7 @@ Engagement Planı, üniteler ve Ekip Planı: görünüm seçicilerinden sonra sa
 
 Tip filtresiyle görünen kayıtlar düzenlenebilir; gizli kaydın üzerine yazma sunucuda engellenir. Tüm haftaları devreden kişi değişimi ve Engagement Planı toplu kopyalama için önce tüm tipleri gösterin. Jobly’de Ctrl/Cmd+sol tık böler, Ctrl/Cmd+sağ tık bitişik aynı tipteki iş bloklarının sınırını kaldırır. Kişi, engagement ve unvan filtrelerinde çoklu seçim desteklenir.
 
-Jobly → Birleştir (Ctrl/Cmd + sağ tık): seçilen haftadan sola ve sağa uzanan, aynı kişinin aynı engagement ve tipteki tüm bitişik parçalarını tek işlemde birleştirir. Başka iş olan haftalar (filtreyle gizlense de), boşluklar ve tip değişiklikleri zinciri durdurur. Saat, not ve dağılım değişmez.
+Jobly → Birleştir (Ctrl/Cmd + sağ tık): seçilen haftadan sola ve sağa uzanan, aynı kişinin aynı engagement ve tipteki tüm bitişik parçalarını tek işlemde birleştirir. Kişinin aynı haftada başka işi olması birleştirmeyi engellemez; boşluklar ve tip değişiklikleri zinciri durdurur. Saat, not, dağılım ve diğer işler değişmez.
 #   P w C - R e s o u r c e - M a n a g e m e n t  
  
 

@@ -275,7 +275,12 @@ with app.app_context():
  other='2028-01-10'
  ok('/api/booking',dict(person_id=1,engagement_id=1,week_start=other,hours=7,booking_type='ghost',note='Keep me'))
  commit_block(dict(person_id=1,engagement_id=1,first=week,last=other,action='split',target_first=other))
- assert post(route,dict(person_id=1,engagement_id=1,first=week,last=week,action='merge',visible_types=['ghost'])).status_code==409
+ others=[(b.id,b.hours,b.block_start) for b in Booking.query.filter(Booking.person_id==1,Booking.engagement_id!=1).order_by(Booking.id)]; assert others
+ result=commit_block(dict(person_id=1,engagement_id=1,first=week,last=week,action='merge',visible_types=['ghost']))
+ assert not Booking.query.filter_by(person_id=1,engagement_id=1,week_start=date.fromisoformat(other)).one().block_start
+ assert others==[(b.id,b.hours,b.block_start) for b in Booking.query.filter(Booking.person_id==1,Booking.engagement_id!=1).order_by(Booking.id)]
+ assert ok('/api/booking/undo',{'token':result['undo_token']})['people']==[1]
+ print('PASS: a block merges although the person has other jobs in the same week, and those jobs stay as they were.')
  ok('/api/booking',dict(person_id=1,engagement_id=2,week_start=week,hours=0))
  ok('/api/booking',dict(person_id=1,engagement_id=3,week_start=week,hours=0))
  result=commit_block(dict(person_id=1,engagement_id=1,first=week,last=week,action='merge'))
@@ -290,6 +295,12 @@ with app.app_context():
  html=BeautifulSoup(c.get('/availability?types=ghost').data,'html.parser')
  assert html.select_one('#tb-merge[disabled]') and html.select_one('script[src$="multi_filter.js"]')
  assert html.select_one('#av-table .booking-type-ghost')
+ whole=BeautifulSoup(c.get('/availability').data,'html.parser'); part=BeautifulSoup(c.get('/availability?people=1').data,'html.parser')
+ assert len(whole.select('[data-team-person-id]'))>1 and len(part.select('[data-team-person-id]'))==1
+ assert all(str(whole.select_one(s))==str(part.select_one(s)) for s in ('[data-team-person-id="1"]','[data-util-person="1"]'))
+ cells=[{k:v for k,v in json.loads(page.select_one('#av-detail-data').string)['cells'].items() if k.startswith('1-')} for page in (whole,part)]; assert cells[0]==cells[1] and cells[0]
+ assert c.get('/availability?people=1,x').status_code==400
+ print('PASS: Ekip Planı returns one person exactly as in the whole page.')
  print('PASS: mismatched type cannot merge; filtered editing controls and multi-filter asset present.')
 
  AppSettings.set(1,'week_start','2028-02-07');AppSettings.set(1,'week_end','2028-04-03')
@@ -303,9 +314,9 @@ with app.app_context():
  def snapshot():return [(b.week_start,b.block_start,b.hours,b.note,b.booking_type,[(d.day,d.hours) for d in b.daily_allocations]) for b in query]
  before=snapshot(); anchor=dates[3].isoformat()
  args=dict(person_id=1,engagement_id=1,first=anchor,last=anchor,action='merge',visible_types=['ghost'])
- peek=ok('/api/team-booking/block',args);assert len(peek['rows'])==4 and snapshot()==before
+ peek=ok('/api/team-booking/block',args);assert len(peek['rows'])==5 and snapshot()==before
  result=ok('/api/team-booking/block',dict(args,preview_token=peek['preview_token']))
- after=snapshot(); assert [b[0] for b in after if not b[1]]==dates[2:6]
+ after=snapshot(); assert [b[0] for b in after if not b[1]]==dates[1:6]
  assert [b[:1]+b[2:] for b in after]==[b[:1]+b[2:] for b in before]
  ok('/api/booking/undo',{'token':result['undo_token']});assert snapshot()==before
- print('PASS: five-piece chain merged from the middle; hidden overlap and type change stop the chain; one undo restores every boundary.')
+ print('PASS: five-piece chain merged from the middle across a week shared with a hidden job; type change stops the chain; one undo restores every boundary.')

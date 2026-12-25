@@ -84,8 +84,8 @@ function refreshGrid(anchor = null) {
     })); } catch (_) {}
     planFilters.carry(); window.showPageWait?.('Güncelleniyor…'); location.reload();
 }
-async function fetchCurrentPage() {
-    const response = await fetch(location.href, {cache:'no-store'});
+async function fetchCurrentPage(url = location.href) {
+    const response = await fetch(url, {cache:'no-store'});
     if (!response.ok || response.redirected) throw new Error('Tablo güncellenemedi. Sayfayı yenile.');
     return new DOMParser().parseFromString(await response.text(), 'text/html');
 }
@@ -153,41 +153,52 @@ async function syncRenderedGrids(incoming = null) {
     tables.forEach((table,t) => {
         const selector = 'tbody .gantt-cell, .totals-row .week-total-cell';
         const liveCells = [...table.querySelectorAll(selector)], newCells = [...fresh[t].querySelectorAll(selector)];
-        if (liveCells.length !== newCells.length || liveCells.some((cell,i) => ['personId','engagementId','week'].some(key => cell.dataset[key] !== newCells[i].dataset[key]))) return;
-        const views = dailyExpanded.get(table), expanded = new Map();
-        if (views) for (const [week, view] of views) for (const item of view.items) expanded.set(item.cell, {week,view,item});
-        const changed = [];
-        const container = table.closest('.gantt-table-container'), left = container.scrollLeft, top = container.scrollTop;
-        liveCells.forEach((cell,i) => {
-            const next = newCells[i], entry = expanded.get(cell);
-            for (const [key,value] of Object.entries(next.dataset)) cell.dataset[key] = value;
-            if (!next.hasAttribute('data-av-key')) delete cell.dataset.avKey;
-            cell.title = next.title;
-            if (cell.hasAttribute('aria-label') && cell.dataset.personId) cell.setAttribute('aria-label', cell.dataset.week + ' — ' + cell.dataset.hours + ' saat' + (Number(cell.dataset.bookingMissing)>0 ? ' · '+formatHours(cell.dataset.bookingMissing)+' saat henüz günlere dağıtılmadı' : ''));
-            if (entry) {
-                entry.item.className = next.className;
-                cell.classList.toggle('booking-unallocated', next.classList.contains('booking-unallocated'));
-                entry.item.children = [...next.childNodes];
-                if (cell.classList.contains('week-expanded-total')) cell.replaceChildren(...entry.item.children.map(node => node.cloneNode(true)));
-                else if (cell.hasAttribute('data-av-daily') && !cell.classList.contains('grid-day-pending')) cell.replaceChildren(viewDayCell(cell, entry.week, entry.view.data));
-                else if (cell.dataset.personId) {
-                    const key = dayKey(cell.dataset.personId, cell.dataset.engagementId, entry.week);
-                    const record = entry.view.data.rows?.[cell.dataset.personId + ':' + cell.dataset.engagementId];
-                    if (record) refreshDailyRow(table,entry.week,key,dailyDirty.get(key)?.daily || record.daily);
-                }
-            } else {
-                if (cell.textContent.trim() !== next.textContent.trim() && cell.matches('.gantt-cell')) changed.push(cell);
-                cell.className = next.className;
-                cell.replaceChildren(...next.childNodes);
-            }
-        });
-        container.scrollLeft = left; container.scrollTop = top;
-        flashChanged(changed);
+        syncGridCells(table, liveCells, newCells);
     });
     window.refreshFreeTotals?.();
     window.restoreGridCopyHighlight?.();
     window.refreshEngagementTotals?.(incoming);
     return incoming;
+}
+// Updates existing cells from freshly loaded ones. Returns false if they are not the same cells.
+function syncGridCells(table, liveCells, newCells) {
+    if (liveCells.length !== newCells.length || liveCells.some((cell,i) => ['personId','engagementId','week'].some(key => cell.dataset[key] !== newCells[i].dataset[key]))) return false;
+    const views = dailyExpanded.get(table), expanded = new Map();
+    if (views) for (const [week, view] of views) for (const item of view.items) expanded.set(item.cell, {week,view,item});
+    const changed = [];
+    const container = table.closest('.gantt-table-container'), left = container.scrollLeft, top = container.scrollTop;
+    liveCells.forEach((cell,i) => {
+        const next = newCells[i], entry = expanded.get(cell);
+        for (const [key,value] of Object.entries(next.dataset)) cell.dataset[key] = value;
+        if (!next.hasAttribute('data-av-key')) delete cell.dataset.avKey;
+        cell.title = next.title;
+        if (cell.hasAttribute('aria-label') && cell.dataset.personId) cell.setAttribute('aria-label', cell.dataset.week + ' — ' + cell.dataset.hours + ' saat' + (Number(cell.dataset.bookingMissing)>0 ? ' · '+formatHours(cell.dataset.bookingMissing)+' saat henüz günlere dağıtılmadı' : ''));
+        if (entry) {
+            entry.item.className = next.className;
+            cell.classList.toggle('booking-unallocated', next.classList.contains('booking-unallocated'));
+            entry.item.children = [...next.childNodes];
+            if (cell.classList.contains('week-expanded-total')) cell.replaceChildren(...entry.item.children.map(node => node.cloneNode(true)));
+            else if (cell.hasAttribute('data-av-daily') && !cell.classList.contains('grid-day-pending')) cell.replaceChildren(viewDayCell(cell, entry.week, entry.view.data));
+            else if (cell.dataset.personId) {
+                const key = dayKey(cell.dataset.personId, cell.dataset.engagementId, entry.week);
+                const record = entry.view.data.rows?.[cell.dataset.personId + ':' + cell.dataset.engagementId];
+                if (record) refreshDailyRow(table,entry.week,key,dailyDirty.get(key)?.daily || record.daily);
+            }
+        } else {
+            if (cell.textContent.trim() !== next.textContent.trim() && cell.matches('.gantt-cell')) changed.push(cell);
+            cell.className = next.className;
+            cell.replaceChildren(...next.childNodes);
+        }
+    });
+    container.scrollLeft = left; container.scrollTop = top;
+    flashChanged(changed);
+    return true;
+}
+// After a save: on Ekip Planı only the changed people are loaded again, elsewhere the whole table.
+async function syncAfterSave(personIds) {
+    if (await window.syncTeamPeople?.(personIds)) return;
+    const fresh = await syncRenderedGrids();
+    window.syncAvailabilityDetails?.(fresh);
 }
 function openCellEdit(cell) {
     if (!IS_ADMIN || saving || cell.closest('[data-read-only]') || cell.classList.contains('grid-expanded-cell')) return;
@@ -301,7 +312,7 @@ async function saveCellEdit() {
         const result = await api('/api/booking/bulk', {bookings:selectedCells.map(cell => ({person_id:Number(cell.dataset.personId),
             engagement_id:Number(cell.dataset.engagementId), week_start:cell.dataset.week, hours:Number(field.value),
             expected:{hours:Number(cell.dataset.hours || 0), ...cellBookingMeta(cell)}, ...bookingMetaEdits(), ...bookingViewScope()}))});
-        try { const fresh = await syncRenderedGrids(); window.syncAvailabilityDetails?.(fresh); }
+        try { await syncAfterSave(selectedCells.map(cell => cell.dataset.personId)); }
         catch (_) { showToast('Kaydedildi. Güncel tablo için sayfayı yenile.', 5000); }
         showBookingUndo(result.undo_token);
         saving = false; closeCellPopup();
@@ -388,10 +399,8 @@ async function saveDaily(event) {
         status.textContent = 'Kaydedildi.';
         inputs.forEach((input,i) => { input.defaultValue = String(hours[i]); });
         showBookingUndo(result.undo_token);
-        try {
-            const fresh = await syncRenderedGrids();
-            window.syncAvailabilityDetails?.(fresh);
-        } catch (_) { showToast('Kaydedildi. Güncel tablo için sayfayı yenile.', 5000); }
+        try { await syncAfterSave([form.dataset.pid]); }
+        catch (_) { showToast('Kaydedildi. Güncel tablo için sayfayı yenile.', 5000); }
     } catch (err) {
         status.textContent = err.message;
         if (err.stale) {
