@@ -3,7 +3,8 @@
  <div class="cell-popup-header"><span id="page-info-title">Sayfa bilgisi</span><button type="button" class="cell-popup-close" data-popover-close data-popover-focus aria-label="Kapat">&times;</button></div>
  <div class="cell-popup-body page-info-body">
  {% if page == 'hub.home' %}<p><strong>Hub</strong>, ekiplerin kendi gruplarını kurduğu alandır. Bir grubu yalnızca üyeleri ve sistem adminleri görür. Hub’da yapılanlar plandaki booking’leri değiştirmez.</p><p>Plan’a dönmek için sol alttaki kişisel ayarlardan <strong>Plan</strong>’ı seç.</p>
- {% elif page == 'hub.group_page' %}<p>Grubun kurulumu: durumlar, üyeler, görev alanları, etiketler ve engagement’lar. Yöneticiler değiştirir, üyeler görür. Değişiklikler kendiliğinden kaydedilir.</p>
+ {% elif page == 'hub.group_page' %}<p>Grubun görev tablosu. Saatleri doğrudan hücreye yaz; <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> ve <kbd>Enter</kbd> ile gez. Aynı satırda sürükleyerek veya <kbd>Shift</kbd> ile birden fazla hücre seçip hepsine aynı saati yazabilirsin. Excel’den yapıştırma da çalışır.</p><p>Haftalık yazılan saat, o haftada görevin tarihleri içindeki iş günlerine eşit dağılır. Görevleri ve budget’ı planner’lar ve grup yöneticileri yazar; actual saati herkes kendi satırına girer.</p><p>Hub saatleri plandaki booking’leri değiştirmez.</p>
+ {% elif page == 'hub.settings' %}<p>Grubun kurulumu: durumlar, üyeler, görev alanları, etiketler ve engagement’lar. Yöneticiler değiştirir, üyeler görür. Değişiklikler kendiliğinden kaydedilir.</p>
  {% elif page == 'availability' %}
  <p><strong>Ekip Planı</strong> kişi bazında yükü gösterir. Hourly toplam saatleri, Hourly Detail işleri, Jobly blokları, Utilization aylık doluluğu gösterir. Filtreleri <strong>+</strong> ile sabitleyebilirsin.</p>
  {% elif page in ('merge','unit_view','engagement_detail') %}

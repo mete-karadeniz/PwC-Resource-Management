@@ -18,8 +18,9 @@ from secrets import token_hex
 from werkzeug.security import generate_password_hash, check_password_hash
 import json
 
-from access import HIDDEN_WORK, get_active_units, in_units, turkish_sort_key, visible_engagements, visible_names, visible_units, visible_work, ws_id
+from access import HIDDEN_WORK, get_active_units, in_units, month_limits, turkish_sort_key, visible_engagements, visible_names, visible_units, visible_work, weekly_limit, ws_id
 from hub import HUB_COOKIE, forget_hub_links, hub
+import hub_tasks  # Adds the task routes to the hub blueprint.
 from plan_render import booking_cells, team_cell, team_detail
 
 app = Flask(__name__)
@@ -280,15 +281,6 @@ def index():
     # The side that was open last, Plan or Hub, opens again.
     return redirect(url_for('hub.home' if request.cookies.get(HUB_COOKIE) == 'hub' else 'merge'))
 
-
-
-def month_limits():
-    raw = AppSettings.get(ws_id(), 'weekly_month_limits', '')
-    return json.loads(raw) if raw else [45] * 4 + [40] * 8
-
-
-def weekly_limit(w, limits):
-    return sum(limits[(w + timedelta(days=i)).month - 1] / 5 for i in range(5))
 
 
 def workload_color(total, capacity):
