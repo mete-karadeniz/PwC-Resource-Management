@@ -404,6 +404,7 @@ class HubGroup(db.Model):
     engagements = db.relationship('HubEngagement', cascade='all, delete-orphan')
     subs = db.relationship('HubSub', cascade='all, delete-orphan', order_by='HubSub.position')
     planners = db.relationship('HubPlanner', cascade='all, delete-orphan')
+    tasks = db.relationship('HubTask', cascade='all, delete-orphan')
 
     def get_fields(self):
         return [key for key in (self.fields or '').split(',') if key in self.field_options()]
@@ -482,3 +483,46 @@ class HubPlanner(db.Model):
     person_id = db.Column(db.Integer, db.ForeignKey('persons.id'), primary_key=True, index=True)
 
     person = db.relationship('Person')
+
+
+HUB_PRIORITIES = {'high': 'Yüksek', '': 'Normal', 'low': 'Düşük'}
+HUB_ROLES = {'preparer': 'Preparer', 'reviewer': 'Reviewer'}
+
+
+class HubTask(db.Model):
+    __tablename__ = 'hub_tasks'
+    id = db.Column(db.Integer, primary_key=True)
+    group_id = db.Column(db.Integer, db.ForeignKey('hub_groups.id'), nullable=False, index=True)
+    engagement_id = db.Column(db.Integer, db.ForeignKey('engagements.id'), nullable=False, index=True)
+    name = db.Column(db.String(200), nullable=False)
+    status_id = db.Column(db.Integer, db.ForeignKey('hub_statuses.id'), nullable=True)
+    preparer_id = db.Column(db.Integer, db.ForeignKey('persons.id'), nullable=True, index=True)
+    reviewer_id = db.Column(db.Integer, db.ForeignKey('persons.id'), nullable=True, index=True)
+    # Planned totals. The hours written on days may still be less or more; the table shows both.
+    preparer_budget = db.Column(db.Float, nullable=False, default=0)
+    reviewer_budget = db.Column(db.Float, nullable=False, default=0)
+    start = db.Column(db.Date, nullable=True)
+    end = db.Column(db.Date, nullable=True)
+    priority = db.Column(db.String(10), nullable=False, default='')
+    note = db.Column(db.String(1000), nullable=False, default='')
+    created_by = db.Column(db.String(100), nullable=False, default='')
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+    hours = db.relationship('HubHours', cascade='all, delete-orphan')
+    tags = db.relationship('HubTaskTag', cascade='all, delete-orphan')
+
+
+class HubHours(db.Model):
+    # Hours of one role on one day. A week in the table is the sum of its days.
+    __tablename__ = 'hub_hours'
+    task_id = db.Column(db.Integer, db.ForeignKey('hub_tasks.id'), primary_key=True)
+    role = db.Column(db.String(10), primary_key=True)
+    day = db.Column(db.Date, primary_key=True, index=True)
+    budget = db.Column(db.Float, nullable=False, default=0)
+    actual = db.Column(db.Float, nullable=False, default=0)
+
+
+class HubTaskTag(db.Model):
+    __tablename__ = 'hub_task_tags'
+    task_id = db.Column(db.Integer, db.ForeignKey('hub_tasks.id'), primary_key=True)
+    tag_id = db.Column(db.Integer, db.ForeignKey('hub_tags.id'), primary_key=True)

@@ -8,7 +8,7 @@ from flask_login import current_user, login_required
 from access import get_active_units, turkish_sort_key, visible_engagements, ws_id
 from database import db
 from models import (HUB_FIELDS, HUB_KINDS, HUB_LAYOUTS, HUB_OUTCOMES, HubEngagement, HubGroup, HubMember, HubPlanner, HubStatus, HubSub, HubSubEngagement,
-                    HubSubPerson, HubTag, Person, PersonDepartment)
+                    HubSubPerson, HubTag, HubTask, HubTaskTag, Person, PersonDepartment)
 
 hub = Blueprint('hub', __name__, url_prefix='/hub')
 HUB_COOKIE = 'planner_side'
@@ -20,9 +20,13 @@ def forget_hub_links(person=None, engagement=None):
     if person is not None:
         for model in (HubMember, HubSubPerson, HubPlanner):
             model.query.filter_by(person_id=person.id).delete(synchronize_session=False)
+        for column in ('preparer_id', 'reviewer_id'):
+            HubTask.query.filter(getattr(HubTask, column) == person.id).update({column: None}, synchronize_session=False)
     if engagement is not None:
         for model in (HubEngagement, HubSubEngagement, HubPlanner):
             model.query.filter_by(engagement_id=engagement.id).delete(synchronize_session=False)
+        for task in HubTask.query.filter_by(engagement_id=engagement.id):
+            db.session.delete(task)
 
 
 def membership(group):
@@ -83,6 +87,16 @@ def home():
 @hub.get('/group/<int:gid>')
 @login_required
 def group_page(gid):
+    """The task table. A group that works like the plan has no table yet, so its setup opens instead."""
+    group = group_or_404(gid)
+    if group.kind != 'tasks':
+        return redirect(url_for('hub.settings', gid=gid))
+    return render_template('hub/table.html', group=group, manage=can_manage(group), mine=membership(group))
+
+
+@hub.get('/group/<int:gid>/settings')
+@login_required
+def settings(gid):
     group = group_or_404(gid)
     manage = can_manage(group)
     members = sorted(group.members, key=lambda m: (not m.is_manager, turkish_sort_key(m.person.name), m.person_id))
@@ -180,7 +194,7 @@ def create_group(data):
     group.members.append(HubMember(person_id=current_user.person_id, is_manager=True))
     db.session.add(group)
     db.session.flush()
-    return dict(id=group.id, url=url_for('hub.group_page', gid=group.id))
+    return dict(id=group.id, url=url_for('hub.settings', gid=group.id))
 
 
 @hub.post('/api/group/<int:gid>')
@@ -238,6 +252,12 @@ def save_list(data, gid, kind):
             if row.outcome and row.outcome not in HUB_OUTCOMES:
                 raise ValueError('Durumun anlamı Bitti veya İptal olabilir.')
         rows.append(row)
+    for row in known.values():
+        # Tasks stay when their status or tag is removed from the list.
+        if kind == 'statuses':
+            HubTask.query.filter_by(status_id=row.id).update({'status_id': None}, synchronize_session=False)
+        elif kind == 'tags':
+            HubTaskTag.query.filter_by(tag_id=row.id).delete(synchronize_session=False)
     setattr(group, kind, rows)
     db.session.flush()
     return dict(ids=[row.id for row in rows])
@@ -305,6 +325,11 @@ def remove_member(data, gid, pid):
     group.members.remove(member)
     set_subs(group, HubSubPerson, 'person_id', pid, [])
     group.planners = [row for row in group.planners if row.person_id != pid]
+    for task in group.tasks:
+        if task.preparer_id == pid:
+            task.preparer_id = None
+        if task.reviewer_id == pid:
+            task.reviewer_id = None
     return dict(url=url_for('hub.home')) if leaving and not current_user.is_admin() else {}
 
 
@@ -353,6 +378,9 @@ def group_people(gid):
 @hub_api
 def remove_engagement(data, gid, eid):
     group = group_or_404(gid, manage=True)
-    group.engagements.remove(linked_or_404(group, eid))
+    link = linked_or_404(group, eid)
+    if count := sum(task.engagement_id == eid for task in group.tasks):
+        raise ValueError(f'Bu işte {count} görev var. Önce görevleri sil.')
+    group.engagements.remove(link)
     set_subs(group, HubSubEngagement, 'engagement_id', eid, [])
     group.planners = [row for row in group.planners if row.engagement_id != eid]

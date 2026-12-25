@@ -1,14 +1,25 @@
 """Who sees which engagements and units, and Turkish sorting. Shared by the plan (app.py) and the Hub (hub.py)."""
+import json
 import unicodedata
+from datetime import timedelta
 
 from flask_login import current_user
 
 from database import db
-from models import ENGAGEMENT_ROLES, Booking, Engagement, EngagementUnit, Unit
+from models import ENGAGEMENT_ROLES, AppSettings, Booking, Engagement, EngagementUnit, Unit
 
 
 def ws_id():
     return current_user.workspace_id
+
+
+def month_limits():
+    raw = AppSettings.get(ws_id(), 'weekly_month_limits', '')
+    return json.loads(raw) if raw else [45] * 4 + [40] * 8
+
+
+def weekly_limit(w, limits):
+    return sum(limits[(w + timedelta(days=i)).month - 1] / 5 for i in range(5))
 
 
 TR_ALPHABET = {c:i for i,c in enumerate('abcçdefgğhıijklmnoöprsştuüvyz')}

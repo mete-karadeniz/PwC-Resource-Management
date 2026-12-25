@@ -54,7 +54,7 @@ Resourcer, kişi kaydındaki ünitelerin işlerini görür, düzenler ve taleple
 
 Sol alttaki kişisel ayarlardan **Plan** ve **Hub** arasında geçilir; en son kullanılan taraf girişte yeniden açılır. Hesabı bir kişiye bağlı olan herkes grup kurabilir ve o grubun yöneticisi olur. Yönetici; çalışma şeklini (Görevli veya Planlamaya benzer), tablo görünümünü, isteğe bağlı subhub’ları, durumları (ad, renk, sıra, Bitti/İptal), üyeleri, diğer yöneticileri, isteğe bağlı alanları (Actual time, Reviewer, Öncelik, Etiketler), etiketleri ve engagement listesini ayarlar; her engagement’a üyelerden bir veya daha fazla planner atar.
 
-Bir grubu yalnızca üyeleri ve sistem adminleri görür. Hub plandaki kişi ve engagement kayıtlarına bağlanır, booking’leri değiştirmez. Bu sürümde kurulum vardır, çalışma tablosu henüz yoktur. Kod `hub.py` ve `templates/hub/` içindedir; görünürlük kuralları planla ortak `access.py` dosyasındadır.
+Bir grubu yalnızca üyeleri ve sistem adminleri görür. Hub plandaki kişi ve engagement kayıtlarına bağlanır, booking’leri değiştirmez. Görevli grupların tablosu üç görünümde açılır (kişi başına satır, bölünmüş hücre, açılır detay); Planlamaya benzer grupların tablosu henüz yoktur. Görevleri ve budget saatlerini planner’lar ile grup yöneticileri yazar, actual saati herkes kendi satırına girer. Kişi seçerken Hub ve plan yoğunluğu görünür. Kod `hub.py`, `hub_tasks.py` ve `templates/hub/` içindedir; görünürlük kuralları planla ortak `access.py` dosyasındadır.
 
 ## Booking silme ve günlere dağıtma
 
