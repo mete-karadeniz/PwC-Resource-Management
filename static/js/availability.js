@@ -55,7 +55,12 @@ const availabilityDetails = (() => {
 `;
         return el;
     }
-    return {jobs, template, sync(doc) { data = read(doc); }};
+    function syncPeople(doc, ids) {
+        const next = read(doc), cells = current().cells, known = new Set(ids);
+        for (const key of Object.keys(cells)) if (known.has(key.split('-')[0])) delete cells[key];
+        Object.assign(cells, next.cells); Object.assign(data.jobs, next.jobs);
+    }
+    return {jobs, template, syncPeople, sync(doc) { data = read(doc); }};
 })();
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -280,6 +285,35 @@ document.addEventListener('DOMContentLoaded', () => {
         const util=byId('team-utilization'), freshUtil=fresh.getElementById('team-utilization');
         if (util&&freshUtil) util.replaceChildren(...freshUtil.childNodes);
         applyTeamFilters();
+        refreshOpenDetail();
+        window.invalidateJobly?.();
+        window.refreshHourlyDetail?.();
+    };
+    // Loads and redraws only these people. Returns false when the whole table has to be refreshed instead.
+    window.syncTeamPeople = async personIds => {
+        const ids = [...new Set((personIds || []).map(String))], scale = document.querySelector('[data-grid-scale]').value;
+        if (!ids.length || ids.length > 50 || scale === 'month' || scale === 'year') return false;
+        const live = ids.map(id => rows.find(row => row.dataset.teamPersonId === id));
+        if (live.includes(undefined)) return false;
+        const url = new URL(location.href); url.searchParams.set('people', ids.join(','));
+        const fresh = await fetchCurrentPage(url);
+        const next = ids.map(id => fresh.querySelector(`#av-table [data-team-person-id="${id}"]`));
+        if (next.includes(null)) return false;
+        const cellsOf = list => list.flatMap(row => [...row.querySelectorAll('.gantt-cell')]);
+        if (!syncGridCells(table, cellsOf(live), cellsOf(next))) return false;
+        availabilityDetails.syncPeople(fresh, ids);
+        for (const id of ids) {
+            const util = document.querySelector(`[data-util-person="${id}"]`), freshUtil = fresh.querySelector(`[data-util-person="${id}"]`);
+            if (util && freshUtil) util.replaceChildren(...freshUtil.childNodes);
+        }
+        window.refreshFreeTotals?.(); window.restoreGridCopyHighlight?.();
+        window.refreshJoblyPeople?.(ids);
+        applyTeamFilters();
+        refreshOpenDetail();
+        window.refreshHourlyDetail?.();
+        return true;
+    };
+    function refreshOpenDetail() {
         const active = activeDetail && availabilityDetails.template(activeDetail);
         if (active) content.firstElementChild.textContent = active.content.firstElementChild.textContent;
         if (active) {
@@ -292,9 +326,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             });
         }
-        window.invalidateJobly?.();
-        window.refreshHourlyDetail?.();
-    };
+    }
 });
 
 function consecutiveBookingTotals(weeks) {
@@ -319,7 +351,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const people = [...grid.querySelectorAll('[data-team-name]')];
     const weeks = [...grid.querySelectorAll('.week-header-row [data-week]')].map(th => th.dataset.week);
     const short = week => week.slice(8,10) + '/' + week.slice(5,7);
-    let rendered = false, stale = false;
+    const monthStart = weeks.map((w,i) => i > 0 && w.slice(0,7) !== weeks[i-1].slice(0,7));
+    let rendered = false, stale = false, bodies = [];
     const group=byId('jobly-group-overlaps');
     bindPlanPopover(byId('team-settings'),byId('team-settings-popup'));
     try{group.checked=localStorage.getItem('planner.jobly.groupOverlaps')!=='false';}catch(_){}
@@ -353,102 +386,117 @@ document.addEventListener('DOMContentLoaded', () => {
             th.scope='colgroup'; th.colSpan=end-i; i=end;
         }
         const header = add(thead,'tr');
-        const monthStart = weeks.map((w,i) => i > 0 && w.slice(0,7) !== weeks[i-1].slice(0,7));
         weeks.forEach((w,i) => {
             const th=add(header,'th','jobly-week',short(w));
             th.classList.toggle('jobly-month-start',monthStart[i]);
             th.scope='col'; th.dataset.week=w; th.title=w;
             if (w === byId('team-filters').dataset.currentWeek) { th.classList.add('planner-current-week'); th.setAttribute('aria-current','date'); th.title += ' · Bu hafta'; }
         });
-        people.forEach((row, personIndex) => {
-            const body=add(table,'tbody'); body.dataset.planChunk='';
-            const tr=add(body,'tr','team-person-start'); tr.dataset.personIndex=personIndex; tr.dataset.tbPerson=row.dataset.teamPersonId;
-            const person=add(tr,'th','jobly-person'); person.scope='row';
-            const link=row.querySelector('.person-link'); if (link) person.append(link.cloneNode(true)); else add(person,'span','',row.dataset.teamName);
-            add(person,'small','',row.dataset.teamTitle);
-            const byJob=new Map();
-            const slots=[...row.querySelectorAll('.gantt-cell')].map((cell,i) => {
-                const jobs=[];
-                for (const job of availabilityDetails.jobs(cell.dataset.avKey)) {
-                    const id=job.id;
-                    if (!(job.hours>0)) continue;
-                    jobs.push(job);
-                    if (!byJob.has(id)) byJob.set(id,Array(weeks.length).fill(null));
-                    byJob.get(id)[i]=job;
-                }
-                return jobs.sort((a,b)=>a.name.localeCompare(b.name,'tr') || Number(a.id)-Number(b.id));
-            });
-            const totals=new Map([...byJob].map(([id, items])=>[id,consecutiveBookingTotals(items)]));
-            function describe(job,i) {
-                return `${job.name}${job.type==='ghost'?' · Ghost':''} · ${weeks[i]} başlayan hafta: ${formatHours(job.hours)} sa · Blok toplamı: ${formatHours(totals.get(job.id).get(i))} sa`;
-            }
-            function fillSlot(band,label,text='') {
-                const slot=add(band,'span','jobly-slot',text); slot.tabIndex=0; slot.title=label; slot.setAttribute('aria-label',label);
-                return slot;
-            }
-            const bandColor=job=>'jobly-color-'+(Number(job.id)%5)+(job.type==='ghost'?' jobly-ghost':job.type==='stock'?' jobly-stock':'');
-            const linked=(a,b)=>Boolean(a&&b&&a.id===b.id&&a.type===b.type&&!b.split);
-            function jobCell(line,i,occupied) {
-                const td=add(line,'td',occupied?'jobly-booked':'jobly-empty'); td.dataset.tbWeek=weeks[i]; td.classList.toggle('jobly-current-slot', weeks[i]===byId('team-filters').dataset.currentWeek); if(IS_ADMIN && !occupied){td.tabIndex=0;td.setAttribute('aria-label',weeks[i]+' · Boş hafta, booking işlemleri');}
-                return td;
-            }
-            function hit(band,job,i,text='') {
-                const slot=fillSlot(band,describe(job,i),text);slot.dataset.tbJob=job.id;
-                if(IS_ADMIN && !text) {
-                    const list=byJob.get(job.id);
-                    if(!linked(list[i-1],job)) {const grip=add(slot,'span','jobly-grip jobly-grip-start');grip.dataset.tbDrag='start';grip.title='Başlangıcı değiştir';}
-                    if(!linked(job,list[i+1])) {const grip=add(slot,'span','jobly-grip jobly-grip-end');grip.dataset.tbDrag='end';grip.title='Bitişi değiştir';}
-                }
-                return slot;
-            }
-            if (!group.checked && byJob.size>1) {
-                const jobs=[...byJob.values()].sort((a,b)=>a.find(Boolean).name.localeCompare(b.find(Boolean).name,'tr'));
-                person.rowSpan=jobs.length;
-                for (const [lane,items] of jobs.entries()) {
-                    const line=lane===0?tr:add(body,'tr'); line.dataset.personIndex=personIndex; line.dataset.tbPerson=row.dataset.teamPersonId;
-                    items.forEach((job,i)=>{
-                        const td=jobCell(line,i,job); if(job) td.dataset.exportText=job.name;
-                        td.classList.toggle('jobly-month-start',monthStart[i]); if(!job)return;
-                        td.classList.toggle('jobly-joins-prev',linked(items[i-1],job));
-                        td.classList.toggle('jobly-joins-next',linked(job,items[i+1]));
-                        const band=add(td,'div','jobly-band '+bandColor(job));
-                        if(!linked(items[i-1],job))add(band,'span','jobly-name',job.name);
-                        hit(band,job,i);
-                    });
-                }
-                return;
-            }
-            slots.forEach((jobs,i) => {
-                const td=jobCell(tr,i,jobs.length); if(jobs.length) td.dataset.exportText=jobs.map(job=>job.name).join(' · ');
-                td.classList.toggle('jobly-month-start',monthStart[i]);
-                if (!jobs.length) return;
-                if (jobs.length===1) {
-                    const job=jobs[0];
-                    const before=slots[i-1]?.length===1 && linked(slots[i-1][0],job), after=slots[i+1]?.length===1 && linked(job,slots[i+1][0]);
-                    td.classList.toggle('jobly-joins-prev',before);
-                    td.classList.toggle('jobly-joins-next',after);
-                    const band=add(td,'div','jobly-band '+bandColor(job));
-                    if (!before) add(band,'span','jobly-name',job.name);
-                    hit(band,job,i);
-                    return;
-                }
-                const overlap=add(td,'div','jobly-band jobly-shared');
-                const visible=jobs.length>3 ? jobs.slice(0,2) : jobs;
-                visible.forEach((job,j) => {
-                    if (j) add(overlap,'span','jobly-separator','·').setAttribute('aria-hidden','true');
-                    hit(overlap,job,i,job.name).classList.add('jobly-shared-name',...bandColor(job).split(' '));
-                });
-                if (visible.length<jobs.length) {
-                    const rest=jobs.slice(visible.length);
-                    fillSlot(overlap,rest.map(job=>describe(job,i)).join(' | '),'+'+rest.length).classList.add('jobly-more');
-                }
-            });
-        });
+        bodies = people.map((row, personIndex) => { const body=personBody(row, personIndex); table.append(body); return body; });
         const empty=add(add(add(table,'tbody'),'tr'),'td','jobly-no-results','Filtrelere uygun kişi yok.'); empty.colSpan=weeks.length+1;
         host.replaceChildren(table); rendered=true; stale=false;
         reserveJoblyHeights(table); window.addColumnTools?.(table);
         window.refreshJoblyVisibility(); host.scrollLeft=left; host.scrollTop=top;
     }
+    function personBody(row, personIndex) {
+        const body=document.createElement('tbody'); body.dataset.planChunk='';
+        const tr=add(body,'tr','team-person-start'); tr.dataset.personIndex=personIndex; tr.dataset.tbPerson=row.dataset.teamPersonId;
+        const person=add(tr,'th','jobly-person'); person.scope='row';
+        const link=row.querySelector('.person-link'); if (link) person.append(link.cloneNode(true)); else add(person,'span','',row.dataset.teamName);
+        add(person,'small','',row.dataset.teamTitle);
+        const byJob=new Map();
+        const slots=[...row.querySelectorAll('.gantt-cell')].map((cell,i) => {
+            const jobs=[];
+            for (const job of availabilityDetails.jobs(cell.dataset.avKey)) {
+                const id=job.id;
+                if (!(job.hours>0)) continue;
+                jobs.push(job);
+                if (!byJob.has(id)) byJob.set(id,Array(weeks.length).fill(null));
+                byJob.get(id)[i]=job;
+            }
+            return jobs.sort((a,b)=>a.name.localeCompare(b.name,'tr') || Number(a.id)-Number(b.id));
+        });
+        const totals=new Map([...byJob].map(([id, items])=>[id,consecutiveBookingTotals(items)]));
+        function describe(job,i) {
+            return `${job.name}${job.type==='ghost'?' · Ghost':''} · ${weeks[i]} başlayan hafta: ${formatHours(job.hours)} sa · Blok toplamı: ${formatHours(totals.get(job.id).get(i))} sa`;
+        }
+        function fillSlot(band,label,text='') {
+            const slot=add(band,'span','jobly-slot',text); slot.tabIndex=0; slot.title=label; slot.setAttribute('aria-label',label);
+            return slot;
+        }
+        const bandColor=job=>'jobly-color-'+(Number(job.id)%5)+(job.type==='ghost'?' jobly-ghost':job.type==='stock'?' jobly-stock':'');
+        const linked=(a,b)=>Boolean(a&&b&&a.id===b.id&&a.type===b.type&&!b.split);
+        function jobCell(line,i,occupied) {
+            const td=add(line,'td',occupied?'jobly-booked':'jobly-empty'); td.dataset.tbWeek=weeks[i]; td.classList.toggle('jobly-current-slot', weeks[i]===byId('team-filters').dataset.currentWeek); if(IS_ADMIN && !occupied){td.tabIndex=0;td.setAttribute('aria-label',weeks[i]+' · Boş hafta, booking işlemleri');}
+            return td;
+        }
+        function hit(band,job,i,text='') {
+            const slot=fillSlot(band,describe(job,i),text);slot.dataset.tbJob=job.id;
+            if(IS_ADMIN && !text) {
+                const list=byJob.get(job.id);
+                if(!linked(list[i-1],job)) {const grip=add(slot,'span','jobly-grip jobly-grip-start');grip.dataset.tbDrag='start';grip.title='Başlangıcı değiştir';}
+                if(!linked(job,list[i+1])) {const grip=add(slot,'span','jobly-grip jobly-grip-end');grip.dataset.tbDrag='end';grip.title='Bitişi değiştir';}
+            }
+            return slot;
+        }
+        if (!group.checked && byJob.size>1) {
+            const jobs=[...byJob.values()].sort((a,b)=>a.find(Boolean).name.localeCompare(b.find(Boolean).name,'tr'));
+            person.rowSpan=jobs.length;
+            for (const [lane,items] of jobs.entries()) {
+                const line=lane===0?tr:add(body,'tr'); line.dataset.personIndex=personIndex; line.dataset.tbPerson=row.dataset.teamPersonId;
+                items.forEach((job,i)=>{
+                    const td=jobCell(line,i,job); if(job) td.dataset.exportText=job.name;
+                    td.classList.toggle('jobly-month-start',monthStart[i]); if(!job)return;
+                    td.classList.toggle('jobly-joins-prev',linked(items[i-1],job));
+                    td.classList.toggle('jobly-joins-next',linked(job,items[i+1]));
+                    const band=add(td,'div','jobly-band '+bandColor(job));
+                    if(!linked(items[i-1],job))add(band,'span','jobly-name',job.name);
+                    hit(band,job,i);
+                });
+            }
+            return body;
+        }
+        slots.forEach((jobs,i) => {
+            const td=jobCell(tr,i,jobs.length); if(jobs.length) td.dataset.exportText=jobs.map(job=>job.name).join(' · ');
+            td.classList.toggle('jobly-month-start',monthStart[i]);
+            if (!jobs.length) return;
+            if (jobs.length===1) {
+                const job=jobs[0];
+                const before=slots[i-1]?.length===1 && linked(slots[i-1][0],job), after=slots[i+1]?.length===1 && linked(job,slots[i+1][0]);
+                td.classList.toggle('jobly-joins-prev',before);
+                td.classList.toggle('jobly-joins-next',after);
+                const band=add(td,'div','jobly-band '+bandColor(job));
+                if (!before) add(band,'span','jobly-name',job.name);
+                hit(band,job,i);
+                return;
+            }
+            const overlap=add(td,'div','jobly-band jobly-shared');
+            const visible=jobs.length>3 ? jobs.slice(0,2) : jobs;
+            visible.forEach((job,j) => {
+                if (j) add(overlap,'span','jobly-separator','·').setAttribute('aria-hidden','true');
+                hit(overlap,job,i,job.name).classList.add('jobly-shared-name',...bandColor(job).split(' '));
+            });
+            if (visible.length<jobs.length) {
+                const rest=jobs.slice(visible.length);
+                fillSlot(overlap,rest.map(job=>describe(job,i)).join(' | '),'+'+rest.length).classList.add('jobly-more');
+            }
+        });
+        return body;
+    }
+    // Redraws only these people and leaves the rest of the table as it is.
+    window.refreshJoblyPeople=ids=>{
+        if (!rendered || stale) return;
+        for (const id of ids) {
+            const index=people.findIndex(row=>row.dataset.teamPersonId===id), old=bodies[index];
+            if (!old) continue;
+            const next=personBody(people[index],index), count=next.rows.length;
+            const same=[old,...bodies].find(body=>body.rows.length===count && body.style.getPropertyValue('--plan-row-height'));
+            next.style.setProperty('--plan-rows',count);
+            old.replaceWith(next); bodies[index]=next;
+            const height=same ? same.style.getPropertyValue('--plan-row-height') : next.getBoundingClientRect().height/count+'px';
+            if (parseFloat(height)) next.style.setProperty('--plan-row-height',height);
+        }
+    };
     // Lane rows follow their content, so measure one person per lane count to size the chunks not shown yet.
     function reserveJoblyHeights(table) {
         const heights=new Map(), chunks=[...table.tBodies].filter(chunk=>Object.hasOwn(chunk.dataset,'planChunk'));

@@ -5,14 +5,13 @@ document.addEventListener('DOMContentLoaded',()=>{
     const weeks=[...grid.querySelectorAll('.week-header-row th[data-week]')].map(th=>th.dataset.week);
     const free=document.querySelector('[data-grid-scale]').value==='free', scale=free?'week':document.querySelector('[data-grid-scale]').value;
     const add=(parent,tag,cls,text)=>{const el=document.createElement(tag);if(cls)el.className=cls;if(text!==undefined)el.textContent=text;parent.append(el);return el;};
-    const records=new Map(), collapsed=new Set();
-    function read(){
-        records.clear();
-        for(const p of people){
-            const weeksByIndex=[...p.querySelectorAll('.gantt-cell')];
-            records.set(p.dataset.teamPersonId,weeksByIndex.map(cell=>availabilityDetails.jobs(cell.dataset.avKey)));
-        }
-    }
+    const collapsed=new Set(), personRow=new Map(people.map(p=>[p.dataset.teamPersonId,p])), loaded=new Map();
+    // Each person's weeks are read when first needed; read() forgets them so the next use is current.
+    const records={get(pid){
+        if(!loaded.has(pid)&&personRow.has(pid))loaded.set(pid,[...personRow.get(pid).querySelectorAll('.gantt-cell')].map(cell=>availabilityDetails.jobs(cell.dataset.avKey)));
+        return loaded.get(pid);
+    }};
+    function read(){loaded.clear();}
     function openWeek(anchor,pid,eid,i){
         if(!IS_ADMIN||saving||dailySaving||dailyDirty.size)return;
         const job=records.get(pid)?.[i]?.find(j=>j.id===eid);
@@ -94,7 +93,6 @@ document.addEventListener('DOMContentLoaded',()=>{
         table.classList.toggle('plan-days-open',!compact&&Boolean(table.querySelector('.expanded-week-cell')));
         detail.replaceChildren(table);if(!compact)alignPlanChunks(table);window.addColumnTools?.(table);if(free)window.freeColumns?.(table);window.refreshHourlyDetailVisibility();detail.scrollLeft=left;detail.scrollTop=top;
     }
-    const personRow=new Map(people.map(p=>[p.dataset.teamPersonId,p]));
     window.refreshHourlyDetailVisibility=()=>{for(const body of detail.querySelectorAll('[data-detail-pid]'))body.hidden=personRow.get(body.dataset.detailPid)?.hidden||false;};
     window.refreshHourlyDetail=drawDetail;
     window.jumpHourlyDetail=week=>{const head=[...detail.querySelectorAll('[data-detail-week]')].find(h=>h.dataset.detailWeek<=week&&h.dataset.detailLast>=week);if(head)detail.scrollLeft+=head.getBoundingClientRect().left-detail.getBoundingClientRect().left-[...detail.querySelectorAll('thead .sticky-col')].reduce((sum,cell)=>sum+cell.offsetWidth,0);};
@@ -125,10 +123,8 @@ document.addEventListener('DOMContentLoaded',()=>{
         if(!eid)return null;
         const span=range(pid,i,eid); if(!span)return null;
         if(!merge)return span[0]===span[1]?null:{eid,span,cut:Math.min(span[1],Math.max(span[0]+1,edge))};
-        const person=people.find(row=>row.dataset.teamPersonId===pid);
-        const cells=person?.querySelectorAll('.gantt-cell');
         const slots=records.get(pid), kind=slots?.[i]?.find(item=>item.id===eid)?.type;
-        const at=j=>Number(cells?.[j]?.dataset.jobCount)===1 ? slots?.[j]?.find(item=>item.id===eid&&item.type===kind) : null;
+        const at=j=>slots?.[j]?.find(item=>item.id===eid&&item.type===kind);
         if(!at(i))return null;
         let lo=i,hi=i;
         while(at(lo-1))lo--;
@@ -188,7 +184,7 @@ document.addEventListener('DOMContentLoaded',()=>{
             }
             const result=await api('/api/team-booking/block',{...payload,preview_token:token});
             const active=ctx;ctx=null;confirm=null;seq++;popup.style.display='none';showBookingUndo(result.undo_token);
-            try{const fresh=await syncRenderedGrids();window.syncAvailabilityDetails(fresh);}
+            try{await syncAfterSave([payload.person_id,payload.target_person_id].filter(Boolean));}
             catch(_){showToast('Kaydedildi. Güncel tablo için sayfayı yenile.');}
         }catch(err){busy=false;close();showToast(err.message,5000);}
         finally{busy=false;job.disabled=false;if(ctx&&!confirm)updateChoice();else if(confirm)next.disabled=false;}

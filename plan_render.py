@@ -43,7 +43,7 @@ def booking_cells(person_id, engagement_id, weeks, bookings, missing_hours, colo
 
 
 def team_cell(person_id, person_name, index, column, cell, day_colors, color):
-    """Ekip Planı'nda bir kişinin tek hafta hücresi. Kişi ve iş sayısı dışında boş hücreler aynıdır."""
+    """Ekip Planı'nda bir kişinin tek hafta hücresi. Boş hücreler her kişide aynıdır."""
     total, unallocated, remaining = cell['total'], cell['unallocated'], cell['remaining']
     css = 'gantt-cell'
     if total:
@@ -60,7 +60,7 @@ def team_cell(person_id, person_name, index, column, cell, day_colors, color):
         key = f' data-av-key="{detail}"'
         button = (f'<button class="av-detail" data-detail="{detail}" type="button" aria-label="{escape(person_name)} · '
                   f'{column["label"]} booking detayı{pending}">{f"{total:g}".replace(".", ",")}</button>')
-    return (f'<td class="{css}" data-week="{column["week"]}" data-job-count="{cell["job_count"]}" data-scale-hours="{total}"'
+    return (f'<td class="{css}" data-week="{column["week"]}" data-scale-hours="{total}"'
             f' data-scale-cap="{column["cap"]}" data-av-daily=\'{json.dumps(cell["daily"])}\' data-av-colors=\'{json.dumps(day_colors)}\''
             f' data-av-unallocated="{unallocated}" data-av-over="{1 if remaining < 0 else 0}"'
             f' title="{abs(remaining):g} sa {"aşım" if remaining < 0 else "boş"}{pending}"{key}>{button}</td>')

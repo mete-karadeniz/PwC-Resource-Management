@@ -432,6 +432,13 @@ def booking_context(data):
 @app.get('/availability')
 @login_required
 def availability():
+    # ?people=1,2 returns the same page with only those rows, so an edit can refresh them without the whole team.
+    only = None
+    if 'people' in request.args:
+        ids = request.args['people'].split(',')
+        if len(ids) > 50 or any(not (pid.isascii() and pid.isdigit() and len(pid) < 10) for pid in ids):
+            abort(400)
+        only = Person.id.in_([int(pid) for pid in ids])
     weeks = get_ws_weeks()
     limits = month_limits()
     columns = []
@@ -440,17 +447,15 @@ def availability():
         caps = [round(limits[d.month - 1] / 5, 2) for d in days]
         columns.append(dict(week=w, end=days[-1], days=days, caps=caps, cap=round(sum(caps), 2), label=get_week_label(w),
                             month_key=w.strftime("%Y-%m"), labels=[d.strftime("%d/%m") for d in days]))
-    people = sorted(Person.query.options(db.selectinload(Person.departments)).filter_by(workspace_id=ws_id(), is_active=True).all(), key=person_sorter())
+    people = Person.query.options(db.selectinload(Person.departments)).filter_by(workspace_id=ws_id(), is_active=True)
+    in_view = scoped_bookings()
+    if only is not None:
+        people, in_view = people.filter(only), in_view.filter(only)
+    people = sorted(people.all(), key=person_sorter())
     grouped = {}
-    job_counts = {}
     job_names = {}
     if weeks and people:
-        # An engagement hidden by a view filter still makes this week a shared slot.
-        for pid,w,count in scoped_bookings().with_entities(Booking.person_id,Booking.week_start,db.func.count(Booking.id)).filter(
-            Booking.week_start.between(weeks[0],weeks[-1]),Booking.hours>0,Person.is_active.is_(True)
-        ).group_by(Booking.person_id,Booking.week_start):
-            job_counts[(pid,w)] = count
-        visible = plan_display_bookings(scoped_bookings()).filter(
+        visible = plan_display_bookings(in_view).filter(
             Booking.week_start.between(weeks[0], weeks[-1]), Booking.hours > 0, Person.is_active.is_(True))
         allocations = allocations_by_booking(visible)
         records = visible.with_entities(
@@ -467,20 +472,19 @@ def availability():
         monthly_hours = {}
         for i, col in enumerate(columns):
             bookings = grouped.get((p.id, col['week']), [])
-            count = job_counts.get((p.id, col['week']), 0)
-            markup = None if bookings else empty_cells.get((i, count))
+            markup = None if bookings else empty_cells.get(i)
             total = 0
             if markup is None:
                 daily = [round(sum(a.get(d, 0) for _, a in bookings), 2) for d in col['days']]
                 total = round(sum(b.hours for b, _ in bookings), 2)
                 cell = dict(daily=daily, total=total, remaining=round(col['cap']-total, 2),
-                            unallocated=round(total-sum(daily), 2), bookings=bookings, job_count=count)
+                            unallocated=round(total-sum(daily), 2), bookings=bookings)
                 markup = team_cell(p.id, p.name, i, col, cell, [workload_color(h, cap) for h, cap in zip(daily, col['caps'])],
                                    workload_color(total, col['cap']))
                 if bookings:
                     details[f'{p.id}-{i}'] = team_detail(cell, col['days'])
                 else:
-                    empty_cells[(i, count)] = markup
+                    empty_cells[i] = markup
             html.append(markup)
             month = (col['week'].year, col['week'].month)
             monthly_hours[month] = monthly_hours.get(month, 0) + total
@@ -807,7 +811,7 @@ def undo_booking_change():
         demand.status, demand.decided_by, demand.decided_at, demand.decision_note, demand.result, demand.undo_token = 'pending', '', None, None, None, None
     db.session.delete(entry)
     db.session.commit()
-    return jsonify(success=True)
+    return jsonify(success=True, people=sorted({row['key'][0] for row in changes}))
 
 
 def copy_preview(eid, source, target):
@@ -2620,24 +2624,18 @@ def change_team_booking_block():
         old_keys={(person.id,w) for w in origin}
         writes={k:None for k in old_keys}
         if action=='merge':
-            # Starting at the clicked week, find the maximal eligible chain in both directions.
-            # Expand against the actual workspace data, not the type-filtered display.
-            all_rows = scoped_bookings().options(db.selectinload(Booking.daily_allocations)).filter(
-                Booking.person_id==person.id, Booking.week_start.between(plan[0],plan[-1]), Booking.hours>0).all()
-            by_week = {}
-            for booking in all_rows:
-                by_week.setdefault(booking.week_start,[]).append(booking)
+            # Starting at the clicked week, find the longest unbroken run of this job in both directions.
+            # The person's other jobs in the same weeks neither stop the run nor change.
+            by_week = {b.week_start:b for b in scoped_bookings().options(db.selectinload(Booking.daily_allocations)).filter(
+                Booking.person_id==person.id, Booking.engagement_id==eng.id,
+                Booking.week_start.between(plan[0],plan[-1]), Booking.hours>0)}
             kind = source[start].booking_type
             def eligible(i):
-                if not 0 <= i < len(plan): return False
-                week_rows = by_week.get(plan[i],[])
-                return len(week_rows)==1 and week_rows[0].engagement_id==eng.id and week_rows[0].booking_type==kind
+                return 0 <= i < len(plan) and plan[i] in by_week and by_week[plan[i]].booking_type==kind
             lo=hi=position[start]
-            if not eligible(lo):
-                return fail('Çakışan işlerin olduğu hafta birleştirilemez.',409)
             while eligible(lo-1): lo-=1
             while eligible(hi+1): hi+=1
-            cuts=[by_week[w][0] for w in plan[lo+1:hi+1] if by_week[w][0].block_start]
+            cuts=[by_week[w] for w in plan[lo+1:hi+1] if by_week[w].block_start]
             if not cuts:
                 return fail('Birleştirilebilir bitişik blok yok.',409)
             old_keys={(person.id,b.week_start) for b in cuts}
