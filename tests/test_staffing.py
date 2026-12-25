@@ -95,6 +95,7 @@ assert boss.delete('/api/engagement/1').status_code==200
 with app.app_context(): assert StaffingDemand.query.count()==0
 assert 'Engagement silindi' in page(boss,'/history?q=Audit').text
 print('PASS: history covers every write path, survives deletions, ignores failed or empty saves, and is hidden from viewers.')
+with app.app_context(): db.session.get(User,3).person_id=1;db.session.commit() # Users see the jobs they are booked on.
 for path in ['/merge','/unit/FS','/availability','/dashboard','/search/person/1','/search/engagement/2','/demands']:
  for c in (boss,viewer):
   if path!='/demands' or c is boss: page(c,path)

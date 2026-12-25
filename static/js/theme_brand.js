@@ -1,5 +1,10 @@
 (() => {
     const root = document.documentElement;
+    // Colours change in one step: transitions are off while the new theme or palette is applied, before the next paint.
+    new MutationObserver(() => {
+        root.classList.add('theme-switching'); getComputedStyle(root).color;
+        requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('theme-switching')));
+    }).observe(root, {attributes:true, attributeFilter:['data-theme','data-palette']});
     const allowed = new Set(['momentum', 'classic', 'graphite', 'ocean', 'teal', 'plum', 'contrast', 'ember', 'ocean-momentum']);
     let palette='momentum';
     try { const saved=localStorage.getItem('planner.palette'); if (allowed.has(saved)) palette=saved; } catch (_) {}
@@ -19,7 +24,7 @@
         const url = root.dataset.theme === 'dark' ? icon.dataset.dark : icon.dataset.light;
         const brand = document.getElementById('app-brand-mark');
         const probe = new Image();
-        if (brand) brand.hidden = true;
+        if (brand && version === 1) brand.hidden = true; // Later switches keep the old logo until the new one is ready.
         probe.onload = () => {
             if (version !== generation) return;
             icon.type = 'image/png'; icon.href = url;
@@ -37,4 +42,5 @@
     new MutationObserver(syncBrand).observe(root, {attributes:true, attributeFilter:['data-theme']});
     document.addEventListener('DOMContentLoaded', syncBrand, {once:true});
     syncBrand();
+    for (const url of [icon.dataset.light, icon.dataset.dark]) new Image().src = url;
 })();

@@ -52,7 +52,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     view.data.rows[picked.person + ':' + picked.engagement] = result.snapshot;
                     refreshDailyRow(table, week, dayKey(picked.person,picked.engagement,week), result.snapshot.daily);
                 }
-                try { await syncRenderedGrids(); }
+                try { await syncAfterSave([picked.person]); }
                 catch (_) { showToast('Kaydedildi. Güncel tablo için sayfayı yenile.'); }
             }
         } catch (err) { showToast(err.message, 5000); }

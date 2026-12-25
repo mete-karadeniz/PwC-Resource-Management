@@ -1,3 +1,22 @@
+// Rolls every digit of a number up to its value, then puts the plain text back.
+function rollNumber(node, delay) {
+    const text = node.textContent, height = parseFloat(getComputedStyle(node).lineHeight), strips = [];
+    node.setAttribute('aria-label', text); node.replaceChildren();
+    for (const char of text) {
+        if (!/\d/.test(char)) { node.append(char); continue; }
+        const column = document.createElement('span'), strip = document.createElement('span'), turns = strips.length % 3 + 1;
+        column.className = 'odo-digit'; column.setAttribute('aria-hidden','true'); column.style.height = strip.style.lineHeight = height + 'px';
+        strip.textContent = Array.from({length:turns * 10 + Number(char) + 1}, (_, i) => i % 10).join('\n'); column.append(strip); node.append(column); strips.push(strip);
+    }
+    const runs = strips.map((strip, i) => strip.animate([{transform:'translateY(0)'}, {transform:`translateY(calc(${height}px - 100%))`}],
+        {duration:1100 + i * 170, delay, easing:'cubic-bezier(.16,.84,.3,1)', fill:'both'}).finished);
+    return Promise.all(runs).catch(() => {}).then(() => { node.textContent = text; node.removeAttribute('aria-label'); });
+}
+document.addEventListener('DOMContentLoaded', () => {
+    const top = document.querySelector('.exec-top.odometer-wait'); if (!top) return;
+    top.classList.remove('odometer-wait');
+    top.querySelectorAll('.exec-hero > strong, .exec-tile > strong').forEach((node, i) => rollNumber(node, i * 90));
+});
 // Charts are drawn from the page's own data; every value is also in a label or the table under the chart.
 document.addEventListener('DOMContentLoaded', () => {
     document.querySelector('.exec-filters')?.addEventListener('change', event => event.currentTarget.requestSubmit());

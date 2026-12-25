@@ -3,6 +3,7 @@
 {% block page_title %}Admin Ayarları{% endblock %}
 
 {% block content %}
+{% import '_month_tiles.html' as months %}
 <div class="settings-layout">
 
     <!-- Workspace -->
@@ -73,10 +74,10 @@
     <div class="settings-section"><div class="settings-card">
       <div class="settings-card-header"><i class="fas fa-calendar-days"></i> Mevsimsel haftalık kapasite</div>
       <div class="settings-card-body">
-        <p>Ayarlar her yıl tekrarlanır ve ekipteki herkes için geçerlidir. İki aya bölünen haftalarda her iş gününe, ait olduğu ayın haftalık kapasitesinin beşte biri uygulanır.</p>
-        <form id="weekly-limits" onsubmit="saveWeeklyLimits(event)">
-          <div class="planner-months">{% for value in monthly_limits %}<label>{{ ['Ocak','Şubat','Mart','Nisan','Mayıs','Haziran','Temmuz','Ağustos','Eylül','Ekim','Kasım','Aralık'][loop.index0] }}<input type="number" min="0" max="120" step="0.01" value="{{ '%g'|format(value) }}" required></label>{% endfor %}</div>
-          <button class="btn btn-primary" type="submit">Kapasiteyi kaydet</button> <span role="status"></span>
+        <p class="settings-note">Kişi başına haftalık saat. Her yıl tekrarlanır ve ekipteki herkes için geçerlidir. İki aya bölünen haftada her iş günü, ait olduğu ayın kapasitesinin beşte birini alır.</p>
+        <form id="weekly-limits" data-month-form="average" onsubmit="saveWeeklyLimits(event)">
+          {{ months.tiles(monthly_limits, 120, 'sa', true, today_month) }}
+          <div class="month-actions"><output class="month-summary"></output><span role="status"></span><button class="btn btn-primary btn-sm" type="submit" disabled>Kapasiteyi kaydet</button></div>
         </form>
       </div></div></div>
     {% include "_monthly_work_hours.html" %}
@@ -90,22 +91,21 @@
             <div class="add-unit-form" id="add-title-form" style="display:none;">
                 <div class="add-unit-fields">
                     <input type="text" id="new-title-name" placeholder="Title adı" class="setting-input" style="flex:1;">
-                    <input type="number" id="new-title-order" placeholder="Sıra" class="setting-input" style="width:70px;" value="0">
                     <button onclick="addTitle()" class="setting-save-btn"><i class="fas fa-plus"></i></button>
                 </div>
             </div>
             <div class="settings-card-body" style="padding:0;">
-                <div class="unit-list">
+                <div class="unit-list" data-sort-list="titles">
                     {% for t in titles %}
-                    <div class="unit-row" id="title-row-{{ t.id }}">
+                    <div class="unit-row" id="title-row-{{ t.id }}" data-sort-id="{{ t.id }}">
+                        <button type="button" class="sort-grip" aria-label="{{ t.name }}: sırasını değiştir" title="Sürükle veya ↑ ↓ tuşlarını kullan"><i class="fas fa-grip-vertical" aria-hidden="true"></i></button>
                         <div class="unit-row-icon"><i class="fas fa-id-badge"></i></div>
                         <div class="unit-row-info" style="flex:1;"><strong>{{ t.name }}</strong></div>
-                        <div class="unit-row-order">Sıra: {{ t.sort_order }}</div>
                         <div class="unit-row-actions">
-                            <button class="status-toggle-btn {% if t.is_active %}status-active{% else %}status-inactive{% endif %}" onclick="toggleTitle({{ t.id }})">
-                                <i class="fas {% if t.is_active %}fa-toggle-on{% else %}fa-toggle-off{% endif %}"></i>
+                            <button type="button" role="switch" aria-checked="{{ 'true' if t.is_active else 'false' }}" aria-label="{{ t.name }} aktif" class="status-toggle-btn {% if t.is_active %}status-active{% else %}status-inactive{% endif %}" onclick="toggleTitle({{ t.id }}, this)">
+                                <span class="switch-track" aria-hidden="true"></span>
                             </button>
-                            <button class="action-btn action-delete" onclick="deleteTitle({{ t.id }})"><i class="fas fa-trash-alt"></i></button>
+                            <button class="action-btn action-delete" onclick="deleteTitle({{ t.id }})" aria-label="Sil" data-hold="Unvan listeden silinir." data-hold-ms="1100"><i class="fas fa-trash-alt"></i></button>
                         </div>
                     </div>
                     {% endfor %}
@@ -143,23 +143,22 @@
                     </div>
 
                     <input type="color" id="new-unit-color" value="#6366f1" class="color-input">
-                    <input type="number" id="new-unit-order" placeholder="Sıra" class="setting-input" style="width:60px;" value="0">
                     <button onclick="addUnit()" class="setting-save-btn"><i class="fas fa-plus"></i></button>
                 </div>
             </div>
             <div class="settings-card-body" style="padding:0;">
-                <div class="unit-list">
+                <div class="unit-list" data-sort-list="units">
                     {% for unit in units %}
-                    <div class="unit-row" id="unit-row-{{ unit.id }}">
+                    <div class="unit-row" id="unit-row-{{ unit.id }}" data-sort-id="{{ unit.id }}">
+                        <button type="button" class="sort-grip" aria-label="{{ unit.short_name }}: sırasını değiştir" title="Sürükle veya ↑ ↓ tuşlarını kullan"><i class="fas fa-grip-vertical" aria-hidden="true"></i></button>
                         <div class="unit-row-color" style="background:{{ unit.color }};"></div>
                         <div class="unit-row-icon"><i class="{{ unit.icon }}"></i></div>
                         <div class="unit-row-info"><strong>{{ unit.short_name }}</strong><span>{{ unit.long_name }}</span></div>
-                        <div class="unit-row-order">Sıra: {{ unit.sort_order }}</div>
                         <div class="unit-row-actions">
-                            <button class="status-toggle-btn {% if unit.is_active %}status-active{% else %}status-inactive{% endif %}" onclick="toggleUnit({{ unit.id }})">
-                                <i class="fas {% if unit.is_active %}fa-toggle-on{% else %}fa-toggle-off{% endif %}"></i>
+                            <button type="button" role="switch" aria-checked="{{ 'true' if unit.is_active else 'false' }}" aria-label="{{ unit.short_name }} aktif" class="status-toggle-btn {% if unit.is_active %}status-active{% else %}status-inactive{% endif %}" onclick="toggleUnit({{ unit.id }}, this)">
+                                <span class="switch-track" aria-hidden="true"></span>
                             </button>
-                            <button class="action-btn action-delete" onclick="deleteUnit({{ unit.id }})"><i class="fas fa-trash-alt"></i></button>
+                            <button class="action-btn action-delete" onclick="deleteUnit({{ unit.id }})" aria-label="Sil" data-hold="Kayıt listeden silinir." data-hold-ms="1100"><i class="fas fa-trash-alt"></i></button>
                         </div>
                     </div>
                     {% endfor %}
@@ -204,7 +203,7 @@
                                 {% for key, label in user_roles.items() %}<option value="{{ key }}" {% if user.role == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
                             </select>
                             {% if user.id != current_user.id %}
-                            <button class="action-btn action-delete" onclick="deleteUser({{ user.id }})">
+                            <button class="action-btn action-delete" onclick="deleteUser({{ user.id }})" aria-label="Sil" data-hold="Hesap silinir ve bu kişi bir daha giriş yapamaz." data-hold-ms="1100">
                                 <i class="fas fa-trash-alt"></i>
                             </button>
                             {% endif %}
@@ -407,22 +406,26 @@ function addTitle() {
     fetch('/api/title', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({name: n, sort_order: parseInt(document.getElementById('new-title-order').value) || 0})
+        body: JSON.stringify({name: n})
     }).then(function(r) { return r.json() }).then(function(res) {
         if (res.success) location.reload();
         else if (res.error) showToast(res.error);
     });
 }
 
-function toggleTitle(id) {
-    fetch('/api/title/' + id + '/toggle', {method: 'POST'})
-    .then(function(r) { return r.json() }).then(function(res) {
-        if (res.success) location.reload();
-    });
+async function toggleRecord(url, button) {
+    if (button.disabled) return;
+    button.disabled = true;
+    try {
+        setStatusSwitch(button, (await api(url, {})).is_active);
+        const menu = (await fetchCurrentPage()).querySelector('.sidebar-nav');
+        if (menu) document.querySelector('.sidebar-nav').replaceChildren(...menu.childNodes);
+    } catch (err) { showToast(err.message, 5000); }
+    finally { button.disabled = false; }
 }
+function toggleTitle(id, button) { toggleRecord('/api/title/' + id + '/toggle', button); }
 
-async function deleteTitle(id) {
-    if (!await askConfirm('Bu unvan listeden silinecek.', {ok:'Sil', danger:true})) return;
+function deleteTitle(id) {
     fetch('/api/title/' + id, {method: 'DELETE'})
     .then(function(r) { return r.json() }).then(function(res) {
         if (res.success) {
@@ -440,8 +443,7 @@ function addUnit() {
             short_name: document.getElementById('new-unit-short').value,
             long_name: document.getElementById('new-unit-long').value,
             icon: document.getElementById('new-unit-icon').value,
-            color: document.getElementById('new-unit-color').value,
-            sort_order: parseInt(document.getElementById('new-unit-order').value) || 0
+            color: document.getElementById('new-unit-color').value
         })
     }).then(function(r) { return r.json() }).then(function(res) {
         if (res.success) location.reload();
@@ -449,15 +451,9 @@ function addUnit() {
     });
 }
 
-function toggleUnit(id) {
-    fetch('/api/unit/' + id + '/toggle', {method: 'POST'})
-    .then(function(r) { return r.json() }).then(function(res) {
-        if (res.success) location.reload();
-    });
-}
+function toggleUnit(id, button) { toggleRecord('/api/unit/' + id + '/toggle', button); }
 
-async function deleteUnit(id) {
-    if (!await askConfirm({{ ('Bu ' ~ unit_label|lower ~ ' silinecek.')|tojson }}, {ok:'Sil', danger:true})) return;
+function deleteUnit(id) {
     fetch('/api/unit/' + id, {method: 'DELETE'})
     .then(function(r) { return r.json() }).then(function(res) {
         if (res.success) {
@@ -499,8 +495,7 @@ document.addEventListener('DOMContentLoaded', () => {
         try { await api('/api/users/link-matches', {pairs}); location.reload(); } catch (err) { showToast(err.message, 5000); }
     });
 });
-async function deleteUser(id) {
-    if (!await askConfirm('Kullanıcının hesabı silinecek ve bir daha giriş yapamayacak.', {ok:'Sil', danger:true})) return;
+function deleteUser(id) {
     fetch('/api/user/' + id, {method: 'DELETE'})
     .then(function(r) { return r.json() }).then(function(res) {
         if (res.success) {
@@ -511,4 +506,4 @@ async function deleteUser(id) {
 }
 </script>
 {% endblock %}
-{% block extra_js %}<script src="{{ url_for('static', filename='js/person_picker.js') }}"></script>{% endblock %}
+{% block extra_js %}<script src="{{ url_for('static', filename='js/person_picker.js') }}"></script><script src="{{ url_for('static', filename='js/settings_page.js') }}"></script>{% endblock %}

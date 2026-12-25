@@ -1,11 +1,13 @@
 <div class="settings-section" id="monthly-work-hours"><div class="settings-card">
- <div class="settings-card-header">Aylık çalışılabilir saatler</div><div class="settings-card-body">
- <p class="availability-note">Kişi başına aylık kapasite. Yalnızca Utilization’ı etkiler; boş bırakılan ay için kapasite tanımlanmaz.</p>
- <form method="get" action="{{ url_for('admin_settings',_anchor='monthly-work-hours') }}" class="palette-modes">
-  <label>Yıl <input class="planner-field" name="capacity_year" type="number" min="1900" max="2200" value="{{ capacity_year }}" required></label><button class="btn btn-outline btn-sm">Yılı aç</button>
- </form>
- <form id="monthly-work-form" data-year="{{ capacity_year }}" data-url="{{ url_for('save_monthly_work_hours') }}">
-  <div class="planner-months">{% for m in range(1,13) %}<label>{{ ['Ocak','Şubat','Mart','Nisan','Mayıs','Haziran','Temmuz','Ağustos','Eylül','Ekim','Kasım','Aralık'][m-1] }}<input type="number" min="0" max="744" step="0.01" value="{{ month_capacities.get(m,'') }}" placeholder="—"></label>{% endfor %}</div>
-  <button class="btn btn-primary" type="submit">Aylık saatleri kaydet</button> <span role="status"></span>
+ <div class="settings-card-header"><i class="fas fa-business-time"></i> Aylık çalışılabilir saatler
+  <form method="get" action="{{ url_for('admin_settings',_anchor='monthly-work-hours') }}" class="year-step" aria-label="Yıl seç">
+   <a class="action-btn" href="{{ url_for('admin_settings',capacity_year=capacity_year-1,_anchor='monthly-work-hours') }}" aria-label="Önceki yıl"><i class="fas fa-chevron-left" aria-hidden="true"></i></a>
+   <input name="capacity_year" type="number" min="1900" max="2200" value="{{ capacity_year }}" required aria-label="Yıl" onchange="if(this.checkValidity())this.form.submit()">
+   <a class="action-btn" href="{{ url_for('admin_settings',capacity_year=capacity_year+1,_anchor='monthly-work-hours') }}" aria-label="Sonraki yıl"><i class="fas fa-chevron-right" aria-hidden="true"></i></a>
+  </form></div><div class="settings-card-body">
+ <p class="settings-note">Kişi başına aylık kapasite. Yalnızca Utilization’ı etkiler; boş bırakılan ay için kapasite tanımlanmaz.</p>
+ <form id="monthly-work-form" data-month-form="total" data-year="{{ capacity_year }}" data-url="{{ url_for('save_monthly_work_hours') }}">
+  {% import '_month_tiles.html' as months %}{% set saved = namespace(hours=[]) %}{% for m in range(1,13) %}{% set saved.hours = saved.hours + [month_capacities.get(m)] %}{% endfor %}{{ months.tiles(saved.hours, 744, 'sa', false, today_month if capacity_year == this_year else 0) }}
+  <div class="month-actions"><output class="month-summary"></output><span role="status"></span><button class="btn btn-primary btn-sm" type="submit" disabled>{{ capacity_year }} saatlerini kaydet</button></div>
  </form></div></div></div>
 <script src="{{ url_for('static',filename='js/monthly_work.js') }}" defer></script>

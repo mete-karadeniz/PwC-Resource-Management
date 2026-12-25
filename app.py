@@ -173,7 +173,7 @@ def get_unit_label():
 @app.context_processor
 def utility_processor():
     try:
-        units = get_active_units()
+        units, mine = get_active_units(), visible_units()
         dpn = get_demand_page_name()
         titles = get_active_titles()
         unit_label = get_unit_label() if current_user.is_authenticated else 'Ünite'
@@ -181,13 +181,14 @@ def utility_processor():
         ws_name = current_user.workspace.name if current_user.is_authenticated else ''
         pending = pending_request_count() if current_user.is_authenticated and current_user.can_edit_plan() else 0
     except Exception:
-        units, titles, pending = [], [], 0
+        units, mine, titles, pending = [], [], [], 0
         dpn, unit_label = 'Ana Sayfa', 'Ünite'
         ws_code, ws_name = '', ''
     return {
         'get_week_label': get_week_label,
         'get_month_label': get_month_label,
         'active_units': units,
+        'my_units': mine,
         'unit_label': unit_label,
         'unit_label_plural': 'Üniteler' if unit_label == 'Ünite' else unit_label,
         'engagement_roles': ENGAGEMENT_ROLES,
@@ -310,6 +311,45 @@ def workload_color(total, capacity):
     return 'yellow' if capacity > 0 and total >= capacity * .85 else 'green'
 
 
+HIDDEN_WORK = 'Başka iş'
+
+
+def visible_work():
+    """Filter for the engagements this account may see by name. Other people's jobs still count as load, without a name."""
+    if not current_user.has_limited_view():
+        return db.true()
+    if not current_user.person_id:
+        return db.false()
+    if current_user.can_edit_plan():
+        return in_units(current_user.person.get_departments())
+    if current_user.role != 'planner':
+        return Engagement.id.in_(db.select(Booking.engagement_id).where(Booking.person_id == current_user.person_id, Booking.hours > 0))
+    return db.or_(*(getattr(Engagement, column) == current_user.person_id for column in ENGAGEMENT_ROLES))
+
+
+def visible_engagements():
+    return Engagement.query.filter(Engagement.workspace_id == ws_id(), visible_work())
+
+
+def visible_names():
+    # Ids of the engagements that may be shown by name; the rest is HIDDEN_WORK.
+    return {eid for (eid,) in visible_engagements().with_entities(Engagement.id)}
+
+
+def visible_units():
+    """Units this account works with: its person's units, plus the units of its own engagements for planners and users."""
+    units = get_active_units()
+    if not units or not current_user.has_limited_view():
+        return units
+    if not current_user.person_id:
+        return []
+    own = set(current_user.person.get_departments())
+    if not current_user.can_edit_plan():
+        own |= {unit for (unit,) in db.session.query(EngagementUnit.unit).filter(
+            EngagementUnit.engagement_id.in_(visible_engagements().with_entities(Engagement.id)))}
+    return [u for u in units if u.short_name in own]
+
+
 def scoped_bookings():
     return Booking.query.join(Person, Booking.person_id == Person.id).join(
         Engagement, Booking.engagement_id == Engagement.id).filter(
@@ -350,12 +390,14 @@ def booking_visibility_context():
     return dict(plan_type_filter_on=len(kinds)!=len(BOOKING_TYPES),plan_types=kinds)
 
 
-def totals_and_limits(weeks, *, display=False):
+def totals_and_limits(weeks, *, display=False, people=None):
     limits = month_limits()
     caps = {w: weekly_limit(w, limits) for w in weeks}
     if not weeks:
         return {}, caps
     query = plan_display_bookings(scoped_bookings()) if display else scoped_bookings()
+    if people is not None:
+        query = query.filter(Booking.person_id.in_(people))
     totals = dict(((p, w), float(h or 0)) for p, w, h in query.with_entities(
         Booking.person_id, Booking.week_start, db.func.sum(Booking.hours)).filter(
         Booking.week_start.between(min(weeks), max(weeks))).group_by(
@@ -376,19 +418,33 @@ def in_units(codes):
     return Engagement.id.in_(db.select(EngagementUnit.engagement_id).where(EngagementUnit.unit.in_(codes)))
 
 
+def requested_people():
+    # ?people=1,2 returns the same page with only those people's rows, so an edit can refresh them without the whole plan.
+    if 'people' not in request.args:
+        return None
+    ids = request.args['people'].split(',')
+    if len(ids) > 50 or any(not (pid.isascii() and pid.isdigit() and len(pid) < 10) for pid in ids):
+        abort(400)
+    return [int(pid) for pid in ids]
+
+
 def plan_rows(categories, weeks, grid):
     # Booking rows are plain tuples: large plans hold tens of thousands of them.
-    engagements = Engagement.query.options(db.selectinload(Engagement.units)).filter(Engagement.workspace_id == ws_id(), in_units(categories)).order_by(Engagement.name).all()
-    in_plan = scoped_bookings().filter(in_units(categories))
+    engagements = Engagement.query.options(db.selectinload(Engagement.units)).filter(Engagement.workspace_id == ws_id(), in_units(categories), visible_work()).order_by(Engagement.name).all()
+    in_plan, only = scoped_bookings().filter(in_units(categories), visible_work()), requested_people()
+    rows = in_plan if only is None else in_plan.filter(Booking.person_id.in_(only))
     # A person stays listed even if a view filter or the plan range hides all of their bookings.
     team = {}
-    for eid, pid in in_plan.with_entities(Booking.engagement_id, Booking.person_id).distinct():
+    for eid, pid in rows.with_entities(Booking.engagement_id, Booking.person_id).distinct():
         team.setdefault(eid, []).append(pid)
+    if only is not None:
+        engagements = [eng for eng in engagements if eng.id in team]
     booked = {}
     totals = {category: dict.fromkeys(weeks, 0) for category in categories}
     if weeks:
-        visible = plan_display_bookings(in_plan).filter(Booking.week_start.between(weeks[0], weeks[-1]))
-        for b in visible.with_entities(Booking.id, Booking.person_id, Booking.engagement_id, Booking.week_start,
+        in_range = Booking.week_start.between(weeks[0], weeks[-1])
+        visible = plan_display_bookings(in_plan).filter(in_range)
+        for b in plan_display_bookings(rows).filter(in_range).with_entities(Booking.id, Booking.person_id, Booking.engagement_id, Booking.week_start,
                                        Booking.hours, Booking.booking_type, Booking.note):
             booked.setdefault((b.engagement_id, b.person_id), {})[b.week_start] = b
         # An engagement in several units counts in full in each of them.
@@ -413,13 +469,16 @@ def plan_rows(categories, weeks, grid):
 
 
 def plan_grid(weeks):
-    totals, caps = totals_and_limits(weeks, display=request.endpoint in ('merge','unit_view'))
+    only = requested_people() if request.endpoint in ('merge','unit_view') else None
+    totals, caps = totals_and_limits(weeks, display=request.endpoint in ('merge','unit_view'), people=only)
     missing = {}
     if weeks and request.endpoint in ('merge','unit_view'):
         daily_sum = db.session.query(DailyAllocation.booking_id, db.func.sum(DailyAllocation.hours).label('allocated')).group_by(DailyAllocation.booking_id).subquery()
         bookings = scoped_bookings().outerjoin(daily_sum, daily_sum.c.booking_id == Booking.id).filter(Booking.week_start.between(weeks[0],weeks[-1]),Booking.hours>0)
         if request.endpoint == 'unit_view':
             bookings = bookings.filter(in_units([request.view_args['short_name']]))
+        if only is not None:
+            bookings = bookings.filter(Booking.person_id.in_(only))
         missing = {bid:max(0,round(hours-(allocated or 0),2)) for bid,hours,allocated in bookings.with_entities(Booking.id,Booking.hours,daily_sum.c.allocated)}
     return dict(grid_missing=missing, grid_colors={key: workload_color(total, caps[key[1]]) for key, total in totals.items() if key[1] in caps},
                 grid_caps=caps, grid_totals=totals,
@@ -438,7 +497,7 @@ def checked_hours(value, max_hours=168):
 def booking_context(data):
     pid, eid = int(data['person_id']), int(data['engagement_id'])
     p = Person.query.filter_by(id=pid, workspace_id=ws_id(), is_active=True).first()
-    e = Engagement.query.filter_by(id=eid, workspace_id=ws_id()).first()
+    e = visible_engagements().filter_by(id=eid).first()
     w = date.fromisoformat(data['week_start'])
     if not p or not e:
         raise ValueError('Aktif kişi veya engagement bulunamadı.')
@@ -450,13 +509,8 @@ def booking_context(data):
 @app.get('/availability')
 @login_required
 def availability():
-    # ?people=1,2 returns the same page with only those rows, so an edit can refresh them without the whole team.
-    only = None
-    if 'people' in request.args:
-        ids = request.args['people'].split(',')
-        if len(ids) > 50 or any(not (pid.isascii() and pid.isdigit() and len(pid) < 10) for pid in ids):
-            abort(400)
-        only = Person.id.in_([int(pid) for pid in ids])
+    ids = requested_people()
+    only = None if ids is None else Person.id.in_(ids)
     weeks = get_ws_weeks()
     limits = month_limits()
     columns = []
@@ -466,7 +520,7 @@ def availability():
         columns.append(dict(week=w, end=days[-1], days=days, caps=caps, cap=round(sum(caps), 2), label=get_week_label(w),
                             month_key=w.strftime("%Y-%m"), labels=[d.strftime("%d/%m") for d in days]))
     people = Person.query.options(db.selectinload(Person.departments)).filter_by(workspace_id=ws_id(), is_active=True)
-    in_view = scoped_bookings()
+    in_view, own_only = scoped_bookings(), current_user.has_limited_view()
     if only is not None:
         people, in_view = people.filter(only), in_view.filter(only)
     people = sorted(people.all(), key=person_sorter())
@@ -478,7 +532,8 @@ def availability():
         allocations = allocations_by_booking(visible)
         records = visible.with_entities(
             Booking.id, Booking.person_id, Booking.engagement_id, Booking.week_start, Booking.hours, Booking.booking_type,
-            Booking.note, Booking.block_start, Engagement.name.label('engagement_name')).order_by(Booking.id)
+            (case((visible_work(), Booking.note)) if own_only else Booking.note).label('note'), Booking.block_start,
+            (case((visible_work(), Engagement.name), else_=HIDDEN_WORK) if own_only else Engagement.name).label('engagement_name')).order_by(Booking.id)
         for booking in records:
             job_names[str(booking.engagement_id)] = booking.engagement_name
             grouped.setdefault((booking.person_id, booking.week_start), []).append((booking, allocations.get(booking.id, {})))
@@ -551,11 +606,11 @@ def booking_workload():
         return jsonify(success=False, error=str(exc)), 400
     result = {w: [] for w in weeks}
     own = {w: 0 for w in weeks}
-    hidden = set()
+    hidden, named = set(), visible_names()
     for b in scoped_bookings().options(db.joinedload(Booking.engagement)).filter(
             Booking.person_id == p.id, Booking.week_start.in_(weeks), Booking.hours > 0):
         if b.engagement_id != e.id:
-            result[b.week_start].append(dict(name=b.engagement.name, hours=b.hours))
+            result[b.week_start].append(dict(name=b.engagement.name if b.engagement_id in named else HIDDEN_WORK, hours=b.hours))
         else:
             own[b.week_start] = b.hours
             if b.booking_type not in plan_booking_types(): hidden.add(b.week_start)
@@ -578,14 +633,13 @@ def day_workload():
     day = w + timedelta(days=day_index)
     records = scoped_bookings().options(db.selectinload(Booking.daily_allocations), db.joinedload(Booking.engagement)).filter(
         Booking.person_id == p.id, Booking.week_start == w, Booking.hours > 0).all()
-    entries = []
+    entries, named = [], visible_names()
     for booking in records:
-        entries.append(dict(id=booking.engagement_id, name=booking.engagement.name,
+        entries.append(dict(id=booking.engagement_id, name=booking.engagement.name if booking.engagement_id in named else HIDDEN_WORK,
                             hours=next((a.hours for a in booking.daily_allocations if a.day == day), 0),
                             unallocated=max(0, round(booking.hours - sum(a.hours for a in booking.daily_allocations), 2))))
     pending_ids = {int(v) for v in request.args.getlist('pending')[:100] if v.isascii() and v.isdigit() and len(v) <= 9}
-    pending_names = dict(db.session.query(Engagement.id, Engagement.name).filter(
-        Engagement.workspace_id == ws_id(), Engagement.id.in_(pending_ids)).all()) if pending_ids else {}
+    pending_names = dict(visible_engagements().filter(Engagement.id.in_(pending_ids)).with_entities(Engagement.id, Engagement.name).all()) if pending_ids else {}
     return jsonify(success=True, person=p.name, engagement=e.name,
                    hidden=any(b.engagement_id==e.id and b.booking_type not in plan_booking_types() for b in records), entries=entries,
                    pending_names=pending_names, capacity=month_limits()[day.month - 1] / 5)
@@ -717,6 +771,7 @@ AUDIT_ACTIONS = {
     'save_daily_allocation': 'Günlere dağıtma', 'copy_engagement_week': 'Hafta kopyalama', 'paste_booking_weeks': 'Yapıştırma',
     'replace_engagement_person': 'Kişi değiştirme', 'undo_booking_change': 'Geri alma', 'add_person_to_engagement': 'Kişi ekleme',
     'assign_available_person': 'Uygun kişi atama', 'approve_request': 'Talep onayı'}
+BOOKING_ACTIONS = {'delete': 'Booking silme', 'even': 'Günlere eşit dağıtma', 'sequential': 'Günlere sırayla dağıtma'}
 BLOCK_ACTIONS = {'move': 'Taşıma', 'resize': 'Süre değiştirme', 'split': 'Bölme', 'transfer': 'Devretme', 'merge': 'Birleştirme'}
 
 
@@ -726,6 +781,8 @@ def record_audit(entries, action=None):
         return
     if action is None and request.endpoint == 'change_team_booking_block':
         action = BLOCK_ACTIONS.get((request.get_json(silent=True) or {}).get('action'))
+    if action is None and request.endpoint == 'booking_action':
+        action = BOOKING_ACTIONS.get((request.get_json(silent=True) or {}).get('action'))
     action = action or AUDIT_ACTIONS.get(request.endpoint, 'Booking değişikliği')
     names = lambda model, ids: dict(db.session.query(model.id, model.name).filter(model.id.in_(ids)).all()) if ids else {}
     people = names(Person, {e['key'][0] for e in entries})
@@ -849,7 +906,7 @@ def copy_preview(eid, source, target):
     weeks = get_ws_weeks()
     if source == target or source not in weeks or target not in weeks:
         raise ValueError('Planlama aralığından iki farklı hafta seç.')
-    engagement = Engagement.query.filter_by(id=eid, workspace_id=ws_id()).first()
+    engagement = visible_engagements().filter_by(id=eid).first()
     if engagement is None:
         raise ValueError('Engagement bulunamadı.')
     sources = scoped_bookings().options(db.selectinload(Booking.daily_allocations), db.joinedload(Booking.person)).filter(
@@ -1091,7 +1148,7 @@ def grid_scale_context():
             return result
         query = scoped_bookings().filter(Booking.week_start.between(weeks[0], weeks[-1]), Booking.hours > 0)
         if request.endpoint in ('merge','unit_view'):
-            query = plan_display_bookings(query)
+            query = plan_display_bookings(query).filter(visible_work())
         args = request.view_args or {}
         if request.endpoint == 'person_detail':
             query = query.filter(Booking.person_id == args['person_id'])
@@ -1115,9 +1172,11 @@ def grid_scale_context():
 @login_required
 def merge():
     weeks = get_ws_weeks()
-    units = get_active_units()
+    units = visible_units()
     grid = plan_grid(weeks)
     data, cat_weekly_totals = plan_rows([u.short_name for u in units], weeks, grid)
+    if not current_user.can_edit_plan():
+        units = [u for u in units if data[u.short_name]] or units
 
     return render_template('merge.html', weeks=weeks, data=data, units=units, cat_weekly_totals=cat_weekly_totals, **grid)
 
@@ -1125,7 +1184,7 @@ def merge():
 @app.route('/unit/<short_name>')
 @login_required
 def unit_view(short_name):
-    unit = Unit.query.filter_by(workspace_id=ws_id(), short_name=short_name, is_active=True).first_or_404()
+    unit = next((u for u in visible_units() if u.short_name == short_name), None) or abort(404)
     weeks = get_ws_weeks()
     grid = plan_grid(weeks)
     data, totals = plan_rows([unit.short_name], weeks, grid)
@@ -1170,6 +1229,7 @@ def export_planner_excel():
                 unit=Unit.query.filter_by(workspace_id=ws_id(),short_name=data.get('unit'),is_active=True).first()
                 if not unit: raise ValueError
                 query=query.filter(in_units([unit.short_name]))
+            query=query.filter(visible_work())
             pairs=list(dict.fromkeys(map(tuple,requests))); records=[]
             for i in range(0,len(pairs),350): records.extend(query.filter(tuple_(Booking.person_id,Booking.engagement_id).in_(pairs[i:i+350])).all())
         book=Workbook(); visual=book.active; visual.title='Görünüm'; raw=book.create_sheet('Booking verisi')
@@ -1204,13 +1264,14 @@ def export_planner_excel():
         for i in range(1,visual_width+1):visual.column_dimensions[get_column_letter(i)].width=(34 if i in (1,2) else 16) if page != 'availability' else (30 if i==1 else 16)
         visual.freeze_panes='B2'
         labels=['Kişi','Unvan','Kişi '+get_unit_label().lower(),'Engagement Adı','Müşteri Adı','Engagement '+get_unit_label().lower(),'Hafta başlangıcı','Haftalık saat','Pzt','Sal','Çar','Per','Cum','Dağıtılmamış saat','Booking tipi']
+        named=visible_names()
         capacities={}
         if mode=='utilization':
             labels+=['Kapasite ayı','Aylık kapasite'];capacities={(c.year,c.month):c.hours for c in MonthlyCapacity.query.filter_by(workspace_id=ws_id())}
         for i,label in enumerate(labels,1):store(raw,1,i,label).font=Font(bold=True);raw.column_dimensions[get_column_letter(i)].width=23
-        for r,b in enumerate(sorted(records,key=lambda b:(turkish_sort_key(b.person.name),b.week_start,turkish_sort_key(b.engagement.name),b.id)),2):
+        for r,b in enumerate(sorted(records,key=lambda b:(turkish_sort_key(b.person.name),b.week_start,turkish_sort_key(b.engagement.name if b.engagement_id in named else HIDDEN_WORK),b.id)),2):
             week=b.week_start; saved={entry.day:entry.hours for entry in b.daily_allocations}; days=[saved.get(week+timedelta(days=i),0) for i in range(5)]
-            values=[b.person.name,b.person.title,' | '.join(b.person.get_departments()),b.engagement.name,b.engagement.client or None,b.engagement.unit_text,week.isoformat(),b.hours,*days,max(0,round(b.hours-sum(days),2)),BOOKING_TYPES[b.booking_type]]
+            values=[b.person.name,b.person.title,' | '.join(b.person.get_departments()),*((b.engagement.name,b.engagement.client or None,b.engagement.unit_text) if b.engagement_id in named else (HIDDEN_WORK,None,None)),week.isoformat(),b.hours,*days,max(0,round(b.hours-sum(days),2)),BOOKING_TYPES[b.booking_type]]
             if mode=='utilization': values += [week.strftime('%Y-%m'),capacities.get((week.year,week.month))]
             for c,value in enumerate(values,1):store(raw,r,c,value)
         raw.column_dimensions['D'].width=36;raw.column_dimensions['E'].width=34
@@ -1230,7 +1291,7 @@ def executive_summary(roster, plan, current, limits):
     if period not in DASHBOARD_RANGES:
         period = '13'
     unit = request.args.get('unit', '')
-    units = get_active_units()
+    units = visible_units()
     if unit not in {u.short_name for u in units}:
         unit = ''
     ahead = plan if period == 'all' else [w for w in plan if w >= current][:int(period)]
@@ -1296,7 +1357,7 @@ def executive_summary(roster, plan, current, limits):
              ('%85–100', lambda r: .85 <= r <= 1.00001), ('%100’ün üstünde', lambda r: r > 1.00001)]
     fill = {p.id: hours_of[p.id] / person_cap if person_cap else 0 for p in people}
     spread = [dict(name=name, value=sum(test(fill[p.id]) for p in people)) for name, test in bands]
-    pending = [d for d in StaffingDemand.query.filter_by(workspace_id=ws_id(), status='pending') if not unit or unit in d.engagement.get_units()]
+    pending = [d for d in StaffingDemand.query.filter(StaffingDemand.workspace_id == ws_id(), StaffingDemand.status == 'pending', visible_demands()) if not unit or unit in d.engagement.get_units()]
     got = demand_fill() if pending else {}
     waiting = [d for d in pending if d.is_named or got.get(d.id, 0) < d.people_count]
     label = lambda w: f'{w.day} {get_month_label(w)[:3]}'
@@ -1341,13 +1402,13 @@ def dashboard():
     engagement_query = Engagement.query.filter_by(workspace_id=wid)
     owned = records_query.options(db.selectinload(Booking.daily_allocations),db.joinedload(Booking.person),
         db.joinedload(Booking.engagement)).filter(Booking.week_start.in_(upcoming),Person.is_active.is_(True)).all()
-    loads, missing = {}, []
+    loads, missing, named = {}, [], visible_names()
     for booking in owned:
         key=(booking.person_id,booking.week_start)
         loads[key]=loads.get(key,0)+booking.hours
         left=round(booking.hours-sum(d.hours for d in booking.daily_allocations),2)
         if booking.week_start==cw and left>0:
-            missing.append(dict(person=booking.person,engagement=booking.engagement.name,hours=left))
+            missing.append(dict(person=booking.person,engagement=booking.engagement.name if booking.engagement_id in named else HIDDEN_WORK,hours=left))
     over=[]
     for person in roster:
         load=round(loads.get((person.id,cw),0),2)
@@ -1356,7 +1417,7 @@ def dashboard():
     over.sort(key=lambda row:(-row['excess'],turkish_sort_key(row['person'].name)))
     missing.sort(key=lambda row:(-row['hours'],turkish_sort_key(row['person'].name),row['engagement']))
     unit_rows=[]
-    for unit in get_active_units():
+    for unit in visible_units():
         members=[person for person in roster if unit.short_name in person.get_departments()]
         unit_rows.append(dict(name=unit.long_name,short=unit.short_name,cells=[
             dict(hours=round(sum(loads.get((person.id,w),0) for person in members),2),cap=round(len(members)*capacities[w],2)) for w in upcoming]))
@@ -1450,7 +1511,7 @@ def quick_search():
         return [row for _, _, row in sorted(found, key=lambda item: item[:2])[:7]]
 
     people = best(db.session.query(Person.id, Person.name, Person.title, Person.is_active).filter_by(workspace_id=ws_id()), lambda r: f'{r.name} {r.title}')
-    engagements = best(Engagement.query.options(db.selectinload(Engagement.units)).filter_by(workspace_id=ws_id()),
+    engagements = best(visible_engagements().options(db.selectinload(Engagement.units)),
                        lambda r: f'{r.name} {r.client or ""} {r.ipower_code or ""}')
     return jsonify(success=True, people=[dict(name=r.name, detail=r.title + ('' if r.is_active else ' · Deaktif'), url=url_for('person_detail', person_id=r.id)) for r in people],
                    engagements=[dict(name=r.name, detail=' · '.join(filter(None, [r.client, r.unit_text])), url=url_for('engagement_detail', engagement_id=r.id)) for r in engagements])
@@ -1466,7 +1527,7 @@ def search():
     if q:
         r['persons'] = Person.query.options(db.selectinload(Person.departments)).filter(Person.workspace_id == ws_id(), db.or_(
             Person.name.ilike(f'%{q}%'), Person.title.ilike(f'%{q}%'))).all()
-        r['engagements'] = Engagement.query.filter(Engagement.workspace_id == ws_id(), db.or_(
+        r['engagements'] = visible_engagements().filter(db.or_(
             Engagement.name.ilike(f'%{q}%'), Engagement.client.ilike(f'%{q}%'), Engagement.ipower_code.ilike(f'%{q}%'))).all()
     return render_template('search.html', tab='text', query=q, results=r)
 
@@ -1556,8 +1617,10 @@ def find_people():
                 hours=args.get('hours', '40'), engagement=args.get('engagement', type=int), type=args.get('type', 'final'))
     if form['type'] not in BOOKING_TYPES:
         form['type'] = 'final'
+    if form['engagement'] and not visible_engagements().filter_by(id=form['engagement']).first():
+        form['engagement'] = None
     if args.get('demand', type=int):
-        demand = StaffingDemand.query.filter_by(id=args.get('demand', type=int), workspace_id=ws_id()).first_or_404()
+        demand = workspace_request(args.get('demand', type=int)) or abort(404)
         if demand.is_named or not current_user.can_edit_plan():
             abort(404)
         fill = demand_fill().get(demand.id, 0)
@@ -1578,7 +1641,7 @@ def find_people():
             message = str(exc)
             error = message if message and 'could not' not in message and 'invalid' not in message.lower() else 'Tarih, hafta sayısı ve saati kontrol et.'
     limit = 200 if args.get('all') else 50
-    engagements = Engagement.query.filter_by(workspace_id=ws_id()).order_by(Engagement.name).all() if current_user.can_edit_plan() else []
+    engagements = visible_engagements().order_by(Engagement.name).all() if current_user.can_edit_plan() else []
     target = Engagement.query.filter_by(id=form['engagement'], workspace_id=ws_id()).first() if form['engagement'] else None
     return render_template('search.html', tab='find', query='', results=None, form=form, rows=rows[:limit], total=len(rows),
                            full=sum(row['fit'] == len(weeks) and not row['assigned'] for row in rows), weeks=weeks, searched=searched, error=error,
@@ -1643,8 +1706,12 @@ def current_monday():
     return today - timedelta(days=today.weekday())
 
 
+def visible_demands():
+    return StaffingDemand.engagement_id.in_(visible_engagements().with_entities(Engagement.id))
+
+
 def pending_request_count():
-    pending = StaffingDemand.query.filter_by(workspace_id=ws_id(), status='pending').all()
+    pending = StaffingDemand.query.filter(StaffingDemand.workspace_id == ws_id(), StaffingDemand.status == 'pending', visible_demands()).all()
     filled = demand_fill() if any(not d.is_named for d in pending) else {}
     return sum(d.is_named or filled.get(d.id, 0) < d.people_count for d in pending)
 
@@ -1704,7 +1771,7 @@ def my_requests():
     person = Person.query.filter_by(id=request.args.get('person', type=int), workspace_id=ws_id(), is_active=True).first() if request.args.get('person') else None
     start = min(max(current, plan[0]), plan[-1]) if plan else current
     return render_template('requests.html', rows=request_rows(load_requests(requested_by=current_user.id).order_by(StaffingDemand.id.desc()).limit(200)),
-                           engagements=Engagement.query.filter_by(workspace_id=ws_id()).order_by(Engagement.name).all(), person=person,
+                           engagements=visible_engagements().order_by(Engagement.name).all(), person=person,
                            chosen=request.args.get('engagement', type=int), start=request.args.get('start') or start.isoformat(),
                            weeks=request.args.get('weeks', 4, type=int), hours=request.args.get('hours', 40, type=float), max_weeks=FIND_WEEKS_MAX)
 
@@ -1713,7 +1780,7 @@ def my_requests():
 @login_required
 @plan_editor_required
 def demands():
-    rows = request_rows(load_requests().order_by(StaffingDemand.first_week, StaffingDemand.id))
+    rows = request_rows(load_requests().filter(visible_demands()).order_by(StaffingDemand.first_week, StaffingDemand.id))
     done = sorted((row for row in rows if row['state'] not in ('open', 'late')), key=lambda row: row['demand'].id, reverse=True)
     return render_template('demands.html', active=[row for row in rows if row['state'] in ('open', 'late')], done=done[:200], max_weeks=FIND_WEEKS_MAX)
 
@@ -1744,6 +1811,7 @@ def staffing_people():
 @app.get('/api/engagement/<int:eid>/team')
 @requester_required
 def engagement_team(eid):
+    visible_engagements().filter_by(id=eid).first_or_404()
     plan = get_ws_weeks()
     rows = scoped_bookings().filter(Booking.engagement_id == eid, Booking.hours > 0, Booking.week_start >= current_monday(),
                                     Booking.week_start <= plan[-1]).with_entities(
@@ -1758,7 +1826,8 @@ def engagement_team(eid):
 def staffing_weeks():
     try:
         person = workspace_person(request.args.get('person'), active=False)
-        return jsonify(success=True, rows=person_weeks(person, int(request.args.get('engagement') or 0),
+        engagement = visible_engagements().filter_by(id=int(request.args.get('engagement') or 0)).first()
+        return jsonify(success=True, rows=person_weeks(person, engagement.id if engagement else 0,
                                                        staffing_period(request.args.get('start', ''), request.args.get('weeks', ''))))
     except (ValueError, TypeError, OverflowError) as exc:
         return jsonify(success=False, error=request_error(exc)), 400
@@ -1788,7 +1857,7 @@ def add_demand():
         kind = data.get('kind', 'new')
         if kind not in REQUEST_KINDS:
             raise ValueError('Geçerli bir talep türü seç.')
-        engagement = Engagement.query.filter_by(id=int(data['engagement_id'] or 0), workspace_id=ws_id()).first()
+        engagement = visible_engagements().filter_by(id=int(data['engagement_id'] or 0)).first()
         if engagement is None:
             raise ValueError('Engagement seç.')
         meta = booking_metadata({key: data[key] for key in ('booking_type', 'note') if key in data}, None)
@@ -1838,7 +1907,9 @@ def add_demand():
 
 
 def workspace_request(did):
-    return StaffingDemand.query.filter_by(id=did, workspace_id=ws_id()).first()
+    # Requesters keep access to what they asked for, even when the engagement is no longer theirs.
+    return StaffingDemand.query.filter(StaffingDemand.id == did, StaffingDemand.workspace_id == ws_id(),
+                                       db.or_(visible_demands(), StaffingDemand.requested_by == current_user.id)).first()
 
 
 @app.get('/api/demand/<int:did>/review')
@@ -2025,6 +2096,8 @@ def booking_history():
     q, user = request.args.get('q', '').strip(), request.args.get('user', type=int)
     page, size = max(1, min(request.args.get('page', 1, type=int), 100000)), 50
     query = BookingAudit.query.filter_by(workspace_id=ws_id())
+    if current_user.has_limited_view():
+        query = query.filter(BookingAudit.engagement_id.in_(visible_engagements().with_entities(Engagement.id)))
     if q:
         like = '%' + q.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_') + '%'
         query = query.filter(db.or_(BookingAudit.person_name.ilike(like, escape='\\'), BookingAudit.engagement_name.ilike(like, escape='\\')))
@@ -2068,6 +2141,7 @@ def person_detail(person_id):
     weeks = get_ws_weeks()
     query = scoped_bookings().options(db.joinedload(Booking.engagement)).filter(Booking.person_id == person.id)
     bks = query.all()
+    named = visible_names()
     eb = {}
     for b in bks:
         if b.engagement_id not in eb:
@@ -2075,13 +2149,13 @@ def person_detail(person_id):
         eb[b.engagement_id]['bookings'][b.week_start] = b
     wt = {w: sum(e['bookings'][w].hours for e in eb.values() if w in e['bookings']) for w in weeks}
     account = User.query.filter_by(person_id=person.id).first() if current_user.is_admin() else None
-    return render_template('person_detail.html', person=person, account=account, weeks=weeks, eng_bookings=eb, weekly_totals=wt, **plan_grid(weeks))
+    return render_template('person_detail.html', person=person, account=account, weeks=weeks, eng_bookings=eb, named=named, hidden_work=HIDDEN_WORK, weekly_totals=wt, **plan_grid(weeks))
 
 
 @app.route('/search/engagement/<int:engagement_id>')
 @login_required
 def engagement_detail(engagement_id):
-    eng = Engagement.query.filter_by(id=engagement_id, workspace_id=ws_id()).first_or_404()
+    eng = visible_engagements().filter_by(id=engagement_id).first_or_404()
     weeks = get_ws_weeks()
     query = scoped_bookings().options(db.joinedload(Booking.person)).filter(Booking.engagement_id == eng.id)
     bks = query.all()
@@ -2231,9 +2305,9 @@ def admin_settings():
         capacity_year = date.today().year
     month_capacities = {c.month:c.hours for c in MonthlyCapacity.query.filter_by(workspace_id=wid, year=capacity_year).all()}
     matches = account_matches()
-    return render_template('admin_settings.html', capacity_year=capacity_year, month_capacities=month_capacities,
-                           units=Unit.query.filter_by(workspace_id=wid).order_by(Unit.sort_order).all(),
-                           titles=Title.query.filter_by(workspace_id=wid).order_by(Title.sort_order).all(),
+    return render_template('admin_settings.html', capacity_year=capacity_year, month_capacities=month_capacities, today_month=date.today().month, this_year=date.today().year,
+                           units=Unit.query.filter_by(workspace_id=wid).order_by(Unit.sort_order, Unit.short_name).all(),
+                           titles=Title.query.filter_by(workspace_id=wid).order_by(Title.sort_order, Title.name).all(),
                            users=User.query.options(db.joinedload(User.person)).filter_by(workspace_id=wid).order_by(User.role.desc(), User.display_name).all(),
                            person_matches=matches, match_pairs=[[uid, person.id] for uid, person in matches.items()],
                            demand_name=get_demand_page_name(),
@@ -2367,6 +2441,25 @@ def update_week_range():
 
 # ============ API: UNITS ============
 
+def next_position(model):
+    return (db.session.query(db.func.max(model.sort_order)).filter(model.workspace_id == ws_id()).scalar() or 0) + 1
+
+
+@app.post('/api/order/<kind>')
+@admin_required
+def save_order(kind):
+    model = {'units': Unit, 'titles': Title}.get(kind) or abort(404)
+    data = request.get_json(silent=True)
+    ids = data.get('ids') if isinstance(data, dict) else None
+    rows = {row.id: row for row in model.query.filter_by(workspace_id=ws_id())}
+    if not isinstance(ids, list) or any(type(i) is not int for i in ids) or sorted(ids) != sorted(rows):
+        return jsonify(success=False, error='Liste bu arada değişmiş. Sayfayı yenile.'), 409
+    for position, rid in enumerate(ids, 1):
+        rows[rid].sort_order = position
+    db.session.commit()
+    return jsonify(success=True)
+
+
 @app.route('/api/unit', methods=['POST'])
 @admin_required
 def add_unit():
@@ -2378,7 +2471,7 @@ def add_unit():
         return jsonify({'success': False, 'error': 'Zaten var'}), 400
     db.session.add(Unit(workspace_id=ws_id(), short_name=s, long_name=l,
                         icon=d.get('icon', 'fas fa-folder'), color=d.get('color', '#6366f1'),
-                        sort_order=d.get('sort_order', 0)))
+                        sort_order=d.get('sort_order', next_position(Unit))))
     db.session.commit()
     return jsonify({'success': True})
 
@@ -2415,7 +2508,7 @@ def add_title():
         return jsonify({'success': False, 'error': 'İsim gerekli'}), 400
     if Title.query.filter_by(workspace_id=ws_id(), name=name).first():
         return jsonify({'success': False, 'error': 'Zaten var'}), 400
-    db.session.add(Title(workspace_id=ws_id(), name=name, sort_order=request.json.get('sort_order', 0)))
+    db.session.add(Title(workspace_id=ws_id(), name=name, sort_order=request.json.get('sort_order', next_position(Title))))
     db.session.commit()
     return jsonify({'success': True})
 
@@ -2732,7 +2825,7 @@ def delete_engagement(eid):
 @app.get('/api/engagement/<int:eid>/people-options')
 @plan_editor_required
 def engagement_people_options(eid):
-    engagement = Engagement.query.filter_by(id=eid, workspace_id=ws_id()).first()
+    engagement = visible_engagements().filter_by(id=eid).first()
     if not engagement:
         return jsonify(success=False, error='Engagement bulunamadı.'), 404
     assigned = {pid for (pid,) in scoped_bookings().with_entities(Booking.person_id).filter(
@@ -2755,7 +2848,7 @@ def add_person_to_engagement(eid):
         return jsonify(success=False, error='1–100 geçerli kişi seçin.'), 400
     ids = set(ids)
     lock_booking_writes()
-    e = Engagement.query.filter_by(id=eid, workspace_id=ws_id()).first()
+    e = visible_engagements().filter_by(id=eid).first()
     people = Person.query.filter(Person.workspace_id == ws_id(), Person.is_active.is_(True), Person.id.in_(ids)).all()
     if not e or len(people) != len(ids):
         db.session.rollback()
@@ -2789,7 +2882,7 @@ def replace_engagement_person(eid):
     def reject(message,status):
         db.session.rollback()
         return jsonify(success=False,error=message),status
-    engagement = Engagement.query.filter_by(id=eid,workspace_id=ws_id()).first()
+    engagement = visible_engagements().filter_by(id=eid).first()
     people = {person.id:person for person in Person.query.filter(Person.workspace_id==ws_id(),Person.id.in_([old_id,new_id])).all()}
     if not engagement or len(people)!=2 or not people[new_id].is_active:
         return reject('Engagement veya seçilen aktif kişi bulunamadı.',404)
@@ -2809,14 +2902,14 @@ def replace_engagement_person(eid):
     proof = [ws_id(),current_user.id,eid,old_id,new_id,snapshot]
     signer = URLSafeTimedSerializer(app.secret_key,salt='replace-person-v1')
     if token is None:
-        by_person_week = {}
+        by_person_week, named = {}, visible_names()
         if weeks:
             other = scoped_bookings().options(db.joinedload(Booking.engagement)).filter(
                 Booking.person_id.in_([old_id,new_id]), Booking.week_start.in_(weeks),
                 Booking.engagement_id != eid, Booking.hours > 0).order_by(Engagement.name,Booking.id).all()
             for item in other:
                 by_person_week.setdefault((item.person_id,item.week_start),[]).append(
-                    dict(name=item.engagement.name,hours=item.hours))
+                    dict(name=item.engagement.name if item.engagement_id in named else HIDDEN_WORK,hours=item.hours))
         transfers = {row.week_start:row.hours for row in rows if row.hours>0}
         comparison = []
         for w in weeks:
@@ -2853,7 +2946,7 @@ def replace_engagement_person(eid):
 def team_booking_options():
     wid=ws_id()
     return jsonify(success=True, engagements=[dict(id=e.id,name=e.name,unit=e.unit_text) for e in
-                   Engagement.query.options(db.selectinload(Engagement.units)).filter_by(workspace_id=wid).order_by(Engagement.name,Engagement.id)],
+                   visible_engagements().options(db.selectinload(Engagement.units)).order_by(Engagement.name,Engagement.id)],
                    people=[dict(id=p.id,name=p.name) for p in Person.query.filter_by(workspace_id=wid,is_active=True).order_by(Person.name,Person.id)])
 
 
@@ -3013,6 +3106,71 @@ def save_booking():
 def bulk_save_booking():
     data = request.get_json(silent=True)
     return write_booking_batch(data.get('bookings') if isinstance(data, dict) else None)
+
+
+def spread_over_week(hours, week, limits, sequential):
+    """Splits weekly hours over Monday-Friday in hundredths, or returns None when a day cannot hold its share."""
+    cents = round(hours * 100)
+    if sequential:
+        parts = []
+        for i in range(5):
+            part = min(cents, 2400, round(limits[(week + timedelta(days=i)).month - 1] / 5 * 100))
+            parts.append(part)
+            cents -= part
+        if cents:
+            return None
+    else:
+        parts = [cents // 5 + (i < cents % 5) for i in range(5)]
+        if parts[0] > 2400:
+            return None
+    return [((week + timedelta(days=i)).isoformat(), part / 100) for i, part in enumerate(parts) if part]
+
+
+@app.post('/api/booking/action')
+@plan_editor_required
+def booking_action():
+    """Deletes bookings or spreads their hours over the days; one call is one undo step."""
+    try:
+        lock_booking_writes()
+        data = request.get_json(silent=True)
+        action, rows = data['action'], data['bookings']
+        if action not in BOOKING_ACTIONS or not isinstance(rows, list) or not 1 <= len(rows) <= 100:
+            raise ValueError('1–100 booking seç.')
+        limits, seen, writes, skipped = month_limits(), set(), [], []
+        for row in rows:
+            p, e, w = booking_context(row)
+            if (p.id, e.id, w) in seen:
+                raise ValueError('Aynı booking iki kez gönderilemez.')
+            seen.add((p.id, e.id, w))
+            b = booking_at(p.id, e.id, w)
+            require_visible_booking(b, row)
+            check_expected_booking(row, b, p, e, w)
+            if b is None or b.hours <= 0:
+                raise ValueError(f'{w:%d/%m/%Y} haftasında booking yok.')
+            if action == 'delete':
+                # The empty row keeps the person in the engagement grid, as clearing the hours does.
+                state = dict(booking_state(b), hours=0.0, note=None, booking_type='final', block_start=False, daily=[])
+            else:
+                hours = checked_hours(row['hours']) if 'hours' in row else b.hours
+                daily = spread_over_week(hours, w, limits, action == 'sequential') if hours else None
+                if daily is None:
+                    skipped.append(w.strftime('%d/%m'))
+                    continue
+                state = dict(booking_state(b), hours=hours, daily=daily, **booking_metadata(row, b))
+            writes.append((p.id, e.id, w, b, state))
+        if not writes:
+            raise ValueError('Saatler günlük kapasiteye sığmıyor. Eşit dağıtmayı dene.' if action == 'sequential' else 'Dağıtılacak saat yok veya günde 24 saati aşıyor.')
+        before = {state_key(pid, eid, w): booking_state(b) for pid, eid, w, b, _ in writes}
+        for write in writes:
+            restore_booking_state(*write)
+        undo_token = remember_booking_change(before)
+        db.session.commit()
+    except StaleBooking as exc:
+        return stale_response(exc)
+    except (KeyError, TypeError, ValueError, OverflowError) as exc:
+        db.session.rollback()
+        return jsonify(success=False, error=str(exc) if type(exc) is ValueError else 'Geçersiz istek.'), 400
+    return jsonify(success=True, undo_token=undo_token, done=len(writes), skipped=skipped)
 
 
 # ============ API: MONTHLY CAPACITY ============

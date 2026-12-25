@@ -77,19 +77,19 @@
                 <tr class="gantt-row">
                     <td class="sticky-col col-engagement-single">
                         <div class="engagement-info">
-                            <a href="{{ url_for('engagement_detail', engagement_id=eng_data.engagement.id) }}" class="eng-link">
+                            {% if eng_id in named %}<a href="{{ url_for('engagement_detail', engagement_id=eng_data.engagement.id) }}" class="eng-link">
                                 {{ eng_data.engagement.name }}
                             </a>
-                            <small>{{ eng_data.engagement.client }}</small>
+                            <small>{{ eng_data.engagement.client }}</small>{% else %}<span class="text-muted">{{ hidden_work }}</span>{% endif %}
                         </div>
                     </td>
                     {% for w in weeks %}
-                        {% set b = eng_data.bookings.get(w) %}
-                        <td class="gantt-cell {% if b and b.hours > 0 %}booked cell-{{ grid_colors.get((person.id, w), 'green') }} booking-type-{{ b.booking_type }}{% if b.note %} booking-has-note{% endif %}{% endif %}"
+                        {% set b = eng_data.bookings.get(w) %}{% set note = b.note if b and eng_id in named else '' %}
+                        <td class="gantt-cell {% if b and b.hours > 0 %}booked cell-{{ grid_colors.get((person.id, w), 'green') }} booking-type-{{ b.booking_type }}{% if note %} booking-has-note{% endif %}{% endif %}"
                             data-person-id="{{ person.id }}"
                             data-engagement-id="{{ eng_data.engagement.id }}"
                             data-week="{{ w.strftime('%Y-%m-%d') }}"
-                            data-hours="{{ b.hours if b else 0 }}" data-booking-type="{{ b.booking_type if b else 'final' }}" data-booking-note="{{ b.note or '' if b else '' }}"{% if b and b.hours > 0 and (b.note or b.booking_type != 'final') %} title="{{ booking_type_labels[b.booking_type] }}{% if b.note %} · Booking notu var{% endif %}"{% endif %}>
+                            data-hours="{{ b.hours if b else 0 }}" data-booking-type="{{ b.booking_type if b else 'final' }}" data-booking-note="{{ note or '' }}"{% if b and b.hours > 0 and (note or b.booking_type != 'final') %} title="{{ booking_type_labels[b.booking_type] }}{% if note %} · Booking notu var{% endif %}"{% endif %}>
                             {% if b and b.hours > 0 %}{{ ("%g"|format(b.hours))|replace(".", ",") }}{% endif %}
                         </td>
                     {% endfor %}

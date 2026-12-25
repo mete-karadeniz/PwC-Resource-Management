@@ -46,6 +46,14 @@ Günlük kutuya tıklayınca haftalık düzenleyici, hücrenin yanında günlük
 
 Ayarlar → Kullanıcılar bölümünde admin her hesabı bir kişi kaydına bağlar; bir kişiye en fazla bir hesap bağlanır. Hesabın maili bir kişiyle aynıysa sistem eşleşmeyi önerir ama kendiliğinden bağlamaz, çünkü kayıt sırasında yazılan mail doğrulanmaz.
 
+## Roller neyi görür
+
+Resourcer, kişi kaydındaki ünitelerin işlerini görür, düzenler ve taleplerini yönetir. Planner; Engagement Planı, ünite ekranları, arama, talep formu ve Excel çıktısında yalnızca Leader veya Manager (1 ya da 2) olduğu işleri görür. User aynı ekranlarda yalnızca adına booking olan işleri, o işlerdeki herkesle birlikte görür. Diğer işler kişilerin doluluğuna sayılır ama adı, müşterisi ve notu yerine “Başka iş” yazar. Sol menüde ve planda yalnızca kişinin kendi üniteleri (Planner ve User’da işlerinin üniteleri de) çıkar. Ekip Planı’nda bütün kişiler ve dolulukları görünmeye devam eder. Hesabı bir kişiye bağlı olmayan Resourcer, Planner ve User hiçbir iş görmez. Yalnızca Admin her şeyi görür.
+
+## Booking silme ve günlere dağıtma
+
+Haftalık hücreyi (veya aynı satırda birden fazla haftayı) seçince açılan pencerede **Eşit dağıt**, **Sırayla dağıt** ve **Booking’i sil** bulunur. Jobly’de sağ tık menüsünde aynı işlemler tüm blok veya yalnızca tıklanan hafta için yapılır. Silmek günlük dağılımı ve notu da kaldırır, kişi engagement satırında kalır. Sırayla dağıtmada günlük kapasiteye sığmayan haftalar atlanır ve bildirilir. Her işlem tek adımda geri alınır.
+
 ## CSV toplu yükleme (admin)
 
 Kişiler veya Engagement’lar ekranındaki Toplu yükle bölümünden şablonu indirin. Excel’de doldurup CSV UTF-8 olarak kaydedin; `;` ve `,` ayıraçları kabul edilir. En fazla 4 MB ve 10.000 satır. Sütun sırası serbesttir, kullanılmayan sütunlar silinebilir.

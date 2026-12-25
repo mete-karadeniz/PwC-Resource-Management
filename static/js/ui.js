@@ -83,3 +83,42 @@
         palette.addEventListener('click', event => { if (event.target === palette) palette.close(); else if (event.target.closest('a') && !event.ctrlKey && !event.metaKey) palette.close(); });
     });
 })();
+
+// Delete buttons work by holding: <button data-hold="what happens" data-hold-ms="1100">. The normal click handler runs when the hold completes.
+(() => {
+    let active = null, allowed = null, pressed = -Infinity;
+    const holdable = target => target.closest?.('[data-hold]:not(:disabled)');
+    function begin(button) {
+        cancel(); pressed = performance.now();
+        const time = Number(button.dataset.holdMs) || 1000;
+        button.style.setProperty('--hold', time + 'ms'); button.classList.add('holding');
+        active = {button, timer:setTimeout(() => { cancel(); allowed = button; button.classList.add('held'); setTimeout(() => button.classList.remove('held'), 300); button.click(); allowed = null; }, time)};
+    }
+    function cancel(hint) {
+        if (!active) return;
+        const {button, timer} = active; active = null; clearTimeout(timer); button.classList.remove('holding');
+        if (hint) showToast('Silmek için basılı tut. ' + button.dataset.hold, 4500);
+    }
+    document.addEventListener('pointerdown', event => { const button = holdable(event.target); if (button && event.button === 0) begin(button); }, true);
+    document.addEventListener('pointerup', () => cancel(true), true);
+    document.addEventListener('pointercancel', () => cancel(), true);
+    document.addEventListener('pointerout', event => { if (active && !active.button.contains(event.relatedTarget) && active.button.contains(event.target)) cancel(); }, true);
+    document.addEventListener('keydown', event => { const button = holdable(event.target); if (button && [' ','Enter'].includes(event.key)) { event.preventDefault(); if (!event.repeat) begin(button); } }, true);
+    document.addEventListener('keyup', event => { if ([' ','Enter'].includes(event.key)) cancel(true); }, true);
+    window.addEventListener('blur', () => cancel());
+    document.addEventListener('contextmenu', event => { if (active && holdable(event.target)) event.preventDefault(); }, true);
+    // Ordinary clicks never delete. A click without any press comes from assistive technology and gets a question instead.
+    document.addEventListener('click', event => {
+        const button = holdable(event.target);
+        if (!button || allowed === button) return;
+        event.preventDefault(); event.stopImmediatePropagation();
+        if (event.detail === 0 && performance.now() - pressed > 1500) askConfirm(button.dataset.hold, {ok:'Sil', danger:true}).then(yes => { if (yes) { allowed = button; button.click(); allowed = null; } });
+    }, true);
+})();
+
+// The knob squashes on its way only after someone moved it, not when a page opens.
+document.addEventListener('change', event => event.target.closest?.('.planner-switch')?.querySelector('.switch-track')?.classList.add('switch-moved'));
+function setStatusSwitch(button, on) {
+    button.classList.toggle('status-active', on); button.classList.toggle('status-inactive', !on);
+    button.setAttribute('aria-checked', String(on)); button.querySelector('.switch-track').classList.add('switch-moved');
+}

@@ -37,8 +37,9 @@ const availabilityDetails = (() => {
     ${IS_ADMIN ? `
     <div class="cell-popup-actions">
       <button type="submit" class="btn btn-primary btn-sm">Dağılımı kaydet</button>
-      <button type="button" class="btn btn-outline btn-sm" data-split="even">Eşit böl</button>
-      <button type="button" class="btn btn-outline btn-sm" data-split="sequential" title="Pazartesiden başlayarak günlük kapasite kadar doldur">Sırayla böl</button>
+      <button type="button" class="btn btn-outline btn-sm" data-split="even">Eşit dağıt</button>
+      <button type="button" class="btn btn-outline btn-sm" data-split="sequential" title="Pazartesiden başlayarak günlük kapasite kadar doldur">Sırayla dağıt</button>
+      <button type="button" class="btn btn-outline btn-sm booking-delete" data-delete-booking data-hold="Booking silinir; hemen ardından geri alabilirsin." data-hold-ms="650"><i class="fas fa-trash-alt" aria-hidden="true"></i> Sil</button>
     </div>
     <span role="status"></span>
     ` : ''}
@@ -259,6 +260,14 @@ document.addEventListener('DOMContentLoaded', () => {
         close.focus({preventScroll:true});
     });
     content.addEventListener('click', event => {
+        const trash = event.target.closest('[data-delete-booking]');
+        if (trash && !trash.disabled) {
+            const {pid, eid, week, weeklyHours, bookingType, bookingNote} = trash.closest('form').dataset;
+            trash.disabled = true;
+            runBookingAction('delete', [{person_id:Number(pid), engagement_id:Number(eid), week_start:week, expected:{hours:Number(weeklyHours), booking_type:bookingType, note:bookingNote || null}}])
+                .then(() => close.click()).catch(err => { trash.disabled = false; showToast(err.message, 5000); });
+            return;
+        }
         const split = event.target.closest('[data-split]');
         if (!split || split.disabled) return;
         const form = split.closest('form');

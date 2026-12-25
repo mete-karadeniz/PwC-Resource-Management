@@ -5,6 +5,10 @@
  <p id="tb-job-name" hidden></p></div>
  <div id="tb-preview" class="planner-pick-list"></div>
  <div class="cell-popup-actions"><button type="button" class="btn btn-primary btn-sm" id="tb-next">Saat girişini aç</button><button type="button" class="btn btn-outline btn-sm" id="tb-split" aria-describedby="tb-split-hint" hidden disabled>Böl</button><button type="button" id="tb-merge" class="btn btn-outline btn-sm" hidden disabled>Birleştir</button></div>
+ <div id="tb-tools" hidden><strong id="tb-tools-job"></strong>
+  <div class="tb-scope" role="radiogroup" aria-label="İşlem kapsamı"><label><input type="radio" name="tb-scope" value="block" checked><span id="tb-scope-block">Tüm blok</span></label><label><input type="radio" name="tb-scope" value="week"><span>Bu hafta</span></label></div>
+  <div class="booking-tools"><span>Günlere</span><button type="button" class="btn btn-outline btn-sm" data-tb-action="even">Eşit dağıt</button><button type="button" class="btn btn-outline btn-sm" data-tb-action="sequential" title="Pazartesiden başlayarak her günü kapasitesine kadar doldurur">Sırayla dağıt</button><button type="button" class="btn btn-outline btn-sm booking-delete" data-tb-action="delete" data-hold="Seçili haftalardaki booking silinir; hemen ardından geri alabilirsin." data-hold-ms="650"><i class="fas fa-trash-alt" aria-hidden="true"></i> <span id="tb-delete-label">Sil</span></button></div>
+ </div>
  <p id="tb-status" role="status"></p>
  <p id="tb-split-hint" class="availability-note" hidden></p></div>
 </div>
