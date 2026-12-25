@@ -2,7 +2,9 @@
 <div id="page-info-popup" class="cell-popup planner-settings-popup" role="dialog" aria-labelledby="page-info-title">
  <div class="cell-popup-header"><span id="page-info-title">Sayfa bilgisi</span><button type="button" class="cell-popup-close" data-popover-close data-popover-focus aria-label="Kapat">&times;</button></div>
  <div class="cell-popup-body page-info-body">
- {% if page == 'availability' %}
+ {% if page == 'hub.home' %}<p><strong>Hub</strong>, ekiplerin kendi gruplarını kurduğu alandır. Bir grubu yalnızca üyeleri ve sistem adminleri görür. Hub’da yapılanlar plandaki booking’leri değiştirmez.</p><p>Plan’a dönmek için sol alttaki kişisel ayarlardan <strong>Plan</strong>’ı seç.</p>
+ {% elif page == 'hub.group_page' %}<p>Grubun kurulumu: durumlar, üyeler, görev alanları, etiketler ve engagement’lar. Yöneticiler değiştirir, üyeler görür. Değişiklikler kendiliğinden kaydedilir.</p>
+ {% elif page == 'availability' %}
  <p><strong>Ekip Planı</strong> kişi bazında yükü gösterir. Hourly toplam saatleri, Hourly Detail işleri, Jobly blokları, Utilization aylık doluluğu gösterir. Filtreleri <strong>+</strong> ile sabitleyebilirsin.</p>
  {% elif page in ('merge','unit_view','engagement_detail') %}
  <p>Engagement’lara ayrılan saatleri gör. Haftalık başlığa tıklayarak günlük kutuları açabilir, zaman ölçeğini sağdaki listeden değiştirebilirsin.</p>

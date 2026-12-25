@@ -50,6 +50,12 @@ Ayarlar → Kullanıcılar bölümünde admin her hesabı bir kişi kaydına ba�
 
 Resourcer, kişi kaydındaki ünitelerin işlerini görür, düzenler ve taleplerini yönetir. Planner; Engagement Planı, ünite ekranları, arama, talep formu ve Excel çıktısında yalnızca Leader veya Manager (1 ya da 2) olduğu işleri görür. User aynı ekranlarda yalnızca adına booking olan işleri, o işlerdeki herkesle birlikte görür. Diğer işler kişilerin doluluğuna sayılır ama adı, müşterisi ve notu yerine “Başka iş” yazar. Sol menüde ve planda yalnızca kişinin kendi üniteleri (Planner ve User’da işlerinin üniteleri de) çıkar. Ekip Planı’nda bütün kişiler ve dolulukları görünmeye devam eder. Hesabı bir kişiye bağlı olmayan Resourcer, Planner ve User hiçbir iş görmez. Yalnızca Admin her şeyi görür.
 
+## Hub (gruplar)
+
+Sol alttaki kişisel ayarlardan **Plan** ve **Hub** arasında geçilir; en son kullanılan taraf girişte yeniden açılır. Hesabı bir kişiye bağlı olan herkes grup kurabilir ve o grubun yöneticisi olur. Yönetici; çalışma şeklini (Görevli veya Planlamaya benzer), tablo görünümünü, isteğe bağlı subhub’ları, durumları (ad, renk, sıra, Bitti/İptal), üyeleri, diğer yöneticileri, isteğe bağlı alanları (Actual time, Reviewer, Öncelik, Etiketler), etiketleri ve engagement listesini ayarlar; her engagement’a üyelerden bir veya daha fazla planner atar.
+
+Bir grubu yalnızca üyeleri ve sistem adminleri görür. Hub plandaki kişi ve engagement kayıtlarına bağlanır, booking’leri değiştirmez. Bu sürümde kurulum vardır, çalışma tablosu henüz yoktur. Kod `hub.py` ve `templates/hub/` içindedir; görünürlük kuralları planla ortak `access.py` dosyasındadır.
+
 ## Booking silme ve günlere dağıtma
 
 Haftalık hücreyi (veya aynı satırda birden fazla haftayı) seçince açılan pencerede **Eşit dağıt**, **Sırayla dağıt** ve **Booking’i sil** bulunur. Jobly’de sağ tık menüsünde aynı işlemler tüm blok veya yalnızca tıklanan hafta için yapılır. Silmek günlük dağılımı ve notu da kaldırır, kişi engagement satırında kalır. Sırayla dağıtmada günlük kapasiteye sığmayan haftalar atlanır ve bildirilir. Her işlem tek adımda geri alınır.

@@ -1,0 +1,11 @@
+
+            <a href="{{ url_for('hub.home') }}" class="nav-item {% if request.endpoint == 'hub.home' %}active{% endif %}">
+                <i class="fas fa-users-rectangle"></i>
+                <span>Gruplarım</span>
+            </a>
+            {% if my_groups %}<div class="nav-divider">Gruplar</div>
+            {% for g in my_groups %}<a href="{{ url_for('hub.group_page', gid=g.id) }}" class="nav-item {% if request.view_args and request.view_args.gid == g.id %}active{% endif %}" title="{{ g.name }}">
+                <i class="fas fa-circle" style="color:{{ g.color }}"></i>
+                <span>{{ g.name }}</span>
+            </a>
+            {% endfor %}{% endif %}

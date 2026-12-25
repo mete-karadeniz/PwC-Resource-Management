@@ -1,0 +1,69 @@
+{% extends 'base.html' %}
+{% block title %}{{ group.name }} - Hub{% endblock %}
+{% block page_title %}{{ group.name }}{% endblock %}
+{% macro row(kind, item=none) %}<div class="hub-row" data-sort-id="{{ item.id if item else '' }}">
+  <button type="button" class="sort-grip" aria-label="Sırasını değiştir" title="Sürükle veya ↑ ↓ tuşlarını kullan"><i class="fas fa-grip-vertical" aria-hidden="true"></i></button>
+  <input type="color" value="{{ item.color if item else '#5c5c5c' }}" aria-label="Renk">
+  <input type="text" class="planner-field" maxlength="40" value="{{ item.name if item else '' }}" placeholder="{{ {'statuses':'Durum adı','tags':'Etiket adı','subs':'Subhub adı'}[kind] }}" aria-label="{{ {'statuses':'Durum adı','tags':'Etiket adı','subs':'Subhub adı'}[kind] }}">
+  {% if kind == 'statuses' %}<div class="hub-outcome" role="group" aria-label="Durumun anlamı">{% for key, label in hub_outcomes.items() %}<button type="button" data-outcome="{{ key }}" aria-pressed="{{ 'true' if item and item.outcome == key else 'false' }}">{{ label }}</button>{% endfor %}</div>{% endif %}
+  <button type="button" class="action-btn action-delete" data-remove-row aria-label="Sil" data-hold="{{ {'statuses':'Durum silinir.','tags':'Etiket silinir.','subs':'Subhub silinir; içindeki üyeler ve engagement’lar grupta kalır.'}[kind] }}" data-hold-ms="650"><i class="fas fa-trash-alt" aria-hidden="true"></i></button>
+</div>{% endmacro %}
+{% macro sub_pick(kind, rid, name) %}{% if group.subs %}{% set mine = subs[kind].get(rid, []) %}{% if manage %}<details class="hub-pick" data-sub-pick="{{ kind }}"><summary aria-label="{{ name }}: subhub seç">{% for s in group.subs if s.id in mine %}<span class="hub-chip" style="--chip:{{ s.color }}">{{ s.name }}</span>{% else %}<span class="hub-none">Subhub seç</span>{% endfor %}</summary>
+  <div class="hub-pick-list">{% for s in group.subs %}<label><input type="checkbox" value="{{ s.id }}"{% if s.id in mine %} checked{% endif %}> <i style="background:{{ s.color }}"></i>{{ s.name }}</label>{% endfor %}</div></details>
+{% else %}{% for s in group.subs if s.id in mine %}<span class="hub-chip" style="--chip:{{ s.color }}">{{ s.name }}</span>{% endfor %}{% endif %}{% endif %}{% endmacro %}
+{% macro list_card(kind, title, icon, note, items, add) %}<section class="settings-card hub-section" id="hub-{{ kind }}"><div class="settings-card-header"><i class="fas {{ icon }}"></i> {{ title }}</div><div class="settings-card-body">
+  <p class="settings-note">{{ note }}</p>
+  {% if manage %}<div class="hub-list" data-hub-list="{{ kind }}">{% for item in items %}{{ row(kind, item) }}{% endfor %}</div><template data-row="{{ kind }}">{{ row(kind) }}</template>
+  <button type="button" class="btn btn-outline btn-sm" data-add-row="{{ kind }}"><i class="fas fa-plus" aria-hidden="true"></i> {{ add }}</button>
+  {% else %}<div class="hub-chips">{% for item in items %}<span class="hub-chip" style="--chip:{{ item.color }}">{{ item.name }}{% if kind == 'statuses' and item.outcome %} <small>{{ hub_outcomes[item.outcome] }}</small>{% endif %}</span>{% else %}<span class="text-muted">Henüz eklenmemiş.</span>{% endfor %}</div>{% endif %}
+</div></section>{% endmacro %}
+{% block content %}
+<div id="hub-group" data-api="{{ url_for('hub.update_group', gid=group.id) }}" data-people="{{ url_for('hub.group_people', gid=group.id) }}" style="--group:{{ group.color }}">
+<header class="hub-head"{% if manage %} data-hub-head{% endif %}>
+  {% if manage %}<label class="hub-mark" title="Grup rengini değiştir"><span>{{ group.name[0]|upper }}</span><input type="color" name="color" value="{{ group.color }}" aria-label="Grup rengi"></label>
+  <div><input class="hub-title" name="name" value="{{ group.name }}" maxlength="80" aria-label="Grup adı"><input class="hub-about" name="description" value="{{ group.description }}" maxlength="300" placeholder="Açıklama ekle…" aria-label="Açıklama"></div>
+  {% else %}<span class="hub-mark" aria-hidden="true">{{ group.name[0]|upper }}</span><div><h2 class="hub-title">{{ group.name }}</h2><p class="hub-about">{{ group.description }}</p></div>{% endif %}
+  <p class="hub-privacy"><i class="fas fa-eye" aria-hidden="true"></i> Bu grubu üyeleri ve sistem adminleri görebilir.</p>
+</header>
+<div id="hub-steps">{% if manage %}{% set left = steps|rejectattr(2)|list %}{% if left %}<ol class="hub-steps">{% for target, label, done in steps %}<li class="{{ 'done' if done }}"><a href="#hub-{{ target }}"><i class="fas {{ 'fa-circle-check' if done else 'fa-circle' }}" aria-hidden="true"></i> {{ label }}</a></li>{% endfor %}</ol>{% else %}<p class="hub-ready"><i class="fas fa-circle-check" aria-hidden="true"></i> Kurulum tamam. Çalışma tablosu bir sonraki sürümde burada açılacak.</p>{% endif %}{% endif %}</div>
+<div class="hub-grid">
+<section class="settings-card hub-section hub-wide" id="hub-kind"><div class="settings-card-header"><i class="fas fa-table-columns"></i> Çalışma şekli</div><div class="settings-card-body">
+  {% set kind_help = {'tasks':'Engagement’ların altında görevler: durum, preparer, budget time, tarih.', 'plan':'Görev yok. Plan ekranı gibi kişiler ve haftalar; Title’ın yanında durum listesi.'} %}{% if manage %}<div class="hub-kinds">{% for key, label in hub_kinds.items() %}<label><input type="radio" name="kind" value="{{ key }}"{% if key == group.kind %} checked{% endif %}><span><strong>{{ label }}</strong><small>{{ kind_help[key] }}</small></span></label>{% endfor %}</div>
+  {% else %}<p><strong>{{ hub_kinds[group.kind] }}</strong> <span class="text-muted">{{ kind_help[group.kind] }}</span></p>{% endif %}
+  {% if group.kind == 'tasks' %}{% set layout_help = {'rows':'Preparer ve reviewer alt alta iki satır; üstte Budget, Actual, Karşılaştır geçişi.','split':'Görev tek satır; hücrenin üstü preparer, altı reviewer.','detail':'Satırda toplam görünür; saatler göreve tıklayınca açılır.'} %}<h3 class="hub-sub">Tablo görünümü</h3>{% if manage %}<div class="hub-kinds">{% for key, label in hub_layouts.items() %}<label><input type="radio" name="layout" value="{{ key }}"{% if key == group.layout %} checked{% endif %}><span><strong>{{ label }}</strong><small>{{ layout_help[key] }}</small></span></label>{% endfor %}</div>
+  {% else %}<p><strong>{{ hub_layouts[group.layout] }}</strong> <span class="text-muted">{{ layout_help[group.layout] }}</span></p>{% endif %}{% endif %}
+</div></section>
+{{ list_card('subs','Subhub’lar','fa-sitemap','İsteğe bağlı. Büyük grupları ekiplere ayırır; üyeler ve engagement’lar birden fazla subhub’da olabilir. Küçük gruplarda boş bırak.',group.subs,'Subhub ekle') }}
+<section class="settings-card hub-section" id="hub-members"><div class="settings-card-header"><i class="fas fa-users"></i> Üyeler <span class="count-badge">{{ members|length }}</span></div><div class="settings-card-body">
+  {% if manage %}<div class="hub-add"><div class="person-picker" id="hub-person" data-url="{{ url_for('hub.people') }}"></div>
+  {% if units %}<select class="planner-field" id="hub-unit" aria-label="{{ unit_label }} seçerek toplu ekle"><option value="">{{ unit_label }} ile toplu ekle…</option>{% for u in units %}<option value="{{ u.short_name }}">{{ u.short_name }} — {{ u.long_name }}</option>{% endfor %}</select>{% endif %}
+  {% if group.subs %}<select class="planner-field" id="hub-add-sub" aria-label="Eklenenlerin subhub’ı"><option value="">Subhub’sız ekle</option>{% for s in group.subs %}<option value="{{ s.id }}">{{ s.name }} içine ekle</option>{% endfor %}</select>{% endif %}</div>{% endif %}
+  {% if members|length > 12 %}<input type="search" class="planner-field hub-filter" data-hub-filter placeholder="Üyelerde ara…" aria-label="Üyelerde ara">{% endif %}
+  <div class="hub-people">{% for m in members %}<div class="hub-person" data-person="{{ m.person_id }}">
+    <span class="hub-avatar" aria-hidden="true">{{ m.person.name[0] }}</span><a class="person-link" href="{{ url_for('person_detail', person_id=m.person_id) }}">{{ m.person.name }}</a><small>{{ m.person.title }}{% if not m.person.is_active %} · Deaktif{% endif %}</small>{{ sub_pick('person', m.person_id, m.person.name) }}
+    {% if manage %}<label class="planner-switch hub-manager"><input type="checkbox" role="switch" data-manager{% if m.is_manager %} checked{% endif %}><span class="switch-track" aria-hidden="true"></span><span>Yönetici</span></label>
+    <button type="button" class="action-btn action-delete" data-remove-member aria-label="{{ m.person.name }}: gruptan çıkar" data-hold="{{ m.person.name }} gruptan çıkarılır." data-hold-ms="650"><i class="fas fa-user-minus" aria-hidden="true"></i></button>
+    {% elif m.is_manager %}<span class="badge badge-unit">Yönetici</span>{% endif %}</div>{% else %}<p class="text-muted">Grupta kimse yok.</p>{% endfor %}</div>
+</div></section>
+<section class="settings-card hub-section hub-wide" id="hub-engagements"><div class="settings-card-header"><i class="fas fa-briefcase"></i> Engagement’lar <span class="count-badge">{{ linked|length }}</span></div><div class="settings-card-body">
+  <p class="settings-note">{{ 'Her görev bu listedeki bir işe bağlanır.' if group.kind == 'tasks' else 'Tabloda bu listedeki işler görünür.' }} İşi planner’ları yönetir; birden fazla olabilir ve grup üyelerinden seçilir. Eklediğin işin adını bütün üyeler görür, planda göremeseler bile.</p>
+  {% if manage %}<div class="hub-add"><input class="planner-field" id="hub-engagement" list="hub-engagement-options" placeholder="Engagement ara ve seç…" aria-label="Engagement ekle"><datalist id="hub-engagement-options">{% for e in options %}<option data-id="{{ e.id }}" value="{{ e.name }}{% if e.client %} — {{ e.client }}{% endif %}{% if e.ipower_code %} ({{ e.ipower_code }}){% endif %}"></option>{% endfor %}</datalist></div>{% endif %}
+  <div class="hub-people">{% for e in linked %}<div class="hub-person" data-engagement="{{ e.id }}"><span class="hub-avatar" aria-hidden="true"><i class="fas fa-briefcase"></i></span><span>{{ e.name }}</span><small>{{ e.client or '' }}</small>
+    <span class="hub-planners">{% for p in planners.get(e.id, []) %}<span class="hub-chip" data-planner="{{ p.id }}">{{ p.name }}{% if manage %}<button type="button" data-remove-planner aria-label="{{ p.name }}: planner’lıktan çıkar"><i class="fas fa-xmark" aria-hidden="true"></i></button>{% endif %}</span>{% else %}<span class="hub-warn">Planner yok</span>{% endfor %}
+    {% if manage %}<button type="button" class="btn btn-outline btn-sm" data-add-planner><i class="fas fa-plus" aria-hidden="true"></i> Planner</button>{% endif %}</span>{{ sub_pick('engagement', e.id, e.name) }}
+    {% if manage %}<button type="button" class="action-btn action-delete" data-remove-engagement aria-label="{{ e.name }}: listeden çıkar" data-hold="{{ e.name }} listeden çıkarılır; planda değişiklik olmaz." data-hold-ms="650"><i class="fas fa-xmark" aria-hidden="true"></i></button>{% endif %}</div>{% else %}<p class="text-muted">Henüz engagement eklenmemiş.</p>{% endfor %}</div>
+</div></section>
+{% if group.kind == 'tasks' %}{{ list_card('statuses','Durumlar','fa-list-check','Görevlerin geçtiği aşamalar, bu sırayla. Görevi kapatan durumları Bitti veya İptal olarak işaretle; işaretsiz olanlar sürüyor demektir.',group.statuses,'Durum ekle') }}
+{% else %}<section class="settings-card hub-section" id="hub-statuses"><div class="settings-card-header"><i class="fas fa-list-check"></i> Durumlar</div><div class="settings-card-body"><p class="settings-note">Bu çalışma şeklinde durum listesi gruba değil engagement’a aittir: her engagement’ın kendi ekibi, tablo üzerinde kendi listesini oluşturur.</p></div></section>{% endif %}
+<section class="settings-card hub-section" id="hub-fields"><div class="settings-card-header"><i class="fas fa-sliders"></i> {{ 'Görev alanları' if group.kind == 'tasks' else 'Alanlar' }}</div><div class="settings-card-body">
+  <p class="settings-note">{% if group.kind == 'tasks' %}Her görevde engagement, ad, durum, preparer, budget time, başlangıç ve bitiş vardır; preparer ile tarihler sonradan da girilebilir. Buradakilerden yalnızca açtıkların eklenir.{% else %}Haftalık saatler her zaman vardır. Actual time açılırsa gerçekleşen saat de girilir.{% endif %}</p>
+  {% if manage %}<div class="hub-fields">{% for key, label in group.field_options().items() %}<label class="planner-switch"><input type="checkbox" role="switch" name="field" value="{{ key }}"{% if key in group.get_fields() %} checked{% endif %}><span class="switch-track" aria-hidden="true"></span><span>{{ label }}</span></label>{% endfor %}</div>
+  {% else %}<div class="hub-chips">{% for key in group.get_fields() %}<span class="hub-chip">{{ group.field_options()[key] }}</span>{% else %}<span class="text-muted">Ek alan yok.</span>{% endfor %}</div>{% endif %}
+</div></section>
+{% if group.kind == 'tasks' %}{{ list_card('tags','Etiketler','fa-tags','Görevleri gruplamak için renkli etiketler, örneğin Acil veya Müşteri bekliyor.',group.tags,'Etiket ekle') }}{% endif %}
+</div>
+<footer class="hub-foot">{% if mine %}<button type="button" class="btn btn-outline btn-sm" id="hub-leave" data-person="{{ mine.person_id }}" data-hold="Gruptan ayrılırsın; geri dönmek için bir yöneticinin seni eklemesi gerekir."><i class="fas fa-arrow-right-from-bracket" aria-hidden="true"></i> Gruptan ayrıl</button>{% endif %}
+{% if manage %}<button type="button" class="btn btn-outline btn-sm booking-delete" id="hub-delete" data-hold="Grup, bütün ayarlarıyla birlikte silinir. Geri alınamaz." data-hold-ms="1500"><i class="fas fa-trash-alt" aria-hidden="true"></i> Grubu sil</button>{% endif %}</footer>
+</div>
+{% endblock %}
+{% block extra_js %}<script src="{{ url_for('static', filename='js/person_picker.js') }}"></script><script src="{{ url_for('static', filename='js/sort_list.js') }}"></script><script src="{{ url_for('static', filename='js/hub.js') }}"></script>{% endblock %}
