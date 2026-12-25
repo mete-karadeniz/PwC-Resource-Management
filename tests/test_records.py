@@ -11,6 +11,7 @@ ctx = app.app_context(); ctx.push()
 with db.engine.begin() as con:
     con.execute(text('CREATE TABLE workspaces (id INTEGER PRIMARY KEY, name VARCHAR(200) NOT NULL, code VARCHAR(10) NOT NULL, created_at DATETIME)'))
     con.execute(text('CREATE TABLE persons (id INTEGER PRIMARY KEY, workspace_id INTEGER NOT NULL, name VARCHAR(100) NOT NULL, title VARCHAR(100) NOT NULL, email VARCHAR(150), is_active BOOLEAN NOT NULL, created_at DATETIME)'))
+    con.execute(text("CREATE TABLE users (id INTEGER PRIMARY KEY, username VARCHAR(100) NOT NULL, password VARCHAR(200) NOT NULL, display_name VARCHAR(100) NOT NULL, email VARCHAR(200), role VARCHAR(20), workspace_id INTEGER NOT NULL, last_login DATETIME, created_at DATETIME)"))
     con.execute(text("CREATE TABLE engagements (id INTEGER PRIMARY KEY, workspace_id INTEGER NOT NULL, name VARCHAR(200) NOT NULL, client VARCHAR(200), category VARCHAR(50) NOT NULL, status VARCHAR(50), start_date DATE, end_date DATE, created_at DATETIME)"))
     con.execute(text("INSERT INTO workspaces (id,name,code) VALUES (1,'Test','TEST')"))
     con.execute(text("INSERT INTO persons (id,workspace_id,name,title,email,is_active) VALUES (1,1,'Ada Işık','Manager','ada@x.com',1),(2,1,'Cem Ak','Partner','',1)"))
@@ -101,6 +102,23 @@ out = load('engagements', 'Engagement Name;Engagement Leader;Unit;Status\nP;Ela 
 for part in ('birden fazla kişi var', '"Nobody" kişi listesinde yok', 'Unit zorunlu', 'durum Active', '"f@x.com" kişi listesinde yok'): assert part in out, (part, out[:900])
 assert 'Eski' in load('engagements', 'name;unit;client;status\nEski;FS;C;Active\n')
 print('PASS: CSV upload adds and updates people and engagements; one bad row leaves everything unchanged.')
+
+add = lambda name, mail: User(username=name, password=generate_password_hash('test-only'), display_name=name, email=mail, role='planner', workspace_id=1)
+db.session.add_all([add('ela', 'ELA@x.com'), add('cem', 'cem@x.com'), add('twin1', 'ela2@x.com'), add('twin2', 'ela2@x.com'), add('stranger', 'f@x.com')]); db.session.commit()
+ids = {x.username: x.id for x in User.query}; ela, cem = Person.query.filter_by(guid='G-3').one().id, 2
+page = doc('/admin/settings'); assert {(int(b['data-link']), int(b['data-person'])) for b in page.select('[data-link]')} == {(ids['ela'], ela), (ids['cem'], cem)}
+pairs = __import__('json').loads(page.select_one('#link-matches')['data-pairs'])
+for bad, status in (([], 409), ([[ids['twin1'], ela]], 409), ([[ids['ela'], cem]], 409), ([['x', None]], 409), ('x', 409)): post('/api/users/link-matches', {'pairs': bad}, status)
+assert not User.query.filter(User.person_id.isnot(None)).count()
+assert post('/api/users/link-matches', {'pairs': pairs})['linked'] == 2 and not doc('/admin/settings').select('#link-matches, [data-link]')
+route = lambda name: f"/api/user/{ids[name]}/person"
+for bad in ({'person_id': cem}, {'person_id': 9}, {'person_id': 'x'}, {'person_id': True}, {}): post(route('twin1'), bad, 400)
+post(route('cem'), {'person_id': None}); post(route('twin1'), {'person_id': cem}); db.session.expire_all(); assert db.session.get(User, ids['twin1']).person_id == cem
+fresh(); linked = client('ela'); fresh(); page = BeautifulSoup(linked.get('/merge').data, 'html.parser'); assert page.select_one('a.sidebar-user-name')['href'] == f'/search/person/{ela}'
+fresh(); assert linked.post(route('ela'), json={'person_id': cem}).status_code == 403; fresh(); assert linked.post('/api/users/link-matches', json={'pairs': []}).status_code == 403
+fresh(); assert '@ela' not in linked.get(f'/search/person/{ela}').text and '@ela' in doc(f'/search/person/{ela}').text
+fresh(); assert c.delete(f'/api/person/{ela}').status_code == 200; db.session.expire_all(); assert db.session.get(User, ids['ela']).person_id is None
+print('PASS: an admin links accounts to people; matches are only suggested, one person has one account, and deleting a person frees it.')
 
 fresh(); assert c.delete('/api/person/1').status_code == 200; db.session.expire_all(); assert Engagement.query.filter_by(name='Brand New').one().leader_id is None
 fresh(); assert c.delete('/api/engagement/1').status_code == 200 and not EngagementUnit.query.filter_by(engagement_id=1).count()

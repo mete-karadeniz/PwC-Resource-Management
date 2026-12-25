@@ -83,6 +83,14 @@ class User(UserMixin, db.Model):
     workspace_id = db.Column(db.Integer, db.ForeignKey('workspaces.id'), nullable=False)
     last_login = db.Column(db.DateTime, nullable=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    # Set by an admin only: account e-mails are typed at sign-up and never verified.
+    person_id = db.Column(db.Integer, db.ForeignKey('persons.id'), nullable=True)
+
+    person = db.relationship('Person', foreign_keys=[person_id])
+
+    __table_args__ = (
+        db.Index('unique_user_person', 'person_id', unique=True),
+    )
 
     def is_admin(self):
         return self.role == 'admin'

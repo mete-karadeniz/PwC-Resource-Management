@@ -3102,3 +3102,16 @@ dialog.palette { width:min(620px,calc(100vw - 32px)); margin-top:12vh; padding:0
 .manage-form .person-picker, .profile-person .person-picker { position:relative; }
 .manage-form .person-picker input { width:100%; }
 .manage-form .field-row .field { min-width:0; }
+/* Accounts linked to people */
+.user-link-note { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem 1rem; padding:12px 18px; border-bottom:1px solid var(--border-light); }
+.user-link-note p { flex:1 1 320px; margin:0; font-size:.75rem; color:var(--text-muted); }
+.user-row { flex-wrap:wrap; }
+.user-row-info { min-width:140px; }
+.user-row-person { display:flex; align-items:center; gap:6px; }
+.user-row-person .person-picker { width:200px; }
+.user-row-person .planner-field { font-size:.78rem; }
+.user-row-person .person-options { min-width:260px; }
+a.sidebar-user-name { color:inherit; text-decoration:none; }
+a.sidebar-user-name:hover { text-decoration:underline; }
+.settings-card:has(.user-list) { overflow:visible; }
+.user-row:last-child .person-options { top:auto; bottom:calc(100% + 3px); }

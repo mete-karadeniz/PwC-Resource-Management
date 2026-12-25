@@ -176,13 +176,22 @@
         <div class="settings-card">
             <div class="settings-card-header"><i class="fas fa-users-cog"></i> Kullanıcılar</div>
             <div class="settings-card-body" style="padding:0;">
+                <div class="user-link-note">
+                    <p>Hesabı kişi kaydına bağlayınca sistem kimin kim olduğunu bilir. Hesap maillerini kullanıcılar kendileri yazar ve doğrulanmaz; bağlamadan önce kişinin gerçekten o olduğuna bak.</p>
+                    {% if person_matches %}<button type="button" class="btn btn-outline btn-sm" id="link-matches" data-pairs='{{ match_pairs|tojson }}'>Mail ile eşleşen {{ person_matches|length }} hesabı bağla</button>{% endif %}
+                </div>
                 <div class="user-list">
                     {% for user in users %}
                     <div class="user-row" id="user-row-{{ user.id }}">
                         <div class="user-row-avatar">{{ user.display_name[0] }}</div>
                         <div class="user-row-info">
                             <strong>{{ user.display_name }}</strong>
-                            <span>@{{ user.username }}</span>
+                            <span>@{{ user.username }}{% if user.email %} · {{ user.email }}{% endif %}</span>
+                        </div>
+                        <div class="user-row-person">
+                            <div class="person-picker" data-user-person="{{ user.id }}" data-label="{{ user.display_name }} hesabının kişisi"{% if user.person %} data-value="{{ user.person.id }}" data-text="{{ user.person.name }}"{% endif %}></div>
+                            {% if user.person %}<button type="button" class="action-btn" data-unlink="{{ user.id }}" title="Bağlantıyı kaldır" aria-label="{{ user.display_name }} hesabının kişi bağlantısını kaldır"><i class="fas fa-xmark"></i></button>
+                            {% elif person_matches[user.id] %}{% set match = person_matches[user.id] %}<button type="button" class="btn btn-outline btn-sm" data-link="{{ user.id }}" data-person="{{ match.id }}" title="{{ match.title }} · {{ match.email }}">{{ match.name }} ile bağla</button>{% endif %}
                         </div>
                         <div class="user-row-meta">
                             {% if user.last_login %}
@@ -469,6 +478,27 @@ function changeUserRole(id, role) {
     });
 }
 
+async function linkUser(id, person) {
+    try { await api('/api/user/' + id + '/person', {person_id: person}); location.reload(); }
+    catch (err) { showToast(err.message, 5000); return false; }
+}
+document.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('[data-user-person]').forEach(host => {
+        const picker = personPicker(host, () => { if (picker.value && picker.value !== host.dataset.value) linkUser(Number(host.dataset.userPerson), Number(picker.value)).then(restore); });
+        const input = host.querySelector('[type=search]');
+        input.placeholder = 'Kişiye bağla…'; input.setAttribute('aria-label', host.dataset.label);
+        // Typing alone changes nothing; leaving the field shows the saved person again.
+        function restore() { input.value = host.dataset.text || ''; host.querySelector('[type=hidden]').value = host.dataset.value || ''; }
+        host.addEventListener('focusout', event => { if (!host.contains(event.relatedTarget) && !picker.value) restore(); });
+    });
+    document.querySelectorAll('[data-link]').forEach(button => button.addEventListener('click', () => linkUser(Number(button.dataset.link), Number(button.dataset.person))));
+    document.querySelectorAll('[data-unlink]').forEach(button => button.addEventListener('click', () => linkUser(Number(button.dataset.unlink), null)));
+    byId('link-matches')?.addEventListener('click', async event => {
+        const pairs = JSON.parse(event.currentTarget.dataset.pairs);
+        if (!await askConfirm(`${pairs.length} hesap, maili aynı olan kişiye bağlanacak. İstersen sonra tek tek kaldırabilirsin.`, {ok:'Bağla'})) return;
+        try { await api('/api/users/link-matches', {pairs}); location.reload(); } catch (err) { showToast(err.message, 5000); }
+    });
+});
 async function deleteUser(id) {
     if (!await askConfirm('Kullanıcının hesabı silinecek ve bir daha giriş yapamayacak.', {ok:'Sil', danger:true})) return;
     fetch('/api/user/' + id, {method: 'DELETE'})
@@ -481,3 +511,4 @@ async function deleteUser(id) {
 }
 </script>
 {% endblock %}
+{% block extra_js %}<script src="{{ url_for('static', filename='js/person_picker.js') }}"></script>{% endblock %}

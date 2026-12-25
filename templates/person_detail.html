@@ -23,7 +23,7 @@
         {% if person.email or person.city %}
         <p class="text-muted">{% if person.email %}<i class="fas fa-envelope"></i> {{ person.email }}{% endif %}{% if person.email and person.city %} · {% endif %}{{ person.city or '' }}</p>
         {% endif %}
-        {% if person.guid and current_user.is_admin() %}<dl class="detail-facts"><div><dt>Guid</dt><dd>{{ person.guid }}</dd></div></dl>{% endif %}
+        {% if current_user.is_admin() and (person.guid or account) %}<dl class="detail-facts">{% if person.guid %}<div><dt>Guid</dt><dd>{{ person.guid }}</dd></div>{% endif %}{% if account %}<div><dt>Hesap</dt><dd>@{{ account.username }} · {{ user_roles.get(account.role, 'User') }}</dd></div>{% endif %}</dl>{% endif %}
     </div>
     {% with profile_kind="person", record=person %}{% include "_profile_edit.html" %}{% endwith %}
     <a href="javascript:history.back()" class="btn btn-ghost"><i class="fas fa-arrow-left"></i> Geri</a>

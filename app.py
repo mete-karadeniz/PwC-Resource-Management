@@ -670,6 +670,10 @@ def init_planner_schema():
             for name, kind in fields.items():
                 if name not in columns:
                     connection.execute(text(f'ALTER TABLE {table} ADD COLUMN {name} {kind}'))
+        if 'person_id' not in {col['name'] for col in inspect(connection).get_columns('users')}:
+            connection.execute(text('ALTER TABLE users ADD COLUMN person_id INTEGER'))
+        for index in User.__table__.indexes:
+            index.create(connection, checkfirst=True)
         connection.execute(text('INSERT INTO engagement_units (engagement_id, unit, position) SELECT id, category, 0 FROM engagements '
                                 'WHERE id NOT IN (SELECT engagement_id FROM engagement_units)'))
 
@@ -2070,7 +2074,8 @@ def person_detail(person_id):
             eb[b.engagement_id] = {'engagement': db.session.get(Engagement, b.engagement_id), 'bookings': {}}
         eb[b.engagement_id]['bookings'][b.week_start] = b
     wt = {w: sum(e['bookings'][w].hours for e in eb.values() if w in e['bookings']) for w in weeks}
-    return render_template('person_detail.html', person=person, weeks=weeks, eng_bookings=eb, weekly_totals=wt, **plan_grid(weeks))
+    account = User.query.filter_by(person_id=person.id).first() if current_user.is_admin() else None
+    return render_template('person_detail.html', person=person, account=account, weeks=weeks, eng_bookings=eb, weekly_totals=wt, **plan_grid(weeks))
 
 
 @app.route('/search/engagement/<int:engagement_id>')
@@ -2225,10 +2230,12 @@ def admin_settings():
     if not 1900 <= capacity_year <= 2200:
         capacity_year = date.today().year
     month_capacities = {c.month:c.hours for c in MonthlyCapacity.query.filter_by(workspace_id=wid, year=capacity_year).all()}
+    matches = account_matches()
     return render_template('admin_settings.html', capacity_year=capacity_year, month_capacities=month_capacities,
                            units=Unit.query.filter_by(workspace_id=wid).order_by(Unit.sort_order).all(),
                            titles=Title.query.filter_by(workspace_id=wid).order_by(Title.sort_order).all(),
-                           users=User.query.filter_by(workspace_id=wid).order_by(User.role.desc(), User.display_name).all(),
+                           users=User.query.options(db.joinedload(User.person)).filter_by(workspace_id=wid).order_by(User.role.desc(), User.display_name).all(),
+                           person_matches=matches, match_pairs=[[uid, person.id] for uid, person in matches.items()],
                            demand_name=get_demand_page_name(),
                            workspace=current_user.workspace,
                            week_start=AppSettings.get(wid, 'week_start', ''),
@@ -2250,6 +2257,62 @@ def change_user_role(uid):
     u.role = r
     db.session.commit()
     return jsonify({'success': True, 'role': u.role})
+
+
+def account_matches():
+    # Accounts without a person whose e-mail belongs to exactly one free, active person.
+    users = User.query.filter_by(workspace_id=ws_id()).all()
+    taken = {u.person_id for u in users if u.person_id}
+    wanted, people = {}, {}
+    for user in users:
+        if not user.person_id and import_key(user.email):
+            wanted.setdefault(import_key(user.email), []).append(user)
+    if wanted:
+        for person in Person.query.filter(Person.workspace_id == ws_id(), Person.is_active.is_(True), Person.email.isnot(None)):
+            if import_key(person.email) in wanted and person.id not in taken:
+                people.setdefault(import_key(person.email), []).append(person)
+    return {wanted[mail][0].id: found[0] for mail, found in people.items() if len(found) == 1 and len(wanted[mail]) == 1}
+
+
+@app.post('/api/user/<int:uid>/person')
+@admin_required
+def link_user_person(uid):
+    lock_booking_writes()
+    data = request.get_json(silent=True)
+    pid = data.get('person_id', False) if isinstance(data, dict) else False
+    user = User.query.filter_by(id=uid, workspace_id=ws_id()).first()
+    error = None
+    if user is None or not (pid is None or type(pid) is int):
+        error = 'Geçersiz istek.'
+    elif pid is not None:
+        other = User.query.filter(User.person_id == pid, User.id != uid).first()
+        if not Person.query.filter_by(id=pid, workspace_id=ws_id(), is_active=True).first():
+            error = 'Aktif bir kişi seç.'
+        elif other:
+            error = f'Bu kişi zaten @{other.username} hesabına bağlı.'
+    if error:
+        db.session.rollback()
+        return jsonify(success=False, error=error), 400
+    user.person_id = pid
+    db.session.commit()
+    return jsonify(success=True)
+
+
+@app.post('/api/users/link-matches')
+@admin_required
+def link_matching_users():
+    # The page sends the pairs it showed, so only what the admin saw is linked.
+    lock_booking_writes()
+    data = request.get_json(silent=True)
+    shown = data.get('pairs') if isinstance(data, dict) else None
+    current = [[uid, person.id] for uid, person in account_matches().items()]
+    if not isinstance(shown, list) or not shown or any(pair not in current for pair in shown):
+        db.session.rollback()
+        return jsonify(success=False, error='Eşleşmeler değişmiş. Sayfayı yenileyip tekrar dene.'), 409
+    for uid, pid in shown:
+        db.session.get(User, uid).person_id = pid
+    db.session.commit()
+    return jsonify(success=True, linked=len(shown))
 
 
 @app.route('/api/user/<int:uid>', methods=['DELETE'])
@@ -2638,6 +2701,7 @@ def delete_person(pid):
     if not p:
         return jsonify({'success': False}), 404
     record_deletion('Kişi silindi', person=p)
+    User.query.filter_by(person_id=p.id).update({'person_id': None}, synchronize_session=False)
     for column in ENGAGEMENT_ROLES:
         Engagement.query.filter(getattr(Engagement, column) == p.id).update({column: None}, synchronize_session=False)
     db.session.delete(p)
