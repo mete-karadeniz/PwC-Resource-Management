@@ -137,6 +137,12 @@ def get_active_titles():
     return Title.query.filter_by(workspace_id=ws_id(), is_active=True).order_by(Title.sort_order, Title.name).all()
 
 
+@app.template_filter('tr_number')
+def tr_number(value, digits=0):
+    text = f'{value:,.{digits}f}'
+    return text.translate(str.maketrans(',.', '.,')).removesuffix(',0')
+
+
 TR_ALPHABET = {c:i for i,c in enumerate('abcçdefgğhıijklmnoöprsştuüvyz')}
 
 
@@ -1029,7 +1035,7 @@ def save_daily_allocation():
 def grid_scale_context():
     pages = {'merge', 'unit_view', 'availability', 'person_detail', 'engagement_detail'}
     mode = request.args.get('scale', 'week') if request.endpoint in pages else 'week'
-    if mode not in {'year', 'month', 'week', 'day'}:
+    if mode not in {'year', 'month', 'week', 'day', 'free'}:
         mode = 'week'
 
     def daily_grid_data():
@@ -1180,6 +1186,103 @@ def export_planner_excel():
         return jsonify(error='Çıktı oluşturulamadı. Filtreleri daraltıp yeniden dene.'),400
 
 
+DASHBOARD_RANGES = {'4': 'Önümüzdeki 4 hafta', '13': 'Önümüzdeki 13 hafta', '26': 'Önümüzdeki 26 hafta', 'all': 'Tüm plan'}
+
+
+def executive_summary(roster, plan, current, limits):
+    """Everything above the operational tables: one period and one unit filter scope every figure."""
+    period = request.args.get('range', '13')
+    if period not in DASHBOARD_RANGES:
+        period = '13'
+    unit = request.args.get('unit', '')
+    units = get_active_units()
+    if unit not in {u.short_name for u in units}:
+        unit = ''
+    ahead = plan if period == 'all' else [w for w in plan if w >= current][:int(period)]
+    weeks = ahead or plan[-13:]
+    people = [p for p in roster if not unit or unit in p.get_departments()]
+    context = dict(ranges=DASHBOARD_RANGES, period=period, chosen_unit=unit, period_weeks=weeks, exec_data=None, headline=None)
+    if not weeks or not people:
+        return context
+    ids = {p.id for p in people}
+    caps = {w: weekly_limit(w, limits) for w in weeks}
+    load, by_week, by_engagement = {}, {w: dict.fromkeys(BOOKING_TYPES, 0) for w in weeks}, {}
+    for pid, eid, w, kind, hours in scoped_bookings().filter(Booking.hours > 0, Booking.week_start.between(weeks[0], weeks[-1])).with_entities(
+            Booking.person_id, Booking.engagement_id, Booking.week_start, Booking.booking_type, Booking.hours):
+        if pid not in ids or w not in caps:
+            continue
+        load[(pid, w)] = load.get((pid, w), 0) + hours
+        by_week[w][kind] += hours
+        by_engagement[eid] = by_engagement.get(eid, 0) + hours
+    person_cap = sum(caps.values())
+    capacity = person_cap * len(people)
+    booked = sum(sum(kinds.values()) for kinds in by_week.values())
+    final = sum(kinds['final'] for kinds in by_week.values())
+    ratio = lambda part, whole: round(100 * part / whole, 1) if whole else 0
+    hours_of, free_of, over_of, over_weeks = {}, {}, {}, {}
+    for p in people:
+        values = [(load.get((p.id, w), 0), caps[w]) for w in weeks]
+        hours_of[p.id] = sum(h for h, _ in values)
+        free_of[p.id] = sum(max(0, c - h) for h, c in values)
+        over_of[p.id] = sum(max(0, h - c) for h, c in values)
+        over_weeks[p.id] = sum(round(h - c, 2) > 0 for h, c in values)
+    months = list(dict.fromkeys((w.year, w.month) for w in weeks))
+
+    def cells(members):
+        result = []
+        for year, month in months:
+            inside = [w for w in weeks if (w.year, w.month) == (year, month)]
+            cap = len(members) * sum(caps[w] for w in inside)
+            total = sum(load.get((p.id, w), 0) for p in members for w in inside)
+            result.append(dict(value=ratio(total, cap), hours=round(total), cap=round(cap)))
+        return result
+
+    unit_rows = []
+    for u in units:
+        members = [p for p in people if u.short_name in p.get_departments()]
+        if members and (not unit or u.short_name == unit):
+            unit_rows.append(dict(name=u.long_name, short=u.short_name, people=len(members), cells=cells(members),
+                                  value=ratio(sum(hours_of[p.id] for p in members), person_cap * len(members))))
+    ranks = {t.name: t.sort_order for t in get_active_titles()}
+    titles = {}
+    for p in people:
+        titles.setdefault(p.title, []).append(p)
+    title_rows = [dict(name=title, people=len(members), hours=round(sum(hours_of[p.id] for p in members)), cap=round(person_cap * len(members)),
+                       value=ratio(sum(hours_of[p.id] for p in members), person_cap * len(members)))
+                  for title, members in sorted(titles.items(), key=lambda item: (ranks.get(item[0], 999), turkish_sort_key(item[0])))]
+    clients, client_jobs = {}, {}
+    engagements = {e.id: e for e in Engagement.query.filter_by(workspace_id=ws_id())}
+    for eid, hours in by_engagement.items():
+        name = engagements[eid].client or engagements[eid].name
+        clients[name] = clients.get(name, 0) + hours
+        client_jobs[name] = client_jobs.get(name, 0) + 1
+    top_clients = sorted(clients.items(), key=lambda item: (-item[1], turkish_sort_key(item[0])))
+    bands = [('Boşta', lambda r: r == 0), ('%50’nin altında', lambda r: 0 < r < .5), ('%50–85', lambda r: .5 <= r < .85),
+             ('%85–100', lambda r: .85 <= r <= 1.00001), ('%100’ün üstünde', lambda r: r > 1.00001)]
+    fill = {p.id: hours_of[p.id] / person_cap if person_cap else 0 for p in people}
+    spread = [dict(name=name, value=sum(test(fill[p.id]) for p in people)) for name, test in bands]
+    pending = [d for d in StaffingDemand.query.filter_by(workspace_id=ws_id(), status='pending') if not unit or d.engagement.category == unit]
+    got = demand_fill() if pending else {}
+    waiting = [d for d in pending if d.is_named or got.get(d.id, 0) < d.people_count]
+    label = lambda w: f'{w.day} {get_month_label(w)[:3]}'
+    weekly = [dict(week=w.isoformat(), label=label(w), full=f'{w:%d/%m/%Y} haftası', cap=round(caps[w] * len(people)),
+                   **{kind: round(hours) for kind, hours in by_week[w].items()}) for w in weeks]
+    peak = max(weekly, key=lambda row: ratio(sum(row[k] for k in BOOKING_TYPES), row['cap']))
+    busiest = lambda source, count: [dict(id=p.id, name=p.name, title=p.title, value=round(source[p.id]), weeks=over_weeks[p.id]) for p in
+                                     sorted(people, key=lambda p: (-source[p.id], turkish_sort_key(p.name)))[:count] if source[p.id] > 0]
+    context['exec_data'] = dict(weekly=weekly, spread=spread, types=BOOKING_TYPES)
+    context['headline'] = dict(
+        utilization=ratio(booked, capacity), firm=ratio(final, capacity), booked=round(booked), capacity=round(capacity), people=len(people),
+        free=round(sum(free_of.values())), free_people=round(sum(free_of.values()) / person_cap, 1) if person_cap else 0,
+        over_people=sum(1 for p in people if over_weeks[p.id]), over_hours=round(sum(over_of.values())), idle=spread[0]['value'],
+        waiting=len(waiting), peak=dict(label=peak['full'], value=ratio(sum(peak[k] for k in BOOKING_TYPES), peak['cap'])),
+        tentative=ratio(booked - final, booked), top_share=ratio(sum(h for _, h in top_clients[:5]), booked), client_count=len(clients))
+    context.update(months=[f'{get_month_label(date(y, m, 1))[:3]} {y % 100:02d}' for y, m in months], heat=unit_rows, title_rows=title_rows,
+                   clients=[dict(name=name, value=round(hours), share=ratio(hours, booked), jobs=client_jobs[name]) for name, hours in top_clients[:8]],
+                   most_over=busiest(over_of, 6), most_free=busiest(free_of, 6))
+    return context
+
+
 @app.route('/dashboard')
 @login_required
 def dashboard():
@@ -1226,7 +1329,7 @@ def dashboard():
         total_people=len(active_ids),total_engagements=engagement_query.count(),active_engagements=engagement_query.filter_by(status='Active').count(),
         staffed=staffed,planned=planned or 0,ghost=ghost or 0,week_hours=round(sum(h for (_,w),h in loads.items() if w==cw),2),
         week_capacity=round(len(active_ids)*capacities[cw],2),week_missing=round(sum(row['hours'] for row in missing),2),
-        over=over,missing=missing,unit_rows=unit_rows,workload_color=workload_color)
+        over=over,missing=missing,unit_rows=unit_rows,workload_color=workload_color,**executive_summary(roster,weeks,cw,limits))
 
 
 @app.route('/utilization')
@@ -1287,6 +1390,35 @@ def utilization():
 
     return render_template('utilization.html', person_data=person_data,
                            month_info=month_info, capacities=capacities)
+
+
+def fold_text(value):
+    # "ayse" finds "Ayşe"; the dotless ı has no accent to strip, so it is mapped by hand.
+    text = unicodedata.normalize('NFKD', (value or '').translate(str.maketrans({'I': 'i', 'İ': 'i', 'ı': 'i'})).casefold())
+    return ''.join(c for c in text if not unicodedata.combining(c))
+
+
+@app.get('/api/quick-search')
+@login_required
+def quick_search():
+    words = fold_text(request.args.get('q', '')[:100]).split()
+    if not words:
+        return jsonify(success=True, people=[], engagements=[])
+
+    def best(rows, text):
+        found = []
+        for row in rows:
+            haystack = fold_text(text(row))
+            if all(word in haystack for word in words):
+                tokens = haystack.split()
+                found.append((sum(not any(t.startswith(word) for t in tokens) for word in words), turkish_sort_key(row.name), row))
+        return [row for _, _, row in sorted(found, key=lambda item: item[:2])[:7]]
+
+    people = best(db.session.query(Person.id, Person.name, Person.title, Person.is_active).filter_by(workspace_id=ws_id()), lambda r: f'{r.name} {r.title}')
+    engagements = best(db.session.query(Engagement.id, Engagement.name, Engagement.client, Engagement.category).filter_by(workspace_id=ws_id()),
+                       lambda r: f'{r.name} {r.client or ""}')
+    return jsonify(success=True, people=[dict(name=r.name, detail=r.title + ('' if r.is_active else ' · Deaktif'), url=url_for('person_detail', person_id=r.id)) for r in people],
+                   engagements=[dict(name=r.name, detail=' · '.join(filter(None, [r.client, r.category])), url=url_for('engagement_detail', engagement_id=r.id)) for r in engagements])
 
 
 @app.route('/search')

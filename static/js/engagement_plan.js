@@ -8,7 +8,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const key = 'assigned-only:' + location.pathname;
     let revealed = null;
     const showPeople = byId('plan-show-people');
-    const scale = document.querySelector('[data-grid-scale]').value;
+    const free = document.querySelector('[data-grid-scale]').value === 'free', scale = free ? 'week' : document.querySelector('[data-grid-scale]').value;
     const currentWeek = document.querySelector('[data-grid-scale]').dataset.currentWeek;
     const preference = 'show-people:' + location.pathname;
     const tables = [...new Set(rows.map(row => row.closest('table')))];
@@ -45,7 +45,7 @@ document.addEventListener('DOMContentLoaded', () => {
         for (const period of periods) {
             const k=period.key;
             const label=scale==='year'?k:scale==='month'?names[Number(k.slice(5))-1]+' '+k.slice(0,4):k.slice(8,10)+'/'+k.slice(5,7);
-            const heading=add(dateRow,'th',showMonths?'week-cell':'month-cell',label); heading.scope='col';
+            const heading=add(dateRow,'th',showMonths?'week-cell':'month-cell',label); heading.scope='col'; if(free)heading.dataset.week=k;
             if (scale==='day') { heading.classList.add('planner-total-day'); heading.textContent=''; const strip=add(heading,'span','day-header-row'); ['Pzt','Sal','Çar','Per','Cum'].forEach((d,i)=>{const item=add(strip,'span','day-header-item');add(item,'span','day-name',d);add(item,'span','day-date',daily[k]?.days[i] || '');}); }
             if (period.indices.some(i=>weeks[i]===currentWeek)) { heading.classList.add('planner-current-week'); heading.setAttribute('aria-current','date'); heading.title='Bu haftayı içerir'; }
         }
@@ -77,7 +77,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             periods.forEach(({indices},i)=>{
                 const td=add(tr,'td','gantt-cell');
-                const hours=indices.reduce((n,j)=>n+values[j].hours,0); sum[i]+=hours;
+                const hours=indices.reduce((n,j)=>n+values[j].hours,0); sum[i]+=hours; if(free){td.dataset.week=periods[i].key;td.dataset.hours=hours;}
                 if (scale==='day') {
                     td.classList.add('planner-total-day');
                     const {days}=values[indices[0]], left=Math.round((hours-days.reduce((a,b)=>a+b,0))*100)/100;
@@ -89,7 +89,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         sum.forEach(h=>add(totals,'th','week-total-cell'+(h?' has-hours':''),h?formatHours(h):''));
         if(!used) add(add(body,'tr'),'td','grid-scale-empty','Gösterilecek engagement yok.').colSpan=periods.length+1;
-        const x=host.scrollLeft,y=host.scrollTop; host.replaceChildren(table); window.addColumnTools?.(table); host.scrollLeft=x;host.scrollTop=y;
+        const x=host.scrollLeft,y=host.scrollTop; host.replaceChildren(table); window.addColumnTools?.(table); if(free)window.freeColumns?.(table); host.scrollLeft=x;host.scrollTop=y;
     }
     function refreshTotals() {
         if (showPeople.checked) return;
@@ -131,6 +131,16 @@ document.addEventListener('DOMContentLoaded', () => {
     for(const [k,choices] of Object.entries(multipicks)){
         const node=fields.get(k),input=field(node);mountPlanMulti(input,choices,node.dataset.label);
     }
+    // Someone was added, replaced or undone: point the filters at the new rows of those engagements.
+    window.replacePlanRows=pairs=>{
+        for(const [old,next] of pairs){
+            const id=next.querySelector('[data-plan-id]').dataset.planId, entry=next.querySelector('[data-plan-engagement]'), fresh=[...next.querySelectorAll('[data-plan-id]')];
+            rows.splice(rows.findIndex(row=>row.dataset.planId===id),groups.get(id).rows.length,...fresh);
+            entries.splice(entries.indexOf(catalog.get(id)),1,entry); catalog.set(id,entry); groups.set(id,{rows:fresh,cell:entry.closest('.engagement-cell')});
+        }
+        multipicks.person.splice(0,multipicks.person.length,...planOptions(rows.map(row=>[row.querySelector('[data-person-id]')?.dataset.personId,row.dataset.planPerson])));
+        window.syncReplaceTriggers?.(); filter();
+    };
     const matchesChoice=(key,value)=>{const selected=planSelection(field(fields.get(key)));return !selected.length||selected.includes(value);};
     function filter() {
         const v=Object.fromEntries([...fields].map(([k,node])=>[k,normalize(field(node).value)]));

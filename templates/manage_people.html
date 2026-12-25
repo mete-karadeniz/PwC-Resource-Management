@@ -87,7 +87,7 @@ document.getElementById('add-person-form').addEventListener('submit', function(e
     var depts = [];
     var checks = document.querySelectorAll('input[name="departments"]:checked');
     for (var i = 0; i < checks.length; i++) depts.push(checks[i].value);
-    if (!depts.length) { alert('En az bir ünite seçin!'); return; }
+    if (!depts.length) { showToast('En az bir ünite seç.'); return; }
     fetch('/api/person', {
         method: 'POST', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({
@@ -139,8 +139,8 @@ function toggleInactiveFilter() {
 }
 document.addEventListener('DOMContentLoaded', toggleInactiveFilter);
 
-function deletePerson(id) {
-    if (!confirm('Silinsin mi?')) return;
+async function deletePerson(id) {
+    if (!await askConfirm('Kişi, bütün booking’leriyle birlikte silinecek. Bu işlem geri alınamaz.', {ok:'Sil', danger:true})) return;
     fetch('/api/person/' + id, { method: 'DELETE' })
     .then(function(r){ return r.json(); }).then(function(res){
         if (res.success) { document.getElementById('person-item-' + id).remove(); showToast('Silindi ✓'); }

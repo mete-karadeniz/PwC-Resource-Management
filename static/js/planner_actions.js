@@ -12,28 +12,12 @@ function showBookingUndo(token, label = 'Kaydedildi.') {
         try {
             await api('/api/booking/undo', {token});
             clearTimeout(timer); bar.remove();
-            rememberExpandedDays(); refreshGrid();
+            await refreshAfterChange('Geri alındı.');
         } catch (err) { message.textContent = err.message; }
     });
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-    const search = byId('quick-search-toggle'), searchForm = byId('quick-search-form');
-    function isSearchOpen() { return search.getAttribute('aria-expanded') === 'true'; }
-    function setSearch(open, refocus = false) {
-        search.setAttribute('aria-expanded', String(open)); searchForm.hidden = !open;
-        if (open) byId('quick-search').focus({preventScroll:true});
-        else if (refocus) search.focus({preventScroll:true});
-    }
-    search?.addEventListener('click', () => setSearch(!isSearchOpen()));
-    document.addEventListener('keydown', event => {
-        if (!search) return;
-        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); setSearch(true); }
-        if (event.key === 'Escape' && isSearchOpen()) setSearch(false, true);
-    });
-    document.addEventListener('pointerdown', event => {
-        if (search && isSearchOpen() && !event.target.closest('.quick-search-wrap')) setSearch(false);
-    });
     function bindPopup(anchorId, popupId) {
         const anchor = byId(anchorId), popup = byId(popupId);
         if (!anchor || !popup) return;

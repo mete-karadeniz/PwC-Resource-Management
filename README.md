@@ -168,6 +168,11 @@ Jobly → Birleştir (Ctrl/Cmd + sağ tık): seçilen haftadan sola ve sağa uza
 - **Talep Oluştur (Planner ve üstü):** Yeni kişi/saat, saat veya süre değişikliği, kişi değişikliği ve bırakma talebi. Talep planı değiştirmez, kapasiteye sayılmaz.
 - **Gelen Talepler (Resourcer ve Admin):** Kişi, hafta ve saatler değiştirilerek onaylanabilir; red için neden gerekir. Onay geri alınırsa talep yeniden bekler. Günlük dağılım yeni haftalık saate sığmıyorsa o haftada temizlenir. Kişisi belli olmayan talep, atanan kişilerin o dönemdeki booking'inden dolar.
 - **Geçmiş (Resourcer ve Admin):** Booking değişikliklerini kullanıcı, zaman ve eski/yeni değerle kalıcı olarak saklar. Bu sürümden önceki değişiklikler görünmez.
+- **Dashboard:** Dönem ve ünite filtresi üstteki bütün rakam ve grafikleri birlikte değiştirir. Doluluk = planlanan saat / aktif kişilerin kapasitesi; Ghost ve Stok dahildir, Final payı ayrıca yazar. Grafik renkleri tema paletinden bağımsızdır.
+- **Free ölçeği:** Yıl, ay ve hafta başlıkları tek tek açılıp kapanır. Haftalar pazartesi gününün ayına yazılır. Açık haftalar Haftalık'taki gibi düzenlenir; açık dönemler bu tarayıcıda hatırlanır.
+- **Ctrl+K:** Kişi, engagement ve sayfa arar; Türkçe harf yazmak gerekmez.
+- Kişi ekleme, geri alma ve talep kararları sayfayı yenilemeden işlenir. Günlük, Aylık ve Yıllık ölçekte ya da günleri açık haftada sayfa yenilenir.
+- Yazı tipi ve ikonlar `static/vendor` içindedir, uygulama internet erişimi istemez.
 - Haftalık saat ve günlere dağıtma, ekranda görülen değer bu arada değiştiyse kaydedilmez; kimin değiştirdiği gösterilir.
 - Tablolar pencere yüksekliğine uyar. Kişi, Engagement ve Title sütunları başlığın sağ kenarından sürüklenir; genişlik bu tarayıcıda saklanır.
 - İlk açılışta `staffing_demands`, `demand_weeks`, `demand_assignments` ve `booking_audit` tabloları eklenir; mevcut kayıtlar değişmez. Testler: `DATABASE_URL=sqlite://` ile `tests/test_release.py`, `tests/test_staffing.py` ve `tests/test_requests.py`.

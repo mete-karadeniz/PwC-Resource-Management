@@ -1,6 +1,6 @@
 <span class="grid-scale-wrap">
 <select class="planner-field grid-scale-control" aria-label="Plan zaman ölçeği" data-grid-scale data-current-week="{{ grid_current_week }}">
-{% for value, label in [('year','Yıllık'),('month','Aylık'),('week','Haftalık'),('day','Günlük')] %}<option value="{{ value }}" {% if grid_scale == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+{% for value, label in [('year','Yıllık'),('month','Aylık'),('week','Haftalık'),('day','Günlük'),('free','Free')] %}<option value="{{ value }}" {% if grid_scale == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
 </select>
-<span class="grid-scale-spinner" aria-hidden="true"></span><span class="planner-sr-status" role="status" data-scale-status></span>
+{% if grid_scale == 'free' %}<span class="free-tools"><button type="button" class="btn btn-outline btn-sm" data-free-all="open" title="Bütün yıl ve ayları aç">Tümünü aç</button><button type="button" class="btn btn-outline btn-sm" data-free-all="close" title="Bütün ayları kapat">Tümünü kapat</button></span>{% endif %}<span class="grid-scale-spinner" aria-hidden="true"></span><span class="planner-sr-status" role="status" data-scale-status></span>
 </span>

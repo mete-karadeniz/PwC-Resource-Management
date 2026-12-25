@@ -61,7 +61,7 @@
                     {% for w in weeks %}
                     <th class="week-total-cell {% if weekly_totals[w] > 0 %}has-hours{% endif %} {% if weekly_totals[w] > grid_caps[w] %}over-capacity{% endif %}"
                         data-week="{{ w.strftime('%Y-%m-%d') }}">
-                        {% if weekly_totals[w] > 0 %}{{ weekly_totals[w]|int }}{% endif %}
+                        {% if weekly_totals[w] > 0 %}{{ weekly_totals[w]|int|tr_number }}{% endif %}
                     </th>
                     {% endfor %}
                 </tr>
@@ -89,7 +89,7 @@
                             data-engagement-id="{{ eng_data.engagement.id }}"
                             data-week="{{ w.strftime('%Y-%m-%d') }}"
                             data-hours="{{ b.hours if b else 0 }}" data-booking-type="{{ b.booking_type if b else 'final' }}" data-booking-note="{{ b.note or '' if b else '' }}"{% if b and b.hours > 0 and (b.note or b.booking_type != 'final') %} title="{{ booking_type_labels[b.booking_type] }}{% if b.note %} · Booking notu var{% endif %}"{% endif %}>
-                            {% if b and b.hours > 0 %}{{ "%g"|format(b.hours) }}{% endif %}
+                            {% if b and b.hours > 0 %}{{ ("%g"|format(b.hours))|replace(".", ",") }}{% endif %}
                         </td>
                     {% endfor %}
                 </tr>

@@ -101,7 +101,7 @@
             select.disabled=pending;
             wrap.querySelector('[data-scale-status]').textContent=pending ? 'Plan görünümü yükleniyor…' : '';
         };
-        window.addEventListener('pageshow', e => { if (e.persisted) { select.value=initial; setPending(false); } });
+        window.addEventListener('pageshow', e => { if (e.persisted) { select.value=initial; setPending(false); document.body.classList.remove('scale-preparing'); } });
         select.addEventListener('change',()=>{
             const next=select.value;
             if (dailyDirty.size || dailySaving || saving || assignSaving) { select.value=initial; showToast('Önce açık booking değişikliklerini bitir.'); return; }
@@ -109,13 +109,14 @@
             if (next==='week') url.searchParams.delete('scale'); else url.searchParams.set('scale',next);
             url.searchParams.delete('period'); url.searchParams.delete('on');
             setPending(true); planFilters.carry();
+            document.body.style.setProperty('--scale-label', `'${select.selectedOptions[0].textContent} görünüm hazırlanıyor…'`); document.body.classList.add('scale-preparing');
             requestAnimationFrame(() => requestAnimationFrame(() => location.assign(url.href)));
         });
         if (initial==='week') return;
         // This runs after the original filter listeners were registered; do not let them jump to a hidden grid.
         const jobly=byId('team-view-mode');
         if (jobly) jobly.querySelector('option[value=jobly]').disabled=true;
-        if (initial==='day') return;
+        if (initial==='day' || initial==='free') return;
         const grids=[...document.querySelectorAll('.gantt-table')].filter(t=>!t.classList.contains('engagement-total-grid')).map(t=>buildGrid(t,initial)).filter(Boolean);
         document.body.classList.add('grid-scale-summary-mode');
     });

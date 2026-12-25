@@ -11,7 +11,7 @@
  {% elif page == 'admin_settings' %}<p>Workspace, kullanıcılar, üniteler, unvanlar ve kapasite ayarlarını yönet. Tema, arayüz ölçeği ve format tercihi sol alttaki kişisel ayarlardadır.</p>
  {% elif page == 'manage_engagements' %}<p>Engagement oluştur, ayrıntılarını aç veya CSV şablonuyla toplu yükle. Planlama için Engagement Planı’nı kullan.</p>
  {% elif page == 'manage_people' %}<p>Kişi ekle, unvan ve ünite bilgilerini incele veya CSV ile toplu yükle. Booking saatleri planlama ekranlarından yönetilir.</p>
- {% elif page == 'dashboard' %}<p>Aktif kişi ve engagement sayılarını, bu haftanın planlanan yükünü ve haftalık eğilimi gör.</p>
+ {% elif page == 'dashboard' %}<p>Seçtiğin dönem ve ünite için doluluk, boş kapasite ve aşımı özetler; iki filtre üstteki bütün rakamları birlikte değiştirir. Doluluk Ghost ve Stok dahildir, kesin olan kısım ayrıca yazar. Bu haftanın günlük işleri en altta, operasyon detayındadır.</p>
  {% elif page == 'search' %}<p>İsim veya unvanla kişi; engagement adı veya müşteri adıyla iş ara. Sonuca tıklayarak detayını aç.</p>
  <p><strong>Uygun kişi bul</strong>, seçtiğin dönemde yeri olanları sıralar: önce her haftaya sığanlar, sonra ortalama boş saati çok olanlar. Ghost dahil bütün booking’ler dolu sayılır. Bir iş seçersen kişiyi listeden atayabilirsin.</p>
  {% elif page == 'demands' %}<p>Planner’ların talepleri. <strong>İncele</strong> ile istenen saatleri kişinin güncel yüküyle karşılaştır, gerekirse değiştir ve onayla. Onaya kadar plan değişmez; onayı geri alırsan talep yeniden bekleyenlere döner.</p><p>Kişisi belli olmayan taleplerde <strong>Kişi bul</strong> ile atama yaparsın.</p>
@@ -21,10 +21,11 @@
  {% elif page == 'bulk_import' %}<p>CSV yükleme sırasında bildirilen satırları kontrol et ve düzelttikten sonra tekrar yükle.</p>
  {% else %}<p>Bu ekranı incelemek veya başka bir planlama kaydını bulmak için üstteki hızlı aramayı kullan.</p>{% endif %}
  {% if page in ('merge','unit_view','availability','person_detail','engagement_detail') %}<p>Kişi, Engagement ve Title sütunlarını başlığın sağ kenarından sürükleyerek genişletebilirsin. Çift tıklama eski genişliğe döndürür.</p>{% endif %}
+ {% if page in ('merge','unit_view','availability','person_detail','engagement_detail') %}<p><strong>Free</strong> ölçeğinde yıl, ay ve hafta başlıklarına tıklayarak yalnızca istediğin dönemleri açarsın. Açık haftalar Haftalık’taki gibi düzenlenir; seçimin bu tarayıcıda hatırlanır.</p>{% endif %}
  {% if page in ('merge','unit_view','availability') %}<p><strong>İçi boş sol üst halka:</strong> Günlere dağıtılmamış saat. <strong>Sağ üst dolu nokta:</strong> Booking notu.</p>{% if page != 'availability' %}<p>Filtre ikonundan planı daralt; <strong>+</strong> ile sık kullandığın filtreleri sabitle.</p>{% endif %}<p>Excel düğmesi mevcut görünümü ve onu besleyen booking kayıtlarını iki sayfaya aktarır.</p>{% endif %}
  {% if plan_type_filter_on %}<p>Görünen booking’ler düzenlenebilir. Gizli booking’lerin üzerine yazılmaz.</p>{% endif %}
  <h3>Kısayollar</h3><ul>
-  <li><kbd>Ctrl</kbd>/<kbd>Cmd</kbd> + <kbd>K</kbd> · Hızlı aramayı aç</li>
+  <li><kbd>Ctrl</kbd>/<kbd>Cmd</kbd> + <kbd>K</kbd> · Hızlı arama: kişi, engagement veya sayfa yaz, <kbd>↑</kbd> <kbd>↓</kbd> ile seç, <kbd>Enter</kbd> ile git</li>
   <li><kbd>Esc</kbd> · Açık pencereyi kapat</li>
  {% if current_user.can_edit_plan() and not plan_type_filter_on and page in ('merge','unit_view','engagement_detail') %}
   <li><kbd>Ctrl</kbd>/<kbd>Cmd</kbd> + sol tık · Kaynak haftayı seç · Ctrl/Cmd + sağ tık veya sağ tuşla sürükle · Yapıştır</li>

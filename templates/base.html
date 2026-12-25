@@ -5,16 +5,18 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}Resource Planner{% endblock %}</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+    <link rel="stylesheet" href="{{ url_for('static', filename='vendor/inter/inter.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='vendor/fontawesome/css/fontawesome.min.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='vendor/fontawesome/css/solid.min.css') }}">
     <link id="app-favicon" rel="icon" href="{{ url_for('static', filename='img/pwc-mark.svg') }}"
           data-light="{{ url_for('static', filename='img/pwc_logo_light.png') }}"
           data-dark="{{ url_for('static', filename='img/pwc_logo_night.png') }}">
     <script src="{{ url_for('static', filename='js/theme_brand.js') }}"></script>
     <script src="{{ url_for('static', filename='js/interface_scale.js') }}"></script>
 </head>
-<body>
+{% set scale_names = {'year':'Yıllık','month':'Aylık','day':'Günlük','free':'Free'} %}<body{% if grid_scale in scale_names %} class="scale-preparing" style="--scale-label:'{{ scale_names[grid_scale] }} görünüm hazırlanıyor…'"{% endif %}>
     <aside class="sidebar" id="sidebar">
+        <script>try { if (innerWidth > 768 && localStorage.getItem('planner.sidebar') === 'collapsed') document.getElementById('sidebar').classList.add('collapsed'); } catch (_) {}</script>
         <div class="sidebar-header">
             <div class="logo">
                 <img id="app-brand-mark" class="app-brand-mark" src="{{ url_for('static', filename='img/pwc-mark.svg') }}" alt="PwC" width="36" height="27">
@@ -122,10 +124,7 @@
                 {% if request.endpoint in ('merge','unit_view','availability') %}<button type="button" id="plan-export" class="btn btn-outline btn-sm" title="Excel’e aktar" aria-label="Excel’e aktar" data-url="{{ url_for('export_planner_excel') }}" data-plan="{{ request.endpoint }}" data-unit="{{ (request.view_args or {}).get('short_name','') }}"><i class="fas fa-file-excel" aria-hidden="true"></i></button>{% endif %}
                 <button type="button" class="btn btn-outline btn-sm" id="page-info-toggle" aria-label="Sayfa bilgisi ve kısayollar" title="Sayfa bilgisi ve kısayollar" aria-haspopup="dialog" aria-expanded="false" aria-controls="page-info-popup"><i class="fas fa-info" aria-hidden="true"></i></button>
                 <div class="quick-search-wrap">
-                    <form class="quick-search-mask" id="quick-search-form" action="{{ url_for('search') }}" hidden>
-                        <input type="search" class="planner-field" placeholder="Hızlı arama…" aria-label="Hızlı arama" name="q" id="quick-search">
-                    </form>
-                    <button type="button" class="btn btn-outline btn-sm" id="quick-search-toggle" aria-expanded="false" aria-controls="quick-search-form" aria-label="Hızlı aramayı aç"><i class="fas fa-search" aria-hidden="true"></i></button>
+                    <button type="button" class="btn btn-outline btn-sm" id="quick-search-toggle" aria-haspopup="dialog" aria-label="Hızlı aramayı aç" title="Hızlı arama (Ctrl+K)"><i class="fas fa-search" aria-hidden="true"></i></button>
                 </div>
                 </div>
             </div>
@@ -148,6 +147,10 @@
 
     {% include "_page_info.html" %}
     {% include "_personal_settings.html" %}
+    <dialog id="quick-palette" class="palette" aria-label="Hızlı arama" data-url="{{ url_for('quick_search') }}" data-search="{{ url_for('search') }}">
+        <div class="palette-input"><i class="fas fa-search" aria-hidden="true"></i><input type="text" id="quick-search" placeholder="Kişi, engagement veya sayfa ara…" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="quick-results" aria-label="Kişi, engagement veya sayfa ara"><kbd>Esc</kbd></div>
+        <div id="quick-results" class="palette-results" role="listbox"></div>
+    </dialog>
     <div class="cell-popup" id="cell-popup">
         <div class="cell-popup-header">
             <span id="cell-popup-title">Hücre Düzenle</span>
@@ -196,6 +199,7 @@
     </script>
     <script src="{{ url_for('static', filename='js/main.js') }}"></script>
     <script src="{{ url_for('static', filename='js/planner_actions.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/ui.js') }}"></script>
     <script src="{{ url_for('static', filename='js/plan_preferences.js') }}"></script>
     <script src="{{ url_for('static', filename='js/multi_filter.js') }}"></script>
     <script src="{{ url_for('static', filename='js/page_info.js') }}"></script>
@@ -203,6 +207,7 @@
     {% if request.endpoint in ('availability','merge','unit_view','person_detail','engagement_detail') %}
     {% if grid_scale == 'day' %}<script type="application/json" id="grid-daily-data">{{ daily_grid_data()|tojson }}</script>{% endif %}
     <script src="{{ url_for('static', filename='js/grid_scale.js') }}"></script>
+    {% if grid_scale == 'free' %}<script src="{{ url_for('static', filename='js/free_scale.js') }}"></script>{% endif %}
     <script src="{{ url_for('static', filename='js/page_layout.js') }}"></script>
     {% endif %}
     {% block extra_js %}{% endblock %}
