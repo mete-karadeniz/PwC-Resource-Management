@@ -19,6 +19,7 @@
     </div>
 </div>
 
+{% with has_work=data %}{% include "_own_work_note.html" %}{% endwith %}
 <div class="gantt-outer">
     <div class="gantt-table-container">
         <table class="gantt-table{% if data %} plan-chunks{% endif %}">

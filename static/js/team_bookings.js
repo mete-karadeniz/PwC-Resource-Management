@@ -132,7 +132,34 @@ document.addEventListener('DOMContentLoaded',()=>{
         for(let cut=lo+1;cut<=hi;cut++) if(at(cut).split)return {eid,span:[i,i],lo,hi};
         return null;
     }
+    const tools=byId('tb-tools'), scopes=[...tools.querySelectorAll('[name=tb-scope]')];
+    // The block (or only the clicked week) that delete and spread work on.
+    function toolTarget(){
+        if(ctx?.edge==null||!ctx.ready)return null;
+        const eid=job.value||ctx.clickedJob, span=eid&&range(ctx.pid,ctx.i,eid);
+        if(!span)return null;
+        const [lo,hi]=scopes[1].checked?[ctx.i,ctx.i]:span;
+        return {eid,span,rows:weeks.slice(lo,hi+1).map((week,k)=>{const b=records.get(ctx.pid)[lo+k].find(item=>item.id===eid);return {person_id:Number(ctx.pid),engagement_id:Number(eid),week_start:week,expected:{hours:b.hours,booking_type:b.type,note:b.note||null}};})};
+    }
+    function updateTools(){
+        const target=toolTarget(); tools.hidden=!target; if(!target)return;
+        const length=target.span[1]-target.span[0]+1;
+        byId('tb-tools-job').textContent=records.get(ctx.pid)[ctx.i].find(item=>item.id===target.eid).name;
+        tools.querySelector('.tb-scope').hidden=length===1; byId('tb-scope-block').textContent=`Tüm blok · ${length} hafta`;
+        byId('tb-delete-label').textContent=target.rows.length>1?`${target.rows.length} haftayı sil`:'Sil';
+    }
+    tools.addEventListener('change',updateTools);
+    tools.addEventListener('click',async ev=>{
+        const button=ev.target.closest('[data-tb-action]'), target=button&&toolTarget();
+        if(!target||busy||blocked())return;
+        if(target.rows.length>100){showToast('Bir işlemde en fazla 100 hafta seçilebilir.');return;}
+        busy=true; for(const b of tools.querySelectorAll('button'))b.disabled=true;
+        try{await runBookingAction(button.dataset.tbAction,target.rows);busy=false;close();}
+        catch(err){busy=false;close();showToast(err.message,5000);}
+        finally{busy=false;for(const b of tools.querySelectorAll('button'))b.disabled=false;}
+    });
     function updateChoice(){
+        updateTools();
         const target = splitTarget(), hint=byId('tb-split-hint');
         const showSplit=ctx?.edge != null;
         split.hidden=!showSplit; split.disabled=!target;
@@ -149,7 +176,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     }
     async function openMenu(anchor,pid,i,eid,edge=null){
         if(busy||blocked()){showToast('Önce açık booking değişikliklerini bitir.');return;}
-        closeCellPopup(); read(); const id=++seq; confirm=null;ctx={anchor,pid,i,edge,clickedJob:eid,ready:false};
+        closeCellPopup(); read(); scopes[0].checked=true; const id=++seq; confirm=null;ctx={anchor,pid,i,edge,clickedJob:eid,ready:false};
         jobField.hidden=false; job.disabled=true;
         const placeholder=new Option('Engagement seç…','',true,true); placeholder.disabled=true;
         job.replaceChildren(placeholder);jobName.hidden=true;jobName.textContent='';job.title='';
@@ -176,7 +203,7 @@ document.addEventListener('DOMContentLoaded',()=>{
                 token=result.preview_token;
                 const excess=result.rows.filter(row=>row.over);
                 if(excess.length){
-                    confirm={payload,anchor,token};ctx={anchor};jobField.hidden=true;split.hidden=join.hidden=true;byId('tb-split-hint').hidden=true;preview.replaceChildren();
+                    confirm={payload,anchor,token};ctx={anchor};jobField.hidden=true;split.hidden=join.hidden=tools.hidden=true;byId('tb-split-hint').hidden=true;preview.replaceChildren();
                     status.textContent='Kapasite aşımı var. Yine de kaydedilsin mi?';
                     for(const row of excess)add(preview,'p','load-red',`${row.week} · ${row.person}: ${formatHours(row.projected)} / ${formatHours(row.capacity)} sa`);
                     next.textContent='Onayla ve kaydet';positionCellPopup(popup,anchor);next.disabled=false;next.focus({preventScroll:true});return;

@@ -53,9 +53,9 @@
             </a>
             {% endif %}
 
-            {% if active_units %}
+            {% if my_units %}
             <div class="nav-divider">{{ unit_label_plural }}</div>
-            {% for unit in active_units %}
+            {% for unit in my_units %}
             <a href="{{ url_for('unit_view', short_name=unit.short_name) }}"
                class="nav-item {% if request.endpoint == 'unit_view' and request.view_args.get('short_name') == unit.short_name %}active{% endif %}">
                 <i class="{{ unit.icon }}"></i>
@@ -160,15 +160,21 @@
             <label id="cell-hours-label" for="cell-hours">Haftalık booking saati</label>
             <input type="number" id="cell-hours" min="0" max="168" step="0.01" value="0" oninput="renderWorkload()">
             {% if request.endpoint in ('merge','unit_view') %}<div id="grid-split-actions" class="cell-popup-actions" hidden>
-                <button type="button" class="btn btn-outline btn-sm" data-grid-split="even">Eşit böl</button>
-                <button type="button" class="btn btn-outline btn-sm" data-grid-split="sequential">Sırayla böl</button>
+                <button type="button" class="btn btn-outline btn-sm" data-grid-split="even">Eşit dağıt</button>
+                <button type="button" class="btn btn-outline btn-sm" data-grid-split="sequential">Sırayla dağıt</button>
             </div>{% endif %}
+            <div id="cell-booking-tools" class="booking-tools" hidden>
+                <span>Günlere</span>
+                <button type="button" class="btn btn-outline btn-sm" data-booking-action="even" title="Haftalık saati Pzt–Cum günlerine eşit böler">Eşit dağıt</button>
+                <button type="button" class="btn btn-outline btn-sm" data-booking-action="sequential" title="Pazartesiden başlayarak her günü kapasitesine kadar doldurur">Sırayla dağıt</button>
+                <button type="button" class="btn btn-outline btn-sm booking-delete" data-booking-action="delete" data-hold="Booking silinir; hemen ardından geri alabilirsin." data-hold-ms="650"><i class="fas fa-trash-alt" aria-hidden="true"></i> <span id="cell-delete-label">Sil</span></button>
+            </div>
             <div id="booking-workload" class="booking-workload" aria-live="polite"></div>
             <label for="cell-booking-note">Booking notu <small>(isteğe bağlı · haftaya ait)</small></label>
             <textarea id="cell-booking-note" maxlength="200" rows="2" placeholder="Kısa not ekle…"></textarea>
             <div class="cell-popup-actions">
                 <button id="cell-save" onclick="saveCellEdit()" class="btn btn-primary btn-sm">Kaydet</button>
-                <button id="cell-clear" onclick="clearCell()" class="btn btn-outline btn-sm">Temizle</button>
+                <button id="cell-clear" onclick="clearCell()" class="btn btn-outline btn-sm" hidden>Temizle</button>
                 <select id="cell-booking-type" class="planner-field" aria-label="Booking tipi"><option value="keep" hidden>Tipi koru</option><option value="final">Final</option><option value="ghost">Ghost</option><option value="stock">Stok</option></select>
             </div>
         </div>

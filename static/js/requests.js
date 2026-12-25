@@ -162,7 +162,6 @@ document.addEventListener('DOMContentLoaded', () => {
         const card = button.closest('[data-demand]');
         if (button.dataset.demandAction) {
             const action = button.dataset.demandAction;
-            if (action === 'delete' && !await askConfirm('Talep kaydı kalıcı olarak silinecek. Plandaki booking’ler değişmez.', {ok:'Sil', danger:true})) return;
             button.disabled = true;
             try { await api(`/api/demand/${card.dataset.demand}/${action}`, {}); await renew({delete:'Talep silindi.', withdraw:'Talep geri çekildi.', reopen:'Talep yeniden açıldı.'}[action]); }
             catch (error) { showToast(error.message, 5000); button.disabled = false; }

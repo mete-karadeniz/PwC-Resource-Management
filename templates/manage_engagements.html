@@ -76,7 +76,7 @@
                     </div>
                     <div class="manage-item-actions">
                         <a href="{{ url_for('engagement_detail', engagement_id=eng.id) }}" class="action-btn" title="Detay"><i class="fas fa-external-link-alt"></i></a>
-                        <button class="action-btn action-delete" onclick="deleteEngagement({{ eng.id }})"><i class="fas fa-trash-alt"></i></button>
+                        <button class="action-btn action-delete" onclick="deleteEngagement({{ eng.id }})" aria-label="Sil" data-hold="Engagement, bütün booking ve talepleriyle birlikte silinir. Geri alınamaz." data-hold-ms="1100"><i class="fas fa-trash-alt"></i></button>
                     </div>
                 </div>
                 <div class="manage-item-assign">{% include "_assign_button.html" %}</div>
@@ -110,8 +110,7 @@ document.getElementById('add-engagement-form').addEventListener('submit', functi
 });
 
 
-async function deleteEngagement(id) {
-    if (!await askConfirm('Engagement, bütün booking ve talepleriyle birlikte silinecek. Bu işlem geri alınamaz.', {ok:'Sil', danger:true})) return;
+function deleteEngagement(id) {
     fetch('/api/engagement/' + id, { method: 'DELETE' })
     .then(r => r.json()).then(res => {
         if (res.success) { document.querySelectorAll(`[data-eng-item="${id}"]`).forEach(item => item.remove()); showToast('Silindi ✓'); }

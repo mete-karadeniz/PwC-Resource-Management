@@ -12,6 +12,10 @@ with app.app_context():
  for uid,role in enumerate(['admin','resourcer','planner','planner','user'],1): db.session.add(User(id=uid,username=f'u{uid}',password=generate_password_hash('test-only'),display_name=f'U{uid}',role=role,workspace_id=1))
  for pid,name in enumerate(['Ada','Bora','Can','Derya'],1): db.session.add(Person(id=pid,workspace_id=1,name=name,title='Senior'))
  db.session.add(Person(id=90,workspace_id=2,name='Outsider',title='Senior'))
+ # Planners see only engagements they lead or manage. These two people are inactive, so they stay out of every list.
+ db.session.add_all([Person(id=80,workspace_id=1,name='Pm',title='Senior',is_active=False),Person(id=81,workspace_id=1,name='Pl',title='Senior',is_active=False),Person(id=82,workspace_id=1,name='Rs',title='Senior',is_active=False),PersonDepartment(person_id=82,department='FS')]);db.session.flush()
+ db.session.get(User,2).person_id=82 # Resourcers work with the units of their person.
+ db.session.get(User,3).person_id,db.session.get(User,4).person_id=80,81;db.session.get(User,5).person_id=1;db.session.get(Engagement,1).manager2_id,db.session.get(Engagement,1).leader_id=80,81
  for w in W[:4]: db.session.add(Booking(person_id=1,engagement_id=1,week_start=w,hours=24,booking_type='ghost',note='saha',daily_allocations=[DailyAllocation(day=w,hours=8),DailyAllocation(day=w+timedelta(days=1),hours=8)]))
  db.session.add(Booking(person_id=2,engagement_id=2,week_start=W[0],hours=30));db.session.commit()
  AppSettings.set(1,'week_start',W[0].isoformat());AppSettings.set(1,'week_end',W[-1].isoformat())
@@ -90,6 +94,7 @@ did=ok(plan,'/api/demand',dict(new,person_id=4,note='<script>x</script>'))['id']
 page=doc(res,'/demands');card=page.select_one(f'.req-card[data-demand="{did}"]');assert 'Derya' in card.text and not card.select('script')
 ok(res,f'/api/demand/{did}/approve',give(did,{0:0},q='?person=3&start='+iso[5]+'&weeks=2'));bad(plan,f'/api/demand/{did}/delete',{},403);bad(res,f'/api/demand/{did}/delete',{},403);ok(admin,f'/api/demand/{did}/delete',{})
 assert 'Talep onayı' in doc(res,'/history').text and doc(plan,'/search?tab=find').select_one('.staff-form')
+with app.app_context(): db.session.get(User,5).person_id=Booking.query.filter(Booking.engagement_id==1,Booking.hours>0).first().person_id;db.session.commit()
 for c in (admin,res,plan,user):
  for path in ['/merge','/unit/FS','/availability','/dashboard','/search/person/2','/search/engagement/1','/search?tab=find&start='+iso[0]+'&weeks=2&hours=8']: doc(c,path)
 first=AppSettings.__table__
@@ -99,8 +104,38 @@ weekly=j.loads(page.select_one('#exec-data').text)['weekly'];assert len(weekly)=
 assert doc(user,'/dashboard?range=x&unit=yok').select_one('.exec-hero') and 'Bu seçim için' in doc(user,'/dashboard?unit=FS').text
 doc(plan,f'/requests?engagement=1&person=2&start={iso[0]}&weeks=3&hours=16')
 q=lambda c,t:c.get('/api/quick-search',query_string={'q':t}).json
-assert [r['name'] for r in q(user,'BORA sen')['people']]==['Bora'] and q(user,'gizliis')['engagements'][0]['name']=='GizliIs' and not q(user,'Foreign')['engagements'] and not q(user,'Outsider')['people'] and q(user,' ')=={'success':True,'people':[],'engagements':[]}
+assert [r['name'] for r in q(res,'BORA sen')['people']]==['Bora'] and q(res,'gizliis')['engagements'][0]['name']=='GizliIs' and not q(user,'Foreign')['engagements'] and not q(user,'Outsider')['people'] and q(user,' ')=={'success':True,'people':[],'engagements':[]}
 from app import fold_text
 assert fold_text('Ayşe IŞIK İğdır')==fold_text('ayse isik igdir')=='ayse isik igdir'
 for c in (admin,user): assert 'https://' not in c.get('/merge').text.replace('https://www.w3.org','')
 print('PASS: requests outlive deleted people, are escaped, appear in history, and every page renders for every role.')
+
+def text(c,path): return doc(c,path).get_text(' ')
+raw=lambda c,path:c.get(path).text
+for path in ['/merge','/unit/FS','/merge?scale=day','/availability','/availability?people=2','/search/person/2','/search?q=Gizli','/requests','/dashboard','/dashboard?range=4','/search?tab=find&engagement=2&start='+iso[0]+'&weeks=2&hours=8']:
+ assert 'GizliIs' not in raw(plan,path),path
+ if path.startswith(('/merge','/unit','/availability','/search/person')): assert 'GizliIs' in raw(admin,path) and 'GizliIs' in raw(res,path),path
+assert 'Audit' in raw(plan,'/merge') and 'Başka iş' in raw(plan,'/availability') and 'Başka iş' in text(plan,'/search/person/2') and 'Başka iş' not in raw(admin,'/availability')
+assert doc(plan,'/availability').select_one('[data-team-person-id="2"] [data-scale-hours="30.0"]') and doc(plan,'/search/person/2').select_one('[data-hours="30.0"]')
+assert plan.get('/search/engagement/2').status_code==404 and plan.get('/api/engagement/2/team').status_code==404 and res.get('/api/engagement/2/team').status_code==200
+assert not q(plan,'gizliis')['engagements'] and q(plan,'audit')['engagements'];bad(plan,'/api/demand',dict(new,engagement_id=2),400)
+assert [r['current'] for r in plan.get(f'/api/staffing/weeks?person=2&engagement=2&start={iso[0]}&weeks=1').json['rows']]==[0]
+import io;from openpyxl import load_workbook
+def sheet(c,**data): r=c.post('/export/planner.xlsx',json=dict(sections=[dict(title='',rows=[[[0,1,1,'x',True,'']]])],**data));assert r.status_code==200;return [[v for v in row] for row in load_workbook(io.BytesIO(r.data))['Booking verisi'].iter_rows(min_row=2,values_only=True)]
+assert not sheet(plan,page='merge',mode='plan',pairs=[[2,2]]) and sheet(res,page='merge',mode='plan',pairs=[[2,2]])
+mine_=[r for r in sheet(plan,page='availability',mode='hourly',people=[2]) if r[3]=='Başka iş'];assert mine_ and mine_[0][4:6]==[None,None] and 'GizliIs' not in str(sheet(plan,page='availability',mode='hourly',people=[2]))
+with app.app_context(): db.session.get(User,3).person_id=None;db.session.commit()
+page=doc(plan,'/merge');assert 'bağlı değil' in page.text and not page.select('[data-plan-id]') and 'bağlı değil' in text(plan,'/requests');bad(plan,'/api/demand',new,400)
+with app.app_context(): db.session.get(User,3).person_id=1;db.session.commit()
+assert 'Leader veya Manager olduğun bir iş yok' in text(plan,'/merge') and 'Leader veya Manager olduğun bir iş yok' not in text(user,'/merge')
+print('PASS: a planner sees only own engagements; other jobs count as load without a name in pages, search, requests and Excel.')
+
+def book_user(pid):
+ with app.app_context(): db.session.get(User,5).person_id=pid;db.session.commit()
+with app.app_context(): db.session.get(User,3).person_id=None;Booking.query.filter_by(person_id=3).delete();db.session.commit()
+book_user(3);assert 'adına booking olan bir iş yok' in text(user,'/merge') and not doc(user,'/merge').select('[data-plan-id]')
+ok(res,'/api/booking',dict(person_id=3,engagement_id=2,week_start=iso[0],hours=5));page=doc(user,'/merge')
+assert {r['data-plan-id'] for r in page.select('tr[data-plan-id]')}=={'2'} and 'Bora' in page.text and 'Audit' not in page.text and user.get('/search/engagement/2').status_code==200 and user.get('/search/engagement/1').status_code==404
+assert 'Audit' not in raw(user,'/availability') and [r['name'] for r in q(user,'gizli')['engagements']]==['GizliIs'] and not q(user,'audit')['engagements']
+book_user(None);assert 'bağlı değil' in text(user,'/merge') and 'bağlı değil' not in text(res,'/merge')
+print('PASS: a user sees only the jobs with a booking of their own, including everyone else on them.')

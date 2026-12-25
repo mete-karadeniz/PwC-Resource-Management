@@ -1,18 +1,21 @@
+let lastUndo = null;
 function showBookingUndo(token, label = 'Kaydedildi.') {
     if (!token) return;
-    document.getElementById('booking-undo')?.remove();
-    const bar = document.createElement('div'); bar.id = 'booking-undo'; bar.className = 'toast booking-undo';
-    const message = document.createElement('span'); message.setAttribute('role','status'); message.textContent = label;
+    // Only the latest change can be undone, so the previous card loses its button and leaves soon.
+    if (lastUndo) { lastUndo.bar.id = ''; lastUndo.button.remove(); lastUndo.toast.expire(2500); }
+    const bar = document.createElement('div'); bar.id = 'booking-undo'; bar.className = 'booking-undo';
+    const message = document.createElement('span'); message.textContent = label;
     const button = document.createElement('button'); button.type = 'button'; button.className = 'btn btn-outline btn-sm'; button.textContent = 'Geri al';
-    bar.append(message, button); document.body.append(bar);
-    const timer = setTimeout(() => bar.remove(), 60000);
+    bar.append(message, button);
+    const toast = toastStack.add(bar, 60000), mine = lastUndo = {bar, button, toast};
+    const dismiss = () => { toast.remove(); if (lastUndo === mine) lastUndo = null; };
     button.addEventListener('click', async () => {
         if (saving || dailySaving || dailyDirty.size) { message.textContent = 'Önce açık değişiklikleri bitir.'; return; }
         button.disabled = true;
         try {
             const undone = await api('/api/booking/undo', {token});
-            clearTimeout(timer); bar.remove();
-            if (await Promise.resolve(window.syncTeamPeople?.(undone.people)).catch(() => false)) { showToast('Geri alındı.'); return; }
+            dismiss();
+            if (await syncPeople(undone.people).catch(() => false)) { showToast('Geri alındı.'); return; }
             await refreshAfterChange('Geri alındı.');
         } catch (err) { message.textContent = err.message; }
     });

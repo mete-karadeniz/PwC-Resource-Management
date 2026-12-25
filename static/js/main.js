@@ -21,18 +21,52 @@ function filterManageList(q, listId) {
 }
 
 // ============ TOAST ============
+// Notifications pile up like cards, newest in front; pointing at the pile fans it out and pauses its timers.
+const toastStack = (() => {
+    const items = [], LIMIT = 5;
+    let host = null, open = false;
+    function layout() {
+        let above = 0;
+        items.forEach((item, i) => {
+            item.node.dataset.depth = Math.min(i, 3);
+            item.node.style.setProperty('--i', i); item.node.style.setProperty('--above', above + 'px'); item.node.style.zIndex = 50 - i;
+            above += item.size + 10;
+        });
+        if (!host) return;
+        host.style.setProperty('--front', (items[0]?.size || 0) + 'px');
+        host.style.height = items.length ? (open ? above : items[0].size + Math.min(items.length - 1, 2) * 13) + 'px' : 0;
+    }
+    function start(item) { item.since = performance.now(); item.timer = setTimeout(() => remove(item), item.left); }
+    function pause(item) { clearTimeout(item.timer); item.left = Math.max(900, item.left - (performance.now() - item.since)); }
+    function fan(value) {
+        if (open === value) return;
+        open = value; host.classList.toggle('open', open); items.forEach(open ? pause : start); layout();
+    }
+    function remove(item) {
+        const index = items.indexOf(item); if (index < 0) return;
+        clearTimeout(item.timer); items.splice(index, 1); item.node.classList.add('toast-leave'); setTimeout(() => item.node.remove(), 260);
+        if (!items.length) { open = false; host.classList.remove('open'); }
+        layout();
+    }
+    function add(node, duration) {
+        if (!host) {
+            host = document.createElement('div'); host.className = 'toast-stack'; host.setAttribute('role','region'); host.setAttribute('aria-label','Bildirimler'); host.setAttribute('aria-live','polite');
+            host.addEventListener('pointerenter', () => fan(true)); host.addEventListener('pointerleave', () => { if (!host.contains(document.activeElement)) fan(false); });
+            host.addEventListener('focusin', () => fan(true)); host.addEventListener('focusout', event => { if (!host.contains(event.relatedTarget) && !host.matches(':hover')) fan(false); });
+            document.body.append(host);
+        }
+        const item = {node, left:duration};
+        node.classList.add('toast', 'toast-enter'); node.dataset.depth = 0; host.prepend(node); item.size = node.offsetHeight; items.unshift(item);
+        while (items.length > LIMIT) remove(items.at(-1));
+        layout(); node.offsetWidth; node.classList.remove('toast-enter');
+        if (!open) start(item); else item.since = performance.now();
+        return {remove: () => remove(item), expire(ms) { if (!items.includes(item)) return; if (!open) pause(item); item.left = ms; if (!open) start(item); layout(); }};
+    }
+    return {add};
+})();
 function showToast(msg, dur) {
-    dur = dur || 2200;
-    var old = document.querySelector('.toast:not(.booking-undo)');
-    if (old) old.remove();
-    var t = document.createElement('div');
-    t.className = 'toast';
-    t.textContent = msg;
-    document.body.appendChild(t);
-    setTimeout(function() {
-        t.style.opacity = '0'; t.style.transform = 'translateX(100%)'; t.style.transition = 'all 0.3s';
-        setTimeout(function() { t.remove(); }, 300);
-    }, dur);
+    const node = document.createElement('div'); node.textContent = msg;
+    return toastStack.add(node, dur || 2600);
 }
 
 
@@ -194,9 +228,32 @@ function syncGridCells(table, liveCells, newCells) {
     flashChanged(changed);
     return true;
 }
-// After a save: on Ekip Planı only the changed people are loaded again, elsewhere the whole table.
+// Engagement Planı and unit pages: loads only these people's rows plus the week totals.
+// Returns false when rows were added or removed, or in summary scales; the whole table is then refreshed.
+async function syncPlanPeople(personIds) {
+    const ids = [...new Set((personIds || []).map(String))], scale = document.querySelector('[data-grid-scale]')?.value;
+    if (!document.querySelector('[data-plan-chunk] [data-plan-id]') || !ids.length || ids.length > 50 || !['week','day','free'].includes(scale)) return false;
+    const url = new URL(location.href); url.searchParams.set('people', ids.join(','));
+    const incoming = await fetchCurrentPage(url);
+    const live = [...document.querySelectorAll('.gantt-table:not(.engagement-total-grid):not(.hourly-detail-view)')], fresh = [...incoming.querySelectorAll('.gantt-table')];
+    if (live.length !== fresh.length) return false;
+    const wanted = new Set(ids), key = row => row.dataset.planId + ':' + row.querySelector('[data-person-id]')?.dataset.personId, pairs = [];
+    for (const [i, table] of live.entries()) {
+        const mine = new Map([...table.querySelectorAll('tbody tr[data-plan-id]')].filter(row => wanted.has(row.querySelector('[data-person-id]')?.dataset.personId)).map(row => [key(row), row]));
+        const next = [...fresh[i].querySelectorAll('tbody tr[data-plan-id]')].filter(row => row.querySelector('[data-person-id]'));
+        if (next.length !== mine.size || next.some(row => !mine.has(key(row)))) return false;
+        const cells = (head, rows) => [...head.querySelectorAll('.totals-row .week-total-cell'), ...rows.flatMap(row => [...row.querySelectorAll('.gantt-cell')])];
+        pairs.push([table, cells(table, next.map(row => mine.get(key(row)))), cells(fresh[i], next)]);
+    }
+    if (pairs.some(([, a, b]) => a.length !== b.length)) return false;
+    for (const pair of pairs) if (!syncGridCells(...pair)) return false;
+    window.refreshFreeTotals?.(); window.restoreGridCopyHighlight?.(); window.refreshEngagementTotals?.(incoming);
+    return true;
+}
+const syncPeople = personIds => window.syncTeamPeople ? window.syncTeamPeople(personIds) : syncPlanPeople(personIds);
+// After a save only the changed people are loaded again; the whole table is the fallback.
 async function syncAfterSave(personIds) {
-    if (await window.syncTeamPeople?.(personIds)) return;
+    if (await syncPeople(personIds)) return;
     const fresh = await syncRenderedGrids();
     window.syncAvailabilityDetails?.(fresh);
 }
@@ -243,7 +300,8 @@ async function openMultiCellEdit() {
     const first = selectedCells[0], input = byId('cell-hours');
     const token = ++previewToken;
     workload = [];
-    input.value = first.dataset.hours || '0';
+    input.value = input.dataset.initial = first.dataset.hours || '0';
+    syncBookingTools(true);
     setupBookingMetadata(selectedCells.map(cell => Number(cell.dataset.hours)>0 ? cellBookingMeta(cell) : {booking_type:bookingDefaultType(),note:null}));
     byId('cell-popup-title').textContent = selectedCells.length + ' hafta seçili';
     byId('booking-workload').textContent = 'Diğer booking’ler yükleniyor…';
@@ -261,7 +319,7 @@ async function openMultiCellEdit() {
         }
         workload = data.weeks;
         byId('cell-popup-title').textContent = data.person + ' · ' + data.engagement;
-        byId('cell-save').disabled = byId('cell-clear').disabled = false;
+        byId('cell-save').disabled = byId('cell-clear').disabled = false; syncBookingTools(false);
         renderWorkload();
     } catch (err) { if (token === previewToken) { byId('booking-workload').textContent = err.message; repositionBookingEditor(); } }
 }
@@ -329,6 +387,44 @@ async function showLatestBookings() {
     saving = false; closeCellPopup();
 }
 function clearCell() { byId('cell-hours').value = '0'; saveCellEdit(); }
+const bookedCells = () => selectedCells.filter(cell => Number(cell.dataset.hours) > 0);
+// Weekly editor only: shown when the selection holds a booking. Days have their own buttons.
+function syncBookingTools(busy) {
+    const tools = byId('cell-booking-tools'), count = editingDay ? 0 : bookedCells().length;
+    tools.hidden = !count;
+    for (const button of tools.querySelectorAll('button')) button.disabled = busy;
+    byId('cell-delete-label').textContent = count > 1 ? `${count} haftayı sil` : 'Sil';
+}
+// Deletes bookings or spreads them over the days, then refreshes only what changed. rows: [{person_id, engagement_id, week_start, ...}]
+async function runBookingAction(action, rows) {
+    const result = await api('/api/booking/action', {action, bookings:rows.map(row => ({...row, ...bookingViewScope()}))});
+    try { await syncAfterSave(rows.map(row => row.person_id)); }
+    catch (_) { showToast('Kaydedildi. Güncel tablo için sayfayı yenile.', 5000); }
+    const text = action === 'delete' ? (result.done > 1 ? `${result.done} haftalık booking silindi.` : 'Booking silindi.') :
+        result.done > 1 ? `${result.done} hafta günlere dağıtıldı.` : 'Saatler günlere dağıtıldı.';
+    if (result.undo_token) showBookingUndo(result.undo_token, text); else showToast('Saatler zaten bu şekilde dağıtılmış.');
+    if (result.skipped.length) showToast(`Günlük kapasiteye sığmayan hafta atlandı: ${result.skipped.join(', ')}`, 7000);
+}
+async function runCellAction(action) {
+    const field = byId('cell-hours'), cells = bookedCells();
+    if (saving || dailySaving || !workload.length || !cells.length) return;
+    if (dailyDirty.size) { showToast('Önce günlük değişiklikleri kaydet veya geri al.'); return; }
+    const spread = action !== 'delete', changed = spread && field.value !== field.dataset.initial;
+    if (changed && (!field.value || !field.checkValidity())) { field.reportValidity(); return; }
+    saving = true; byId('cell-save').disabled = true; syncBookingTools(true);
+    try {
+        // An edited hour, type or note is saved together with the days.
+        await runBookingAction(action, cells.map(cell => ({person_id:Number(cell.dataset.personId), engagement_id:Number(cell.dataset.engagementId), week_start:cell.dataset.week,
+            expected:{hours:Number(cell.dataset.hours), ...cellBookingMeta(cell)}, ...(changed ? {hours:Number(field.value)} : {}), ...(spread ? bookingMetaEdits() : {})})));
+        saving = false; closeCellPopup();
+    } catch (err) {
+        showToast(err.message, err.stale ? 9000 : 5000);
+        if (err.stale) await showLatestBookings();
+    } finally { saving = false; byId('cell-save').disabled = false; syncBookingTools(false); }
+}
+document.addEventListener('DOMContentLoaded', () => byId('cell-booking-tools')?.addEventListener('click', event => {
+    const button = event.target.closest('[data-booking-action]'); if (button) runCellAction(button.dataset.bookingAction);
+}));
 const selectedAssignees = new Set();
 let assignAnchor = null, assignToken = 0, assignData = null, assignSaving = false;
 function closeAssign(restoreFocus = false) {
@@ -414,10 +510,9 @@ async function saveDaily(event) {
 async function saveWeeklyLimits(event) {
     event.preventDefault();
     const form = event.currentTarget, status = form.querySelector('[role=status]'), button = form.querySelector('button');
-    status.textContent = 'Kaydediliyor…'; button.disabled = true;
-    try { await api('/api/weekly-limits', {limits:Array.from(form.querySelectorAll('input'), input => Number(input.value))}); status.textContent = 'Kapasite ayarları kaydedildi.'; }
-    catch (err) { status.textContent = err.message; }
-    finally { button.disabled = false; }
+    status.textContent = ''; button.disabled = true;
+    try { await api('/api/weekly-limits', {limits:Array.from(form.querySelectorAll('input'), input => Number(input.value))}); form.dispatchEvent(new Event('month-saved')); showToast('Haftalık kapasite kaydedildi.'); }
+    catch (err) { status.textContent = err.message; button.disabled = false; }
 }
 const editableWeekly = '.gantt-cell[data-person-id]:not(.grid-expanded-cell)';
 function makeCellsFocusable(root) {
@@ -573,6 +668,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 });
 function setBookingEditorMode(daily) {
     const splits=byId('grid-split-actions'); if(splits)splits.hidden=!daily;
+    byId('cell-clear').hidden = !daily; if (daily) byId('cell-booking-tools').hidden = true;
     byId('cell-hours').max = daily ? '24' : '168';
     byId('cell-hours-label').textContent = daily ? 'Günlük booking saati' : 'Haftalık booking saati';
     byId('cell-save').textContent = daily ? 'Uygula' : 'Kaydet';
@@ -937,7 +1033,7 @@ document.addEventListener('DOMContentLoaded', () => {
             button.textContent = 'Kaydedildi ✓'; button.classList.add('save-confirm');
             showBookingUndo(result.undo_token);
             button.confirmTimer = setTimeout(() => { button.textContent = 'Günlük saatleri kaydet'; button.classList.remove('save-confirm'); }, 1500);
-            try { await syncRenderedGrids(); }
+            try { await syncAfterSave(result.saved.map(row => row.person_id)); }
             catch (_) { dailyStatus('Kaydedildi. Güncel tablo için sayfayı yenile.'); }
         } catch (err) { button.textContent = 'Günlük saatleri kaydet'; dailyStatus(err.message); }
         finally { dailySaving = false; syncDailyControls(); }

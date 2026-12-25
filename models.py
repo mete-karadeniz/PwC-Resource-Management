@@ -99,6 +99,10 @@ class User(UserMixin, db.Model):
         # Resourcers decide on requests and change bookings; workspace settings stay with admins.
         return self.role in ('admin', 'resourcer')
 
+    def has_limited_view(self):
+        # Everyone but admins sees a part of the plan; visible_work() and visible_units() in app.py say which.
+        return self.role != 'admin'
+
     def can_request(self):
         return self.role in ('admin', 'resourcer', 'planner')
 

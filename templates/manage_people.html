@@ -63,8 +63,8 @@
         <div class="panel-header">
             <div class="panel-title"><i class="fas fa-users"></i> Ekip <span class="count-badge">{{ people|length }}</span></div>
             <div class="panel-header-right">
-                <label class="filter-toggle">
-                    <input type="checkbox" id="show-inactive" onchange="toggleInactiveFilter()">
+                <label class="filter-toggle planner-switch">
+                    <input type="checkbox" id="show-inactive" role="switch" onchange="toggleInactiveFilter()"><span class="switch-track" aria-hidden="true"></span>
                     <span>Deaktif göster</span>
                 </label>
                 <input type="text" class="panel-filter" placeholder="Filtrele..." oninput="filterManageList(this.value, 'people-list')">
@@ -88,12 +88,12 @@
                         </div>
                     </div>
                     <div class="manage-item-actions">
-                        <button class="status-toggle-btn {% if person.is_active %}status-active{% else %}status-inactive{% endif %}"
+                        <button type="button" role="switch" aria-checked="{{ 'true' if person.is_active else 'false' }}" aria-label="{{ person.name }} aktif" class="status-toggle-btn {% if person.is_active %}status-active{% else %}status-inactive{% endif %}"
                                 id="status-btn-{{ person.id }}" onclick="togglePersonActive({{ person.id }})">
-                            <i class="fas {% if person.is_active %}fa-toggle-on{% else %}fa-toggle-off{% endif %}"></i>
+                            <span class="switch-track" aria-hidden="true"></span>
                         </button>
                         <a href="{{ url_for('person_detail', person_id=person.id) }}" class="action-btn"><i class="fas fa-external-link-alt"></i></a>
-                        <button class="action-btn action-delete" onclick="deletePerson({{ person.id }})"><i class="fas fa-trash-alt"></i></button>
+                        <button class="action-btn action-delete" onclick="deletePerson({{ person.id }})" aria-label="Sil" data-hold="Kişi, bütün booking’leriyle birlikte silinir. Geri alınamaz." data-hold-ms="1100"><i class="fas fa-trash-alt"></i></button>
                     </div>
                 </div>
             </div>
@@ -130,20 +130,16 @@ function togglePersonActive(id) {
         if (res.success) {
             var item = document.getElementById('person-item-' + id);
             var btn = document.getElementById('status-btn-' + id);
-            var icon = btn.querySelector('i');
+            setStatusSwitch(btn, res.is_active);
             var nameEl = item.querySelector('.manage-item-name');
             var avatar = item.querySelector('.person-avatar-sm');
             if (res.is_active) {
                 item.classList.remove('inactive-person'); item.dataset.active='true';
-                btn.classList.remove('status-inactive'); btn.classList.add('status-active');
-                icon.classList.remove('fa-toggle-off'); icon.classList.add('fa-toggle-on');
                 avatar.classList.remove('avatar-inactive');
                 var lbl = nameEl.querySelector('.inactive-label'); if(lbl) lbl.remove();
                 showToast(res.name + ' aktif ✓');
             } else {
                 item.classList.add('inactive-person'); item.dataset.active='false';
-                btn.classList.remove('status-active'); btn.classList.add('status-inactive');
-                icon.classList.remove('fa-toggle-on'); icon.classList.add('fa-toggle-off');
                 avatar.classList.add('avatar-inactive');
                 if (!nameEl.querySelector('.inactive-label')) {
                     var s = document.createElement('span'); s.className='inactive-label'; s.textContent='Deaktif'; nameEl.appendChild(s);
@@ -164,8 +160,7 @@ function toggleInactiveFilter() {
 }
 document.addEventListener('DOMContentLoaded', toggleInactiveFilter);
 
-async function deletePerson(id) {
-    if (!await askConfirm('Kişi, bütün booking’leriyle birlikte silinecek. Bu işlem geri alınamaz.', {ok:'Sil', danger:true})) return;
+function deletePerson(id) {
     fetch('/api/person/' + id, { method: 'DELETE' })
     .then(function(r){ return r.json(); }).then(function(res){
         if (res.success) { document.getElementById('person-item-' + id).remove(); showToast('Silindi ✓'); }
