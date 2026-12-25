@@ -95,7 +95,7 @@
         <div class="sidebar-footer">
             <div class="sidebar-user">
                 <div class="sidebar-user-info">
-                    <span class="sidebar-user-name">{{ current_user.display_name }}</span>
+                    {% if current_user.person_id %}<a class="sidebar-user-name" href="{{ url_for('person_detail', person_id=current_user.person_id) }}" title="Kendi sayfam">{{ current_user.display_name }}</a>{% else %}<span class="sidebar-user-name">{{ current_user.display_name }}</span>{% endif %}
                     <span class="sidebar-user-role">{{ user_roles.get(current_user.role, 'User') }} · {{ ws_code }}</span>
                 </div>
                 <button type="button" id="personal-settings" class="sidebar-logout sidebar-settings" title="Kişisel ayarlar" aria-label="Kişisel ayarlar" aria-haspopup="dialog" aria-expanded="false" aria-controls="personal-settings-popup"><i class="fas fa-sliders" aria-hidden="true"></i></button>

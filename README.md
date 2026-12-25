@@ -42,6 +42,10 @@ Günlük kutuya tıklayınca haftalık düzenleyici, hücrenin yanında günlük
 
 **Sırayla böl**, Pazartesiden başlayarak her günü kendi kapasitesine kadar doldurur. Günlük kapasite ayarlardaki haftalık ay limitinin beşte biridir; iki aya yayılan haftalarda her gün kendi ayını kullanır. Sığmıyorsa Eşit böl ya da elle dağıtma seçilebilir.
 
+## Hesap ve kişi bağlantısı
+
+Ayarlar → Kullanıcılar bölümünde admin her hesabı bir kişi kaydına bağlar; bir kişiye en fazla bir hesap bağlanır. Hesabın maili bir kişiyle aynıysa sistem eşleşmeyi önerir ama kendiliğinden bağlamaz, çünkü kayıt sırasında yazılan mail doğrulanmaz.
+
 ## CSV toplu yükleme (admin)
 
 Kişiler veya Engagement’lar ekranındaki Toplu yükle bölümünden şablonu indirin. Excel’de doldurup CSV UTF-8 olarak kaydedin; `;` ve `,` ayıraçları kabul edilir. En fazla 4 MB ve 10.000 satır. Sütun sırası serbesttir, kullanılmayan sütunlar silinebilir.
