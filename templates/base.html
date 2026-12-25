@@ -54,7 +54,7 @@
             {% endif %}
 
             {% if active_units %}
-            <div class="nav-divider">Üniteler</div>
+            <div class="nav-divider">{{ unit_label_plural }}</div>
             {% for unit in active_units %}
             <a href="{{ url_for('unit_view', short_name=unit.short_name) }}"
                class="nav-item {% if request.endpoint == 'unit_view' and request.view_args.get('short_name') == unit.short_name %}active{% endif %}">
@@ -185,7 +185,7 @@
         <input id="assign-filter" type="search" autocomplete="off" placeholder="Kişi ara…">
         <label id="assign-person-label">Eklenecek kişiler</label>
         <div id="assign-person" class="planner-pick-list" role="group" aria-labelledby="assign-person-label"></div>
-        <label class="assign-unit-toggle"><input type="checkbox" id="assign-all"> Diğer üniteleri de göster</label>
+        <label class="assign-unit-toggle"><input type="checkbox" id="assign-all"> Bütün kişileri göster</label>
         <p id="assign-status" role="status"></p>
         <div class="cell-popup-actions">
           <button id="assign-submit" class="btn btn-primary btn-sm" type="submit" disabled>Seçilenleri ekle</button>

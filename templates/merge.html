@@ -60,12 +60,12 @@
                 {% for ed in data[unit.short_name] %}<tbody data-plan-chunk style="--plan-rows:{{ ed.persons|length }}"{% if not ed.persons %} hidden{% endif %}>
                         {% set eng = ed.engagement %}
                         {% for pd in ed.persons %}
-                            <tr class="gantt-row{% if loop.first %} plan-block-start{% endif %}" data-plan-id="{{ eng.id }}" data-plan-assigned="{{ 1 if ed.persons else 0 }}" data-plan-person="{{ pd.person.name }}" data-plan-title="{{ pd.person.title }}">
+                            <tr class="gantt-row{% if loop.first %} plan-block-start{% endif %}" data-plan-id="{{ eng.id }}" data-plan-key="{{ unit.short_name }}:{{ eng.id }}" data-plan-assigned="{{ 1 if ed.persons else 0 }}" data-plan-person="{{ pd.person.name }}" data-plan-title="{{ pd.person.title }}">
                                 {% if loop.first %}
                                 <td class="sticky-col col-engagement engagement-cell" rowspan="{{ ed.persons|length }}">
-                                    <div class="engagement-info" data-plan-engagement="{{ eng.id }}" data-name="{{ eng.name }}" data-client="{{ eng.client or '' }}" data-unit="{{ eng.category }}" data-assigned="{{ 1 if ed.persons else 0 }}">
+                                    <div class="engagement-info" data-plan-engagement="{{ eng.id }}" data-plan-key="{{ unit.short_name }}:{{ eng.id }}" data-name="{{ eng.name }}" data-client="{{ eng.client or '' }}" data-unit="{{ unit.short_name }}" data-assigned="{{ 1 if ed.persons else 0 }}">
                                         <a href="{{ url_for('engagement_detail', engagement_id=eng.id) }}" class="eng-link">{{ eng.name }}</a>
-                                        <small>{{ eng.client }}</small>{% include "_assign_button.html" %}
+                                        <small>{{ eng.client }}</small>{% if eng.get_units()|length > 1 %}<small class="eng-units">{{ eng.unit_text }}</small>{% endif %}{% include "_assign_button.html" %}
                                     </div>
                                 </td>
                                 {% endif %}
@@ -77,11 +77,11 @@
                             </tr>
                         {% endfor %}
                         {% if not ed.persons %}
-                            <tr class="gantt-row plan-block-start" hidden data-plan-id="{{ eng.id }}" data-plan-assigned="{{ 1 if ed.persons else 0 }}">
+                            <tr class="gantt-row plan-block-start" hidden data-plan-id="{{ eng.id }}" data-plan-key="{{ unit.short_name }}:{{ eng.id }}" data-plan-assigned="{{ 1 if ed.persons else 0 }}">
                                 <td class="sticky-col col-engagement engagement-cell">
-                                    <div class="engagement-info" data-plan-engagement="{{ eng.id }}" data-name="{{ eng.name }}" data-client="{{ eng.client or '' }}" data-unit="{{ eng.category }}" data-assigned="{{ 1 if ed.persons else 0 }}">
+                                    <div class="engagement-info" data-plan-engagement="{{ eng.id }}" data-plan-key="{{ unit.short_name }}:{{ eng.id }}" data-name="{{ eng.name }}" data-client="{{ eng.client or '' }}" data-unit="{{ unit.short_name }}" data-assigned="{{ 1 if ed.persons else 0 }}">
                                         <a href="{{ url_for('engagement_detail', engagement_id=eng.id) }}" class="eng-link">{{ eng.name }}</a>
-                                        <small>{{ eng.client }}</small>{% include "_assign_button.html" %}
+                                        <small>{{ eng.client }}</small>{% if eng.get_units()|length > 1 %}<small class="eng-units">{{ eng.unit_text }}</small>{% endif %}{% include "_assign_button.html" %}
                                     </div>
                                 </td>
                                 <td class="sticky-col col-person text-muted" colspan="2"><em>Henüz kişi atanmamış</em></td>
@@ -90,7 +90,7 @@
                         {% endif %}
                 </tbody>{% endfor %}
                     {% if not data[unit.short_name] %}
-                <tbody><tr><td class="sticky-col" colspan="3"></td><td colspan="{{ weeks|length }}" class="text-center text-muted py-3">Bu ünitede engagement yok</td></tr></tbody>
+                <tbody><tr><td class="sticky-col" colspan="3"></td><td colspan="{{ weeks|length }}" class="text-center text-muted py-3">Burada engagement yok</td></tr></tbody>
                     {% endif %}
             </table>
         </div>

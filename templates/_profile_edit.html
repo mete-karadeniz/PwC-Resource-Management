@@ -6,12 +6,15 @@
 <label>Ad <input class="planner-field" name="name" value="{{ record.name }}" required maxlength="{{ 100 if profile_kind == 'person' else 200 }}"></label>
 {% if profile_kind == 'person' %}
 <label>Unvan <select class="planner-field" name="title">{% if record.title not in active_titles|map(attribute='name')|list %}<option selected>{{ record.title }}</option>{% endif %}{% for title in active_titles %}<option {% if title.name == record.title %}selected{% endif %}>{{ title.name }}</option>{% endfor %}</select></label>
-<fieldset><legend>Üniteler</legend>{% for unit in active_units %}<label class="planner-toggle"><input type="checkbox" name="units" value="{{ unit.short_name }}" {% if unit.short_name in record.get_departments() %}checked{% endif %}> {{ unit.short_name }}</label>{% endfor %}</fieldset>
-{% else %}
+{% for key,label,limit in [('title_short','Title Short',50),('title_2','Title 2',100),('email','Mail',150),('guid','Guid',64),('city','City',100)] %}<label>{{ label }} <input class="planner-field" name="{{ key }}" value="{{ record[key] or '' }}" maxlength="{{ limit }}"></label>
+{% endfor %}{% else %}
 <label>Müşteri <input class="planner-field" name="client" value="{{ record.client or '' }}" maxlength="200"></label>
-<label>Ünite <select class="planner-field" name="unit">{% if record.category not in active_units|map(attribute='short_name')|list %}<option selected>{{ record.category }}</option>{% endif %}{% for unit in active_units %}<option {% if unit.short_name == record.category %}selected{% endif %}>{{ unit.short_name }}</option>{% endfor %}</select></label>
+<label>iPower Code <input class="planner-field" name="ipower_code" value="{{ record.ipower_code or '' }}" maxlength="50"></label>
+{% for column,label,person in record.get_roles() %}<div class="profile-person"><label for="profile-{{ column }}">{{ label }}</label><div class="person-picker" data-person-picker data-name="{{ column }}" data-id="profile-{{ column }}"{% if person %} data-value="{{ person.id }}" data-text="{{ person.name }}"{% endif %}></div></div>
+{% endfor %}
 <label>Durum <select class="planner-field" name="status">{% for status in ['Active','Pipeline','Completed'] %}<option {% if status == record.status %}selected{% endif %}>{{ status }}</option>{% endfor %}</select></label>
 {% endif %}
+{% set chosen = record.get_departments() if profile_kind == 'person' else record.get_units() %}<fieldset><legend>{{ unit_label }} <small>(birden fazla olabilir)</small></legend>{% for unit in active_units %}<label class="planner-toggle"><input type="checkbox" name="units" value="{{ unit.short_name }}" {% if unit.short_name in chosen %}checked{% endif %}> {{ unit.short_name }}</label>{% endfor %}</fieldset>
 <div class="cell-popup-actions"><button class="btn btn-primary btn-sm" type="submit">Kaydet</button></div><p class="planner-msg" role="status"></p>
 </form></div>
 {% endif %}

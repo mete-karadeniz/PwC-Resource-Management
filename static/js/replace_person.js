@@ -46,7 +46,7 @@ document.addEventListener('DOMContentLoaded',()=>{
         if(!data)return;
         const term=search.value.trim().toLocaleLowerCase('tr-TR');options.replaceChildren();
         for(const person of data.people){
-            if ((!all.checked&&!person.units.includes(data.unit)) || !(person.name+' '+person.title).toLocaleLowerCase('tr-TR').includes(term))continue;
+            if ((!all.checked&&!person.units.some(unit=>data.units.includes(unit))) || !(person.name+' '+person.title).toLocaleLowerCase('tr-TR').includes(term))continue;
             const button=document.createElement('button');button.type='button';button.className='planner-pick-option';
             button.textContent=person.name+' — '+person.title;button.setAttribute('aria-pressed',String(person.id===candidate?.id));
             button.addEventListener('click',()=>preview(person));options.append(button);

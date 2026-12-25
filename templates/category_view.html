@@ -52,9 +52,9 @@
                         <tr class="gantt-row{% if loop.first %} plan-block-start{% endif %}" data-plan-id="{{ eng.id }}" data-plan-assigned="{{ 1 if ed.persons else 0 }}" data-plan-person="{{ pd.person.name }}" data-plan-title="{{ pd.person.title }}">
                             {% if loop.first %}
                             <td class="sticky-col col-engagement engagement-cell" rowspan="{{ ed.persons|length }}">
-                                <div class="engagement-info" data-plan-engagement="{{ eng.id }}" data-name="{{ eng.name }}" data-client="{{ eng.client or '' }}" data-unit="{{ eng.category }}" data-assigned="{{ 1 if ed.persons else 0 }}">
+                                <div class="engagement-info" data-plan-engagement="{{ eng.id }}" data-name="{{ eng.name }}" data-client="{{ eng.client or '' }}" data-unit="{{ unit.short_name }}" data-assigned="{{ 1 if ed.persons else 0 }}">
                                     <a href="{{ url_for('engagement_detail', engagement_id=eng.id) }}" class="eng-link">{{ eng.name }}</a>
-                                    <small>{{ eng.client }}</small>{% include "_assign_button.html" %}
+                                    <small>{{ eng.client }}</small>{% if eng.get_units()|length > 1 %}<small class="eng-units">{{ eng.unit_text }}</small>{% endif %}{% include "_assign_button.html" %}
                                 </div>
                             </td>{% endif %}
                             <td class="sticky-col col-person"><a href="{{ url_for('person_detail', person_id=pd.person.id) }}" class="person-link" data-replace-person-link>{{ pd.person.name }}</a>{% if current_user.can_edit_plan() and not plan_type_filter_on %}<button type="button" class="planner-replace-trigger" aria-label="{{ pd.person.name }} yerine başka birini ata" title="Kişiyi değiştir" hidden data-replace-trigger data-source="{{ pd.person.id }}" data-engagement="{{ eng.id }}" data-source-name="{{ pd.person.name }}" data-engagement-name="{{ eng.name }}"><span aria-hidden="true">⇄</span></button>{% endif %}</td>
@@ -65,7 +65,7 @@
                     {% if not ed.persons %}
                         <tr class="gantt-row plan-block-start" hidden data-plan-id="{{ eng.id }}" data-plan-assigned="{{ 1 if ed.persons else 0 }}">
                             <td class="sticky-col col-engagement engagement-cell">
-                                <div class="engagement-info" data-plan-engagement="{{ eng.id }}" data-name="{{ eng.name }}" data-client="{{ eng.client or '' }}" data-unit="{{ eng.category }}" data-assigned="{{ 1 if ed.persons else 0 }}"><a href="{{ url_for('engagement_detail', engagement_id=eng.id) }}" class="eng-link">{{ eng.name }}</a><small>{{ eng.client }}</small>{% include "_assign_button.html" %}</div>
+                                <div class="engagement-info" data-plan-engagement="{{ eng.id }}" data-name="{{ eng.name }}" data-client="{{ eng.client or '' }}" data-unit="{{ unit.short_name }}" data-assigned="{{ 1 if ed.persons else 0 }}"><a href="{{ url_for('engagement_detail', engagement_id=eng.id) }}" class="eng-link">{{ eng.name }}</a><small>{{ eng.client }}</small>{% if eng.get_units()|length > 1 %}<small class="eng-units">{{ eng.unit_text }}</small>{% endif %}{% include "_assign_button.html" %}</div>
                             </td>
                             <td class="sticky-col col-person text-muted" colspan="2"><em>Henüz kişi atanmamış</em></td>
                             {% for w in weeks %}<td class="gantt-cell empty-cell" data-week="{{ w }}"></td>{% endfor %}

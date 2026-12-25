@@ -16,7 +16,7 @@
   <div class="cell-popup-header"><span id="team-filter-heading">Ekip filtresi</span><button type="button" class="cell-popup-close" data-popover-close aria-label="Kapat">&times;</button></div>
   <div class="cell-popup-body team-filter-fields">
    <div data-filter-group="name"><label>Kişi <input class="planner-field" id="team-name" type="search" placeholder="İsim ara…"></label></div>
-   <div data-filter-group="unit"><label>Ünite <select class="planner-field" id="team-unit"><option value="">Tümü</option>{% for code,label in filter_units.items() %}<option value="{{ code }}">{{ code }} — {{ label }}</option>{% endfor %}</select></label></div>
+   <div data-filter-group="unit"><label>{{ unit_label }} <select class="planner-field" id="team-unit"><option value="">Tümü</option>{% for code,label in filter_units.items() %}<option value="{{ code }}">{{ code }} — {{ label }}</option>{% endfor %}</select></label></div>
    <div data-filter-group="title"><label>Unvan <input class="planner-field" type="hidden" id="team-title"></label></div>
    <div data-filter-group="dates" class="team-filter-dates"><label>Başlangıç <input class="planner-field" type="date" id="team-from"></label><label>Bitiş <input class="planner-field" type="date" id="team-to"></label></div>
    <span class="team-range-msg" id="team-range-msg" role="status"></span>

@@ -69,7 +69,7 @@
                         <strong>{{ eng.name }}</strong>
                         <span class="search-card-subtitle">{{ eng.client }}</span>
                         <div class="search-card-badges">
-                            <span class="badge badge-unit">{{ eng.category }}</span>
+                            {% for code in eng.get_units() %}<span class="badge badge-unit">{{ code }}</span>{% endfor %}
                             <span class="badge badge-{{ 'success' if eng.status == 'Active' else 'warning' if eng.status == 'Pipeline' else 'default' }}">{{ eng.status }}</span>
                         </div>
                     </div>

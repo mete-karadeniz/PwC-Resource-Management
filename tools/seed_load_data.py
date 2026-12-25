@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from sqlalchemy import func, insert, text
 
 from app import app, db, get_weeks_static, init_planner_schema, weekly_limit
-from models import (AppSettings, Booking, DailyAllocation, Engagement, Person,
+from models import (AppSettings, Booking, DailyAllocation, Engagement, EngagementUnit, Person,
                     PersonDepartment, Title, Unit, Workspace)
 
 PEOPLE = 1000
@@ -176,6 +176,7 @@ def main():
         engagements = build_engagements(ws, units, weeks)
         bookings, daily = build_bookings(people, departments, engagements, weeks)
         for model, rows in ((Person, people), (PersonDepartment, departments), (Engagement, engagements),
+                            (EngagementUnit, [dict(engagement_id=e['id'], unit=e['category'], position=0) for e in engagements]),
                             (Booking, bookings), (DailyAllocation, daily)):
             db.session.execute(insert(model), rows)
         db.session.commit()

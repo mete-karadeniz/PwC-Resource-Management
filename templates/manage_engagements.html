@@ -16,13 +16,28 @@
                 <label>Müşteri</label>
                 <input type="text" id="eng-client" placeholder="Örn: Bank ABC">
             </div>
-            <div class="field-row">
-                <div class="field">
-                    <label>Ünite</label>
-                    <select id="eng-category">
-                        {% for u in units %}<option value="{{ u.short_name }}">{{ u.short_name }}</option>{% endfor %}
-                    </select>
+            <div class="field">
+                <label>{{ unit_label }} <small>(birden fazla olabilir)</small></label>
+                <div class="dept-checks">
+                    {% for u in units %}
+                    <label class="check-item">
+                        <input type="checkbox" name="units" value="{{ u.short_name }}" {% if loop.first %}checked{% endif %}>
+                        <span class="check-label">{{ u.short_name }}</span>
+                    </label>
+                    {% endfor %}
                 </div>
+            </div>
+            {% for column, label in engagement_roles.items() %}
+            <div class="field">
+                <label for="eng-{{ column }}">{{ label }}</label>
+                <div class="person-picker" data-person-picker data-name="{{ column }}" data-id="eng-{{ column }}"></div>
+            </div>
+            {% endfor %}
+            <div class="field-row">
+            <div class="field">
+                <label for="eng-code">iPower Code</label>
+                <input type="text" id="eng-code" maxlength="50" placeholder="">
+            </div>
                 <div class="field">
                     <label>Durum</label>
                     <select id="eng-status">
@@ -31,8 +46,6 @@
                         <option value="Completed">Completed</option>
                     </select>
                 </div>
-            </div>
-            <div class="field-row">
             </div>
             <button type="submit" class="submit-btn"><i class="fas fa-plus"></i> Engagement Ekle</button>
         </form>
@@ -51,12 +64,13 @@
                 <span class="count-badge">{{ engagements_by_unit[unit.short_name]|length }}</span>
             </div>
             {% for eng in engagements_by_unit[unit.short_name] %}
-            <div class="manage-item" id="eng-item-{{ eng.id }}">
+            <div class="manage-item" data-eng-item="{{ eng.id }}">
                 <div class="manage-item-main">
                     <div class="manage-item-info">
                         <div class="manage-item-name">{{ eng.name }}</div>
                         <div class="manage-item-meta">
-                            {{ eng.client or '—' }}
+                            {{ [eng.client or '—', eng.ipower_code]|select|join(' · ') }}
+                            {% if eng.get_units()|length > 1 %}<span class="tag">{{ eng.unit_text }}</span>{% endif %}
                             <span class="tag tag-status-{{ eng.status|lower }}">{{ eng.status }}</span>
                         </div>
                     </div>
@@ -69,7 +83,7 @@
             </div>
             {% endfor %}
             {% if not engagements_by_unit[unit.short_name] %}
-            <div class="manage-item" style="padding:12px 18px;color:var(--text-muted);font-size:0.8rem;font-style:italic;">Bu ünitede engagement yok</div>
+            <div class="manage-item" style="padding:12px 18px;color:var(--text-muted);font-size:0.8rem;font-style:italic;">Burada engagement yok</div>
             {% endif %}
             {% endfor %}
         </div>
@@ -79,15 +93,20 @@
 <script>
 document.getElementById('add-engagement-form').addEventListener('submit', function(e) {
     e.preventDefault();
+    const form = e.currentTarget, units = [...form.querySelectorAll('[name=units]:checked')].map(box => box.value);
+    if (!units.length) { showToast({{ ('En az bir ' ~ unit_label|lower ~ ' seç.')|tojson }}); return; }
+    const loose = unpickedPerson(form); if (loose) { showToast(loose, 5000); return; }
     fetch('/api/engagement', {
         method: 'POST', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({
             name: document.getElementById('eng-name').value,
             client: document.getElementById('eng-client').value,
-            category: document.getElementById('eng-category').value,
+            units,
+            ipower_code: document.getElementById('eng-code').value,
+            ...Object.fromEntries([...form.querySelectorAll('[data-person-picker] input[type=hidden]')].map(input => [input.name, input.value])),
             status: document.getElementById('eng-status').value,
         })
-    }).then(r => r.json()).then(res => { if(res.success) location.reload(); });
+    }).then(r => r.json()).then(res => { if(res.success) location.reload(); else showToast(res.error, 5000); });
 });
 
 
@@ -95,8 +114,9 @@ async function deleteEngagement(id) {
     if (!await askConfirm('Engagement, bütün booking ve talepleriyle birlikte silinecek. Bu işlem geri alınamaz.', {ok:'Sil', danger:true})) return;
     fetch('/api/engagement/' + id, { method: 'DELETE' })
     .then(r => r.json()).then(res => {
-        if (res.success) { document.getElementById('eng-item-' + id).remove(); showToast('Silindi ✓'); }
+        if (res.success) { document.querySelectorAll(`[data-eng-item="${id}"]`).forEach(item => item.remove()); showToast('Silindi ✓'); }
     });
 }
 </script>
 {% endblock %}
+{% block extra_js %}<script src="{{ url_for('static', filename='js/person_picker.js') }}"></script>{% endblock %}

@@ -133,6 +133,10 @@ class Person(db.Model):
     name = db.Column(db.String(100), nullable=False)
     title = db.Column(db.String(100), nullable=False)
     email = db.Column(db.String(150), nullable=True)
+    guid = db.Column(db.String(64), nullable=True)
+    title_short = db.Column(db.String(50), nullable=True)
+    title_2 = db.Column(db.String(100), nullable=True)
+    city = db.Column(db.String(100), nullable=True)
     is_active = db.Column(db.Boolean, default=True, nullable=False)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
@@ -141,6 +145,14 @@ class Person(db.Model):
 
     def get_departments(self):
         return [d.department for d in self.departments]
+
+    def set_departments(self, codes):
+        # Existing rows are kept, so saving the same units again changes nothing.
+        rows = {d.department: d for d in self.departments}
+        for code, row in rows.items():
+            if code not in codes:
+                self.departments.remove(row)
+        self.departments.extend(PersonDepartment(department=code) for code in dict.fromkeys(codes) if code not in rows)
 
 
 class PersonDepartment(db.Model):
@@ -154,19 +166,75 @@ class PersonDepartment(db.Model):
     )
 
 
+# Engagement column -> name shown in forms and used as the CSV heading.
+ENGAGEMENT_ROLES = {'leader_id': 'Engagement Leader', 'leader2_id': 'Engagement Leader 2',
+                    'manager_id': 'Engagement Manager', 'manager2_id': 'Engagement Manager 2'}
+
+
+class EngagementUnit(db.Model):
+    __tablename__ = 'engagement_units'
+    id = db.Column(db.Integer, primary_key=True)
+    engagement_id = db.Column(db.Integer, db.ForeignKey('engagements.id'), nullable=False)
+    unit = db.Column(db.String(50), nullable=False)
+    position = db.Column(db.Integer, default=0, nullable=False)
+
+    __table_args__ = (
+        db.UniqueConstraint('engagement_id', 'unit', name='unique_engagement_unit'),
+    )
+
+
 class Engagement(db.Model):
     __tablename__ = 'engagements'
     id = db.Column(db.Integer, primary_key=True)
     workspace_id = db.Column(db.Integer, db.ForeignKey('workspaces.id'), nullable=False)
     name = db.Column(db.String(200), nullable=False)
     client = db.Column(db.String(200), nullable=True)
+    # The first unit. All units, in order, are in engagement_units; change them with set_units.
     category = db.Column(db.String(50), nullable=False, default='FS')
+    ipower_code = db.Column(db.String(50), nullable=True)
+    leader_id = db.Column(db.Integer, db.ForeignKey('persons.id'), nullable=True)
+    leader2_id = db.Column(db.Integer, db.ForeignKey('persons.id'), nullable=True)
+    manager_id = db.Column(db.Integer, db.ForeignKey('persons.id'), nullable=True)
+    manager2_id = db.Column(db.Integer, db.ForeignKey('persons.id'), nullable=True)
     status = db.Column(db.String(50), default='Active')
     start_date = db.Column(db.Date, nullable=True)
     end_date = db.Column(db.Date, nullable=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
     bookings = db.relationship('Booking', backref='engagement', lazy=True, cascade='all, delete-orphan')
+    units = db.relationship('EngagementUnit', lazy=True, cascade='all, delete-orphan', order_by='EngagementUnit.position')
+
+    leader = db.relationship('Person', foreign_keys=[leader_id])
+    leader2 = db.relationship('Person', foreign_keys=[leader2_id])
+    manager = db.relationship('Person', foreign_keys=[manager_id])
+    manager2 = db.relationship('Person', foreign_keys=[manager2_id])
+
+    def __init__(self, units=None, **fields):
+        super().__init__(**fields)
+        if units or self.category:
+            self.set_units(units or [self.category])
+
+    def get_units(self):
+        return [u.unit for u in self.units]
+
+    def get_roles(self):
+        return [(column, label, getattr(self, column.removesuffix('_id'))) for column, label in ENGAGEMENT_ROLES.items()]
+
+    @property
+    def unit_text(self):
+        return ' | '.join(self.get_units())
+
+    def set_units(self, codes):
+        codes, rows = list(dict.fromkeys(codes)), {u.unit: u for u in self.units}
+        for code, row in rows.items():
+            if code not in codes:
+                self.units.remove(row)
+        for position, code in enumerate(codes):
+            if code in rows:
+                rows[code].position = position
+            else:
+                self.units.append(EngagementUnit(unit=code, position=position))
+        self.category = codes[0]
 
 
 class Booking(db.Model):

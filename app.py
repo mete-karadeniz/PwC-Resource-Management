@@ -11,7 +11,7 @@ from secrets import compare_digest
 from flask import abort, Flask, render_template, request, jsonify, redirect, url_for, flash, Response, session
 from flask_login import LoginManager, login_user, logout_user, login_required, current_user
 from database import db
-from models import USER_ROLES, Workspace, AppSettings, MonthlyCapacity, User, Unit, Title, Person, PersonDepartment, Engagement, Booking, DailyAllocation, BookingUndo, StaffingDemand, DemandAssignment, DemandWeek, BookingAudit
+from models import USER_ROLES, Workspace, AppSettings, MonthlyCapacity, User, Unit, Title, Person, PersonDepartment, Engagement, EngagementUnit, ENGAGEMENT_ROLES, Booking, DailyAllocation, BookingUndo, StaffingDemand, DemandAssignment, DemandWeek, BookingAudit
 from datetime import datetime, timedelta, date, timezone
 from functools import wraps
 from secrets import token_hex
@@ -166,23 +166,31 @@ def get_demand_page_name():
     return name if name else 'Engagement Planı'
 
 
+def get_unit_label():
+    return AppSettings.get(ws_id(), 'unit_label', '') or 'Ünite'
+
+
 @app.context_processor
 def utility_processor():
     try:
         units = get_active_units()
         dpn = get_demand_page_name()
         titles = get_active_titles()
+        unit_label = get_unit_label() if current_user.is_authenticated else 'Ünite'
         ws_code = current_user.workspace.code if current_user.is_authenticated else ''
         ws_name = current_user.workspace.name if current_user.is_authenticated else ''
         pending = pending_request_count() if current_user.is_authenticated and current_user.can_edit_plan() else 0
     except Exception:
         units, titles, pending = [], [], 0
-        dpn = 'Ana Sayfa'
+        dpn, unit_label = 'Ana Sayfa', 'Ünite'
         ws_code, ws_name = '', ''
     return {
         'get_week_label': get_week_label,
         'get_month_label': get_month_label,
         'active_units': units,
+        'unit_label': unit_label,
+        'unit_label_plural': 'Üniteler' if unit_label == 'Ünite' else unit_label,
+        'engagement_roles': ENGAGEMENT_ROLES,
         'pending_requests': pending,
         'active_titles': titles,
         'demand_page_name': dpn,
@@ -363,10 +371,15 @@ def allocations_by_booking(query):
     return grouped
 
 
+def in_units(codes):
+    # Filter for engagements that belong to at least one of these units.
+    return Engagement.id.in_(db.select(EngagementUnit.engagement_id).where(EngagementUnit.unit.in_(codes)))
+
+
 def plan_rows(categories, weeks, grid):
     # Booking rows are plain tuples: large plans hold tens of thousands of them.
-    engagements = Engagement.query.filter(Engagement.workspace_id == ws_id(), Engagement.category.in_(categories)).order_by(Engagement.name).all()
-    in_plan = scoped_bookings().filter(Engagement.category.in_(categories))
+    engagements = Engagement.query.options(db.selectinload(Engagement.units)).filter(Engagement.workspace_id == ws_id(), in_units(categories)).order_by(Engagement.name).all()
+    in_plan = scoped_bookings().filter(in_units(categories))
     # A person stays listed even if a view filter or the plan range hides all of their bookings.
     team = {}
     for eid, pid in in_plan.with_entities(Booking.engagement_id, Booking.person_id).distinct():
@@ -378,8 +391,10 @@ def plan_rows(categories, weeks, grid):
         for b in visible.with_entities(Booking.id, Booking.person_id, Booking.engagement_id, Booking.week_start,
                                        Booking.hours, Booking.booking_type, Booking.note):
             booked.setdefault((b.engagement_id, b.person_id), {})[b.week_start] = b
-        for category, week, hours in visible.with_entities(Engagement.category, Booking.week_start, db.func.sum(Booking.hours)).group_by(
-                Engagement.category, Booking.week_start):
+        # An engagement in several units counts in full in each of them.
+        for category, week, hours in visible.join(EngagementUnit, EngagementUnit.engagement_id == Engagement.id).filter(
+                EngagementUnit.unit.in_(categories)).with_entities(EngagementUnit.unit, Booking.week_start, db.func.sum(Booking.hours)).group_by(
+                EngagementUnit.unit, Booking.week_start):
             if week in totals[category]:
                 totals[category][week] = hours or 0
     people = {p.id: p for p in Person.query.filter_by(workspace_id=ws_id())}
@@ -387,10 +402,13 @@ def plan_rows(categories, weeks, grid):
     editable = current_user.can_edit_plan()
     data = {category: [] for category in categories}
     for eng in engagements:
-        data[eng.category].append({'engagement': eng, 'persons': [
+        entry = {'engagement': eng, 'persons': [
             {'person': people[pid], 'cells': booking_cells(pid, eng.id, weeks, booked.get((eng.id, pid), {}),
                                                            grid['grid_missing'], grid['grid_colors'], BOOKING_TYPES, editable)}
-            for pid in sorted(team.get(eng.id, ()), key=rank.__getitem__)]})
+            for pid in sorted(team.get(eng.id, ()), key=rank.__getitem__)]}
+        for unit in eng.get_units():
+            if unit in data:
+                data[unit].append(entry)
     return data, totals
 
 
@@ -401,7 +419,7 @@ def plan_grid(weeks):
         daily_sum = db.session.query(DailyAllocation.booking_id, db.func.sum(DailyAllocation.hours).label('allocated')).group_by(DailyAllocation.booking_id).subquery()
         bookings = scoped_bookings().outerjoin(daily_sum, daily_sum.c.booking_id == Booking.id).filter(Booking.week_start.between(weeks[0],weeks[-1]),Booking.hours>0)
         if request.endpoint == 'unit_view':
-            bookings = bookings.filter(Engagement.category == request.view_args['short_name'])
+            bookings = bookings.filter(in_units([request.view_args['short_name']]))
         missing = {bid:max(0,round(hours-(allocated or 0),2)) for bid,hours,allocated in bookings.with_entities(Booking.id,Booking.hours,daily_sum.c.allocated)}
     return dict(grid_missing=missing, grid_colors={key: workload_color(total, caps[key[1]]) for key, total in totals.items() if key[1] in caps},
                 grid_caps=caps, grid_totals=totals,
@@ -645,6 +663,15 @@ def init_planner_schema():
                 connection.execute(text(f'ALTER TABLE staffing_demands ADD COLUMN {name} {kind}'))
         if 'status' not in columns:
             connection.execute(text("UPDATE staffing_demands SET status='rejected' WHERE is_closed"))
+
+        for table, fields in dict(persons=dict(guid='VARCHAR(64)', title_short='VARCHAR(50)', title_2='VARCHAR(100)', city='VARCHAR(100)'),
+                                  engagements=dict(ipower_code='VARCHAR(50)', **dict.fromkeys(ENGAGEMENT_ROLES, 'INTEGER'))).items():
+            columns = {col['name'] for col in inspect(connection).get_columns(table)}
+            for name, kind in fields.items():
+                if name not in columns:
+                    connection.execute(text(f'ALTER TABLE {table} ADD COLUMN {name} {kind}'))
+        connection.execute(text('INSERT INTO engagement_units (engagement_id, unit, position) SELECT id, category, 0 FROM engagements '
+                                'WHERE id NOT IN (SELECT engagement_id FROM engagement_units)'))
 
         for index in Booking.__table__.indexes:
             index.create(connection, checkfirst=True)
@@ -1067,7 +1094,7 @@ def grid_scale_context():
         elif request.endpoint == 'engagement_detail':
             query = query.filter(Booking.engagement_id == args['engagement_id'])
         elif request.endpoint == 'unit_view':
-            query = query.filter(Engagement.category == args['short_name'])
+            query = query.filter(in_units([args['short_name']]))
         allocations = allocations_by_booking(query)
         for bid, pid, eid, w, hours in query.with_entities(Booking.id, Booking.person_id, Booking.engagement_id, Booking.week_start, Booking.hours):
             if w in dates:
@@ -1116,7 +1143,7 @@ def export_planner_excel():
         if page not in ('merge','unit_view','availability') or mode not in ('plan','hourly','detail','jobly','utilization') or not isinstance(sections,list) or not 1 <= len(sections) <= 100:
             raise ValueError
         weeks=get_ws_weeks()
-        query=scoped_bookings().options(db.selectinload(Booking.daily_allocations),db.joinedload(Booking.engagement),db.joinedload(Booking.person).selectinload(Person.departments)).filter(Booking.hours>0)
+        query=scoped_bookings().options(db.selectinload(Booking.daily_allocations),db.joinedload(Booking.engagement).selectinload(Engagement.units),db.joinedload(Booking.person).selectinload(Person.departments)).filter(Booking.hours>0)
         if weeks: query=query.filter(Booking.week_start.between(weeks[0],weeks[-1]))
         else: query=query.filter(db.false())
         if 'types' in data:
@@ -1138,7 +1165,7 @@ def export_planner_excel():
             if page=='unit_view':
                 unit=Unit.query.filter_by(workspace_id=ws_id(),short_name=data.get('unit'),is_active=True).first()
                 if not unit: raise ValueError
-                query=query.filter(Engagement.category==unit.short_name)
+                query=query.filter(in_units([unit.short_name]))
             pairs=list(dict.fromkeys(map(tuple,requests))); records=[]
             for i in range(0,len(pairs),350): records.extend(query.filter(tuple_(Booking.person_id,Booking.engagement_id).in_(pairs[i:i+350])).all())
         book=Workbook(); visual=book.active; visual.title='Görünüm'; raw=book.create_sheet('Booking verisi')
@@ -1172,14 +1199,14 @@ def export_planner_excel():
             line+=len(grid)+2
         for i in range(1,visual_width+1):visual.column_dimensions[get_column_letter(i)].width=(34 if i in (1,2) else 16) if page != 'availability' else (30 if i==1 else 16)
         visual.freeze_panes='B2'
-        labels=['Kişi','Unvan','Kişi ünitesi','Engagement Adı','Müşteri Adı','Engagement ünitesi','Hafta başlangıcı','Haftalık saat','Pzt','Sal','Çar','Per','Cum','Dağıtılmamış saat','Booking tipi']
+        labels=['Kişi','Unvan','Kişi '+get_unit_label().lower(),'Engagement Adı','Müşteri Adı','Engagement '+get_unit_label().lower(),'Hafta başlangıcı','Haftalık saat','Pzt','Sal','Çar','Per','Cum','Dağıtılmamış saat','Booking tipi']
         capacities={}
         if mode=='utilization':
             labels+=['Kapasite ayı','Aylık kapasite'];capacities={(c.year,c.month):c.hours for c in MonthlyCapacity.query.filter_by(workspace_id=ws_id())}
         for i,label in enumerate(labels,1):store(raw,1,i,label).font=Font(bold=True);raw.column_dimensions[get_column_letter(i)].width=23
         for r,b in enumerate(sorted(records,key=lambda b:(turkish_sort_key(b.person.name),b.week_start,turkish_sort_key(b.engagement.name),b.id)),2):
             week=b.week_start; saved={entry.day:entry.hours for entry in b.daily_allocations}; days=[saved.get(week+timedelta(days=i),0) for i in range(5)]
-            values=[b.person.name,b.person.title,', '.join(b.person.get_departments()),b.engagement.name,b.engagement.client or None,b.engagement.category,week.isoformat(),b.hours,*days,max(0,round(b.hours-sum(days),2)),BOOKING_TYPES[b.booking_type]]
+            values=[b.person.name,b.person.title,' | '.join(b.person.get_departments()),b.engagement.name,b.engagement.client or None,b.engagement.unit_text,week.isoformat(),b.hours,*days,max(0,round(b.hours-sum(days),2)),BOOKING_TYPES[b.booking_type]]
             if mode=='utilization': values += [week.strftime('%Y-%m'),capacities.get((week.year,week.month))]
             for c,value in enumerate(values,1):store(raw,r,c,value)
         raw.column_dimensions['D'].width=36;raw.column_dimensions['E'].width=34
@@ -1265,7 +1292,7 @@ def executive_summary(roster, plan, current, limits):
              ('%85–100', lambda r: .85 <= r <= 1.00001), ('%100’ün üstünde', lambda r: r > 1.00001)]
     fill = {p.id: hours_of[p.id] / person_cap if person_cap else 0 for p in people}
     spread = [dict(name=name, value=sum(test(fill[p.id]) for p in people)) for name, test in bands]
-    pending = [d for d in StaffingDemand.query.filter_by(workspace_id=ws_id(), status='pending') if not unit or d.engagement.category == unit]
+    pending = [d for d in StaffingDemand.query.filter_by(workspace_id=ws_id(), status='pending') if not unit or unit in d.engagement.get_units()]
     got = demand_fill() if pending else {}
     waiting = [d for d in pending if d.is_named or got.get(d.id, 0) < d.people_count]
     label = lambda w: f'{w.day} {get_month_label(w)[:3]}'
@@ -1419,10 +1446,10 @@ def quick_search():
         return [row for _, _, row in sorted(found, key=lambda item: item[:2])[:7]]
 
     people = best(db.session.query(Person.id, Person.name, Person.title, Person.is_active).filter_by(workspace_id=ws_id()), lambda r: f'{r.name} {r.title}')
-    engagements = best(db.session.query(Engagement.id, Engagement.name, Engagement.client, Engagement.category).filter_by(workspace_id=ws_id()),
-                       lambda r: f'{r.name} {r.client or ""}')
+    engagements = best(Engagement.query.options(db.selectinload(Engagement.units)).filter_by(workspace_id=ws_id()),
+                       lambda r: f'{r.name} {r.client or ""} {r.ipower_code or ""}')
     return jsonify(success=True, people=[dict(name=r.name, detail=r.title + ('' if r.is_active else ' · Deaktif'), url=url_for('person_detail', person_id=r.id)) for r in people],
-                   engagements=[dict(name=r.name, detail=' · '.join(filter(None, [r.client, r.category])), url=url_for('engagement_detail', engagement_id=r.id)) for r in engagements])
+                   engagements=[dict(name=r.name, detail=' · '.join(filter(None, [r.client, r.unit_text])), url=url_for('engagement_detail', engagement_id=r.id)) for r in engagements])
 
 
 @app.route('/search')
@@ -1436,7 +1463,7 @@ def search():
         r['persons'] = Person.query.options(db.selectinload(Person.departments)).filter(Person.workspace_id == ws_id(), db.or_(
             Person.name.ilike(f'%{q}%'), Person.title.ilike(f'%{q}%'))).all()
         r['engagements'] = Engagement.query.filter(Engagement.workspace_id == ws_id(), db.or_(
-            Engagement.name.ilike(f'%{q}%'), Engagement.client.ilike(f'%{q}%'))).all()
+            Engagement.name.ilike(f'%{q}%'), Engagement.client.ilike(f'%{q}%'), Engagement.ipower_code.ilike(f'%{q}%'))).all()
     return render_template('search.html', tab='text', query=q, results=r)
 
 
@@ -1533,7 +1560,7 @@ def find_people():
         form.update(engagement=demand.engagement_id, type=demand.booking_type)
         # A demand fills the form once; anything the user then changes in the form wins.
         if 'start' not in args:
-            form.update(title=demand.title, unit=demand.engagement.category if demand.engagement.category in {u.short_name for u in get_active_units()} else '',
+            form.update(title=demand.title, unit=next((u for u in demand.engagement.get_units() if u in {a.short_name for a in get_active_units()}), ''),
                         start=demand.first_week.isoformat(), weeks=str(demand_weeks(demand)), hours=f'{demand.hours:g}')
     searched = 'start' in args or demand is not None
     if not form['start'] and plan:
@@ -2063,42 +2090,105 @@ def engagement_detail(engagement_id):
     return render_template('engagement_detail.html', engagement=eng, weeks=weeks, person_bookings=dict(sorted(pb.items(), key=lambda item: sort_person(item[1]["person"]))), weekly_totals=wt, **plan_grid(weeks))
 
 
+def clean_text(data, key, label, limit, current=None):
+    """Optional text field: a missing key keeps the saved value, an empty one clears it."""
+    if key not in data:
+        return current
+    value = data[key]
+    if value is not None and not isinstance(value, str):
+        raise ValueError(f'{label} geçersiz.')
+    value = ' '.join((value or '').split())
+    if len(value) > limit:
+        raise ValueError(f'{label} en fazla {limit} karakter olabilir.')
+    return value or None
+
+
+def chosen_units(data, current):
+    codes = data['units']
+    known = {u.short_name for u in get_active_units()}
+    if not isinstance(codes, list) or any(not isinstance(code, str) or code not in known for code in codes):
+        raise ValueError(f'Geçerli {get_unit_label().lower()} seç.')
+    # A unit switched off in the settings is not in the form; keep it on the record.
+    return codes + [code for code in current if code not in known]
+
+
+def reject_duplicate(model, column, value, record, label):
+    if value and any(rid != record.id and import_key(other) == import_key(value) for rid, other in
+                     db.session.query(model.id, column).filter(model.workspace_id == ws_id(), column.isnot(None))):
+        raise ValueError(f'{label} başka bir kayıtta kullanılıyor.')
+
+
+PERSON_TEXT = {'email': ('Mail', 150), 'guid': ('Guid', 64), 'title_short': ('Title Short', 50), 'title_2': ('Title 2', 100), 'city': ('City', 100)}
+
+
+def fill_person(record, data):
+    name = clean_text(data, 'name', 'Ad', 100)
+    if not name:
+        raise ValueError('Geçerli bir ad gir.')
+    if not data['title'] or data['title'] not in {t.name for t in get_active_titles()} | {record.title}:
+        raise ValueError('Geçerli unvan seç.')
+    values = {key: clean_text(data, key, label, limit, getattr(record, key)) for key, (label, limit) in PERSON_TEXT.items()}
+    units = chosen_units(data, record.get_departments())
+    reject_duplicate(Person, Person.email, values['email'], record, 'Mail')
+    reject_duplicate(Person, Person.guid, values['guid'], record, 'Guid')
+    record.name, record.title = name, data['title']
+    for key, value in values.items():
+        setattr(record, key, value)
+    record.set_departments(units)
+
+
+ENGAGEMENT_STATUSES = ('Active', 'Pipeline', 'Completed')
+
+
+def fill_engagement(record, data):
+    name = clean_text(data, 'name', 'Ad', 200)
+    if not name:
+        raise ValueError('Geçerli bir ad gir.')
+    client = clean_text(data, 'client', 'Müşteri', 200, record.client)
+    code = clean_text(data, 'ipower_code', 'iPower Code', 50, record.ipower_code)
+    if data['status'] not in ENGAGEMENT_STATUSES:
+        raise ValueError('Geçerli bir durum seç.')
+    units = chosen_units(data, record.get_units())
+    if not units:
+        raise ValueError(f'En az bir {get_unit_label().lower()} seç.')
+    roles = {}
+    for column, label in ENGAGEMENT_ROLES.items():
+        if column not in data:
+            continue
+        pid = int(data[column]) if data[column] else None
+        if pid and not Person.query.filter_by(id=pid, workspace_id=ws_id()).first():
+            raise ValueError(f'{label} için listeden bir kişi seç.')
+        roles[column] = pid
+    reject_duplicate(Engagement, Engagement.ipower_code, code, record, 'iPower Code')
+    record.name, record.client, record.ipower_code, record.status = name, client or '', code, data['status']
+    for column, pid in roles.items():
+        setattr(record, column, pid)
+    record.set_units(units)
+
+
+def save_record(record, fill, new=False):
+    lock_booking_writes()
+    data = request.get_json(silent=True)
+    try:
+        with db.session.no_autoflush:
+            fill(record, data)
+        if new:
+            db.session.add(record)
+        db.session.commit()
+    except (KeyError, AttributeError, TypeError, ValueError, OverflowError) as exc:
+        db.session.rollback()
+        return jsonify(success=False, error=str(exc) if type(exc) is ValueError else 'Geçersiz alan.'), 400
+    return jsonify(success=True, id=record.id)
+
+
 @app.post('/api/profile/<kind>/<int:record_id>')
 @admin_required
 def edit_profile(kind, record_id):
-    lock_booking_writes()
     model = {'person':Person, 'engagement':Engagement}.get(kind)
     if model is None:
         abort(404)
     record = model.query.filter_by(id=record_id, workspace_id=ws_id()).first_or_404()
-    data = request.get_json(silent=True)
-    try:
-        name = data['name'].strip()
-        if not 0 < len(name) <= (100 if kind == 'person' else 200):
-            raise ValueError('Geçerli bir ad gir.')
-        units = {u.short_name for u in get_active_units()}
-        if kind == 'person':
-            title = data['title']
-            selected = data['units']
-            if title not in {t.name for t in get_active_titles()} | {record.title} or not isinstance(selected,list) or any(not isinstance(u,str) or u not in units for u in selected):
-                raise ValueError('Geçerli unvan ve ünite seç.')
-            record.title = title
-            existing = {d.department:d for d in record.departments}
-            for unit in units - set(selected):
-                if unit in existing:
-                    record.departments.remove(existing[unit])
-            record.departments.extend(PersonDepartment(department=u) for u in set(selected)-existing.keys())
-        else:
-            client, unit, status = data['client'].strip(), data['unit'], data['status']
-            if len(client) > 200 or unit not in units | {record.category} or status not in {'Active','Pipeline','Completed'}:
-                raise ValueError('Geçerli müşteri, ünite ve durum gir.')
-            record.client, record.category, record.status = client,unit,status
-        record.name = name
-        db.session.commit()
-    except (KeyError,AttributeError,TypeError,ValueError) as exc:
-        db.session.rollback()
-        return jsonify(success=False,error=str(exc) if isinstance(exc,ValueError) else 'Geçersiz alan.'),400
-    return jsonify(success=True)
+    return save_record(record, fill_person if kind == 'person' else fill_engagement)
 
 
 @app.route('/manage/engagements')
@@ -2107,7 +2197,11 @@ def manage_engagements():
     if not current_user.is_admin():
         return redirect(url_for('merge'))
     units = get_active_units()
-    ebu = {u.short_name: Engagement.query.filter_by(workspace_id=ws_id(), category=u.short_name).order_by(Engagement.name).all() for u in units}
+    ebu = {u.short_name: [] for u in units}
+    for eng in Engagement.query.options(db.selectinload(Engagement.units)).filter_by(workspace_id=ws_id()).order_by(Engagement.name):
+        for code in eng.get_units():
+            if code in ebu:
+                ebu[code].append(eng)
     return render_template('manage_engagements.html', units=units, engagements_by_unit=ebu, show_assign_popup=True)
 
 
@@ -2181,6 +2275,17 @@ def delete_user(uid):
 def update_demand_name():
     AppSettings.set(ws_id(), 'demand_page_name', request.json.get('name', ''))
     return jsonify({'success': True})
+
+
+@app.post('/api/settings/unit-label')
+@admin_required
+def update_unit_label():
+    data = request.get_json(silent=True)
+    name = data.get('name') if isinstance(data, dict) else None
+    if not isinstance(name, str) or len(name.strip()) > 30:
+        return jsonify(success=False, error='Ad en fazla 30 karakter olabilir.'), 400
+    AppSettings.set(ws_id(), 'unit_label', name.strip())
+    return jsonify(success=True)
 
 
 @app.route('/api/settings/week-range', methods=['POST'])
@@ -2276,11 +2381,17 @@ def delete_title(tid):
 
 # ============ API: PERSON ============
 
+# CSV headings per record type. Order, case, spaces and underscores in the file do not matter.
 IMPORT_SPECS = {
-    'people': dict(columns=('name', 'title'), endpoint='manage_people', label='kişi'),
-    'engagements': dict(columns=('name', 'unit', 'client', 'status'), endpoint='manage_engagements', label='engagement'),
+    'people': dict(endpoint='manage_people', label='kişi', columns={
+        'name': 'Name', 'email': 'Mail', 'guid': 'Guid', 'title': 'Title', 'title_short': 'Title Short', 'title_2': 'Title 2',
+        'city': 'City', 'units': 'Unit'}),
+    'engagements': dict(endpoint='manage_engagements', label='engagement', columns={
+        'name': 'Engagement Name', 'client': 'Client Name', **ENGAGEMENT_ROLES, 'ipower_code': 'iPower Code', 'units': 'Unit', 'status': 'Status'}),
 }
-IMPORT_LIMIT = 512 * 1024
+IMPORT_ALIASES = {'name': 'name', 'client': 'client', 'email': 'email', 'e-mail': 'email', 'units': 'units'}
+IMPORT_LIMIT = 4 * 1024 * 1024
+IMPORT_ROWS = 10000
 
 
 @app.context_processor
@@ -2299,7 +2410,7 @@ def bulk_import_template(kind):
     if not spec:
         abort(404)
     output = io.StringIO(newline='')
-    csv.writer(output, delimiter=';').writerow(spec['columns'])
+    csv.writer(output, delimiter=';').writerow(spec['columns'].values())
     return Response(output.getvalue().encode('utf-8-sig'), content_type='text/csv; charset=utf-8',
                     headers={'Content-Disposition': f'attachment; filename="{kind}-template.csv"',
                              'Cache-Control': 'no-store'})
@@ -2311,7 +2422,7 @@ def import_key(value):
 
 def parse_reference_csv(content, columns):
     if not content or len(content) > IMPORT_LIMIT:
-        raise ValueError('Boş olmayan, en fazla 512 KB boyutunda bir CSV seçin.')
+        raise ValueError('Boş olmayan, en fazla 4 MB boyutunda bir CSV seçin.')
     text = content.decode('utf-8-sig')
     if '\x00' in text:
         raise ValueError('Geçersiz CSV dosyası.')
@@ -2319,20 +2430,76 @@ def parse_reference_csv(content, columns):
     separator = ';' if first.count(';') >= first.count(',') else ','
     reader = csv.reader(io.StringIO(text, newline=''), delimiter=separator, strict=True)
     header = next((row for row in reader if any(cell.strip() for cell in row)), [])
-    if tuple(cell.strip().lower() for cell in header) != columns:
-        raise ValueError('Sütunlar şablonla aynı olmalı: ' + ', '.join(columns))
+    plain = lambda value: import_key(value).replace(' ', '').replace('_', '')
+    known = {plain(label): key for key, label in columns.items()} | {alias: key for alias, key in IMPORT_ALIASES.items() if key in columns}
+    while header and not header[-1].strip():
+        header.pop()
+    keys = [known.get(plain(cell)) for cell in header]
+    if None in keys:
+        raise ValueError(f'"{header[keys.index(None)].strip()}" sütunu tanınmadı. Kullanılabilecek sütunlar: ' + ', '.join(columns.values()))
+    if len(set(keys)) != len(keys):
+        raise ValueError('Aynı sütun iki kez yazılmış.')
+    if 'name' not in keys:
+        raise ValueError(f'"{columns["name"]}" sütunu zorunlu.')
     rows = []
     for row in reader:
         if not any(cell.strip() for cell in row):
             continue
-        if len(rows) >= 1000:
-            raise ValueError('Bir dosyada en fazla 1.000 kayıt yüklenebilir.')
-        if len(row) != len(columns):
-            raise ValueError(f'Satır {reader.line_num}: sütun sayısı şablonla eşleşmiyor.')
-        rows.append((reader.line_num, dict(zip(columns, (cell.strip() for cell in row)))))
+        if len(rows) >= IMPORT_ROWS:
+            raise ValueError(f'Bir dosyada en fazla {IMPORT_ROWS:,} kayıt yüklenebilir.'.replace(',', '.'))
+        if any(cell.strip() for cell in row[len(keys):]) or len(row) < len(keys):
+            raise ValueError(f'Satır {reader.line_num}: sütun sayısı başlıkla eşleşmiyor.')
+        rows.append((reader.line_num, {key: ' '.join(cell.split()) for key, cell in zip(keys, row)}))
     if not rows:
         raise ValueError('Şablonda yüklenecek veri satırı bulunamadı.')
     return rows
+
+
+class ImportMatcher:
+    """Finds the saved record of a CSV row by its identifiers, then by name. Works on memory only."""
+
+    def __init__(self, records, identifiers):
+        self.identifiers, self.names, self.index, self.used = identifiers, {}, {key: {} for key in identifiers}, set()
+        for record in records:
+            self.add(record)
+
+    def add(self, record):
+        self.names.setdefault(import_key(record.name), []).append(record)
+        self.add_ids(record)
+
+    def add_ids(self, record):
+        for key in self.identifiers:
+            value = import_key(getattr(record, key))
+            if value and record not in self.index[key].setdefault(value, []):
+                self.index[key][value].append(record)
+
+    def by_id(self, key, value):
+        return self.index[key].get(import_key(value), [])
+
+    def find(self, row, narrow):
+        given = {key: row[key] for key in self.identifiers if row.get(key)}
+        found = {id(record): record for key, value in given.items() for record in self.by_id(key, value)}
+        if len(found) > 1:
+            raise ValueError(f'{", ".join(self.identifiers[key] for key in given)} birden fazla kayda ait.')
+        conflict = lambda record: next((key for key in given if getattr(record, key) and import_key(getattr(record, key)) != import_key(given[key])), None)
+        if found:
+            record = next(iter(found.values()))
+            # The strongest identifier may keep its record while weaker ones, such as a mail address, change.
+            if next(iter(given)) == conflict(record):
+                raise ValueError(f'{record.name} kaydının {self.identifiers[conflict(record)]} bilgisi farklı.')
+            return record
+        same = [record for record in self.names.get(import_key(row['name']), []) if not conflict(record)]
+        for test in narrow:
+            if len(same) > 1 or test is narrow[0]:
+                same = [record for record in same if test(record)]
+        if len(same) > 1:
+            raise ValueError(f'"{row["name"]}" adında birden fazla kayıt var; {" veya ".join(self.identifiers.values())} yaz.')
+        return same[0] if same else None
+
+    def use(self, record):
+        if id(record) in self.used:
+            raise ValueError('bu kayıt dosyada tekrarlanıyor.')
+        self.used.add(id(record))
 
 
 @app.post('/admin/bulk-import/<kind>')
@@ -2343,7 +2510,7 @@ def bulk_import(kind):
         abort(404)
     target = url_for(spec['endpoint'])
     if request.content_length is not None and request.content_length > IMPORT_LIMIT + 65536:
-        flash('Dosya en fazla 512 KB olmalı.', 'error')
+        flash('Dosya en fazla 4 MB olmalı.', 'error')
         return redirect(target, code=303)
     submitted = request.form.get('csrf_token', '')
     expected = session.get('bulk_import_token')
@@ -2361,61 +2528,96 @@ def bulk_import(kind):
     except (csv.Error, ValueError) as exc:
         flash(f'CSV okunamadı: {exc}', 'error')
         return redirect(target, code=303)
-    wid = ws_id()
-    people = kind == 'people'
-    model = Person if people else Engagement
-    existing = model.query.filter_by(workspace_id=wid).all()
-    seen = ({(import_key(p.name), import_key(p.title)) for p in existing} if people else
-            {(import_key(e.name), import_key(e.category), import_key(e.client)) for e in existing})
-    options = ({import_key(t.name):t.name for t in get_active_titles()} if people else
-               {import_key(u.short_name):u.short_name for u in get_active_units()})
-    statuses = {'active':'Active', 'pipeline':'Pipeline', 'completed':'Completed'}
-    pending, errors = [], []
-    for line, row in rows:
-        name = row['name']
-        if not name or len(name) > (100 if people else 200):
-            errors.append(f'Satır {line}: isim zorunlu ve en fazla {100 if people else 200} karakter olabilir.')
-            continue
-        option = options.get(import_key(row['title' if people else 'unit']))
-        if not option:
-            errors.append(f'Satır {line}: Ayarlar’daki aktif {"unvanı" if people else "ünite kodunu"} kullanın.')
-            continue
+    lock_booking_writes()
+    wid, people = ws_id(), kind == 'people'
+    staff = Person.query.options(db.selectinload(Person.departments)).filter_by(workspace_id=wid).all()
+    persons = ImportMatcher(staff, {'guid': 'Guid', 'email': 'Mail'})
+    records = persons if people else ImportMatcher(
+        Engagement.query.options(db.selectinload(Engagement.units)).filter_by(workspace_id=wid).all(), {'ipower_code': 'iPower Code'})
+    units = {import_key(u.short_name): u.short_name for u in get_active_units()}
+    titles = {import_key(t.name): t.name for t in get_active_titles()}
+    statuses = {import_key(status): status for status in ENGAGEMENT_STATUSES}
+    unknown, errors, added, updated = {}, [], 0, 0
+
+    def listed(options, value, label):
+        if import_key(value) not in options:
+            unknown.setdefault(label, set()).add(value)
+            raise ValueError(f'"{value}" Ayarlar’daki aktif {label} listesinde yok.')
+        return options[import_key(value)]
+
+    def person_id(value, label):
+        found = persons.by_id('guid', value) or persons.by_id('email', value) or persons.names.get(import_key(value), [])
+        if len(found) != 1:
+            raise ValueError(f'{label}: "{value}" ' + ('adında birden fazla kişi var; mail adresini yaz.' if found else 'kişi listesinde yok.'))
+        return found[0].id
+
+    def load(row):
+        """Applies one row and returns whether it was new or changed. Empty cells leave the saved value as it is."""
+        if not row['name']:
+            raise ValueError('isim zorunlu.')
+        row = {key: value for key, value in row.items() if value}
+        codes = [listed(units, code.strip(), get_unit_label().lower()) for code in row.pop('units', '').split('|') if code.strip()]
         if people:
-            key = (import_key(name), import_key(option))
-            record = Person(workspace_id=wid, name=name, title=option, is_active=True)
+            title = listed(titles, row['title'], 'unvan') if 'title' in row else None
+            record = persons.find(row, [lambda r: not title or r.title == title])
+            values = {key: clean_text(row, key, label, limit) for key, (label, limit) in {'name': ('Name', 100), **PERSON_TEXT}.items() if key in row}
+            if title:
+                values['title'] = title
+            elif record is None:
+                raise ValueError('yeni kişi için Title zorunlu.')
         else:
-            client = row['client']
-            status = statuses.get(import_key(row['status']) or 'active')
-            if len(client) > 200 or not status:
-                errors.append(f'Satır {line}: müşteri en fazla 200 karakter; durum Active, Pipeline veya Completed olmalı.')
-                continue
-            key = (import_key(name), import_key(option), import_key(client))
-            record = Engagement(workspace_id=wid, name=name, category=option, client=client, status=status)
-        if key in seen:
-            errors.append(f'Satır {line}: bu kayıt dosyada tekrarlanıyor veya workspace’te zaten var.')
-            continue
-        seen.add(key)
-        pending.append(record)
+            if 'status' in row and import_key(row['status']) not in statuses:
+                raise ValueError('durum Active, Pipeline veya Completed olmalı.')
+            record = records.find(row, [lambda r: 'client' not in row or import_key(r.client) == import_key(row['client']),
+                                        lambda r: not codes or set(r.get_units()) == set(codes)])
+            values = {key: clean_text(row, key, label, limit) for key, (label, limit) in
+                      {'name': ('Engagement Name', 200), 'client': ('Client Name', 200), 'ipower_code': ('iPower Code', 50)}.items() if key in row}
+            values |= {column: person_id(row[column], label) for column, label in ENGAGEMENT_ROLES.items() if column in row}
+            if 'status' in row:
+                values['status'] = statuses[import_key(row['status'])]
+            if record is None and not codes:
+                raise ValueError('yeni engagement için Unit zorunlu.')
+        if record is None:
+            record = Person(workspace_id=wid, is_active=True, **values) if people else Engagement(workspace_id=wid, units=codes, **{'client': '', 'status': 'Active', **values})
+            if people:
+                record.set_departments(codes)
+            records.use(record)
+            db.session.add(record)
+            records.add(record)
+            return 'added'
+        records.use(record)
+        for key, value in values.items():
+            setattr(record, key, value)
+        records.add_ids(record)
+        if codes and people:
+            record.set_departments(codes)
+        elif codes:
+            record.set_units(codes)
+        return 'updated' if db.session.is_modified(record) else 'same'
+
+    with db.session.no_autoflush:
+        for line, row in rows:
+            try:
+                result = load(row)
+                added += result == 'added'
+                updated += result == 'updated'
+            except ValueError as exc:
+                errors.append(f'Satır {line}: {exc}')
     if errors:
+        db.session.rollback()
         # Keep feedback out of the signed session cookie even for large rejected batches.
-        return render_template('bulk_import_errors.html', errors=errors[:50], error_count=len(errors), back_url=target), 400
-    db.session.add_all(pending)
+        return render_template('bulk_import_errors.html', errors=errors[:50], error_count=len(errors), back_url=target,
+                               unknown={label: sorted(values)[:40] for label, values in unknown.items()}), 400
     db.session.commit()
-    flash(f'{len(pending)} {spec["label"]} eklendi.', 'success')
+    same = len(rows) - added - updated
+    flash(f'{added} {spec["label"]} eklendi, {updated} kayıt güncellendi' + (f', {same} kayıt zaten aynıydı.' if same else '.'), 'success')
     return redirect(target, code=303)
 
 
 @app.route('/api/person', methods=['POST'])
 @admin_required
 def add_person():
-    d = request.json
-    p = Person(workspace_id=ws_id(), name=d['name'], title=d['title'], email=d.get('email', ''), is_active=True)
-    db.session.add(p)
-    db.session.flush()
-    for dept in d.get('departments', []):
-        db.session.add(PersonDepartment(person_id=p.id, department=dept))
-    db.session.commit()
-    return jsonify({'success': True, 'id': p.id})
+    return save_record(Person(workspace_id=ws_id(), is_active=True), fill_person, new=True)
 
 
 @app.route('/api/person/<int:pid>/toggle-active', methods=['POST'])
@@ -2436,6 +2638,8 @@ def delete_person(pid):
     if not p:
         return jsonify({'success': False}), 404
     record_deletion('Kişi silindi', person=p)
+    for column in ENGAGEMENT_ROLES:
+        Engagement.query.filter(getattr(Engagement, column) == p.id).update({column: None}, synchronize_session=False)
     db.session.delete(p)
     db.session.commit()
     return jsonify({'success': True})
@@ -2446,12 +2650,7 @@ def delete_person(pid):
 @app.route('/api/engagement', methods=['POST'])
 @admin_required
 def add_engagement():
-    d = request.json
-    e = Engagement(workspace_id=ws_id(), name=d['name'], client=d.get('client', ''), category=d['category'],
-                   status=d.get('status', 'Active'))
-    db.session.add(e)
-    db.session.commit()
-    return jsonify({'success': True, 'id': e.id})
+    return save_record(Engagement(workspace_id=ws_id()), fill_engagement, new=True)
 
 
 @app.route('/api/engagement/<int:eid>', methods=['DELETE'])
@@ -2476,7 +2675,7 @@ def engagement_people_options(eid):
         Booking.engagement_id == eid).distinct().all()}
     people = Person.query.options(db.selectinload(Person.departments)).filter_by(
         workspace_id=ws_id(), is_active=True).order_by(Person.name, Person.id).all()
-    return jsonify(success=True, unit=engagement.category, people=[
+    return jsonify(success=True, units=engagement.get_units(), people=[
         dict(id=person.id, name=person.name, title=person.title, units=sorted(person.get_departments()))
         for person in sorted(people, key=person_sorter()) if person.id not in assigned])
 
@@ -2589,8 +2788,8 @@ def replace_engagement_person(eid):
 @plan_editor_required
 def team_booking_options():
     wid=ws_id()
-    return jsonify(success=True, engagements=[dict(id=e.id,name=e.name,unit=e.category) for e in
-                   Engagement.query.filter_by(workspace_id=wid).order_by(Engagement.name,Engagement.id)],
+    return jsonify(success=True, engagements=[dict(id=e.id,name=e.name,unit=e.unit_text) for e in
+                   Engagement.query.options(db.selectinload(Engagement.units)).filter_by(workspace_id=wid).order_by(Engagement.name,Engagement.id)],
                    people=[dict(id=p.id,name=p.name) for p in Person.query.filter_by(workspace_id=wid,is_active=True).order_by(Person.name,Person.id)])
 
 

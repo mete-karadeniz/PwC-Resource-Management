@@ -44,12 +44,14 @@ Günlük kutuya tıklayınca haftalık düzenleyici, hücrenin yanında günlük
 
 ## CSV toplu yükleme (admin)
 
-Kişiler veya Engagement’lar ekranındaki Toplu yükle bölümünden şablonu indirin. Excel’de doldurup CSV UTF-8 olarak kaydedin; `;` ve `,` ayıraçları kabul edilir. En fazla 512 KB ve 1.000 satır. Başlıklar, sıraları ve boş bırakılabilen sütunlar dahil korunmalıdır.
+Kişiler veya Engagement’lar ekranındaki Toplu yükle bölümünden şablonu indirin. Excel’de doldurup CSV UTF-8 olarak kaydedin; `;` ve `,` ayıraçları kabul edilir. En fazla 4 MB ve 10.000 satır. Sütun sırası serbesttir, kullanılmayan sütunlar silinebilir.
 
-- Kişiler: `name;title`. Unvan Ayarlar’da aktif olmalı. Ünite, e-posta ve kullanıcı hesabı oluşturulmaz. Ünitesiz kişiler engagement seçiminde **Diğer üniteleri de göster** ile görünür.
-- Engagement’lar: `name;unit;client;status`. Ünite, Ayarlar’daki aktif kısa koddur. Müşteri ve durum boş olabilir; boş durum Active olur.
-- Kişi tekrar kontrolü ad + unvan, engagement kontrolü ad + ünite + müşteri üzerinden yapılır. Hata varsa tüm dosya reddedilir; mevcut kayıtlar güncellenmez.
-- Uygulama rolleri ve booking onayı bu güncellemede değişmemiştir.
+- Kişiler: `Name;Mail;Guid;Title;Title Short;Title 2;City;Unit`. `Title` ve `Unit` Ayarlar’da aktif olmalı. Kullanıcı hesabı oluşturulmaz.
+- Engagement’lar: `Engagement Name;Client Name;Engagement Leader;Engagement Leader 2;Engagement Manager;Engagement Manager 2;iPower Code;Unit;Status`. Leader ve Manager’lar mail, Guid veya ad ile kişi listesinden bulunur; önce kişileri yükleyin. Boş `Status`, yeni işte Active olur.
+- Birden fazla unit `FS | TR` biçiminde yazılır. İş her unit’te tam saatiyle görünür, şirket toplamında bir kez sayılır.
+- Kayıt varsa güncellenir, yoksa eklenir. Kişi önce Guid, sonra Mail, yoksa ad + title ile; engagement önce iPower Code, yoksa ad + müşteri ile bulunur. Boş hücre kayıtlı bilgiyi silmez.
+- Tek satırda bile hata varsa dosyanın tamamı reddedilir.
+- “Ünite” kelimesi Ayarlar → Genel Ayarlar’dan değiştirilebilir.
 
 ## Planlama ekranları
 

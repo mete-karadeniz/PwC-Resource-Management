@@ -1,10 +1,10 @@
 <details class="bulk-import">
   <summary><i class="fas fa-file-csv"></i> {{ 'Toplu kişi yükle' if import_kind == 'people' else 'Toplu engagement yükle' }}</summary>
-  <p>Şablonu indir, Excel’de doldur ve <strong>CSV UTF-8</strong> olarak kaydet. Başlıkları değiştirme. Hata varsa dosyadan hiçbir kayıt eklenmez.</p>
+  <p>Şablonu indir, Excel’de doldur ve <strong>CSV UTF-8</strong> olarak kaydet. Kayıt zaten varsa güncellenir, yoksa eklenir; boş bıraktığın hücre eldeki bilgiyi silmez. Tek bir satırda bile hata varsa dosyadan hiçbir şey işlenmez.</p>
   {% if import_kind == 'people' %}
-  <p><code>name</code>: ad soyad · <code>title</code>: Ayarlar’daki aktif unvan. Bu şablon kişiye ünite atamaz.</p>
+  <p><code>Name</code> zorunlu, yeni kişide <code>Title</code> da zorunlu. <code>Title</code> ve <code>Unit</code>, Ayarlar’daki aktif değerlerden olmalı. Birden fazla unit: <code>{{ active_units[:2]|map(attribute='short_name')|join(' | ') or 'FS | TR' }}</code>. Kayıt önce <code>Guid</code>, sonra <code>Mail</code>, yoksa ad ve title ile bulunur.</p>
   {% else %}
-  <p><code>name</code>: engagement adı · <code>unit</code>: aktif ünite kodu · <code>client</code>: opsiyonel · <code>status</code>: Active / Pipeline / Completed (boşsa Active).</p>
+  <p><code>Engagement Name</code> zorunlu, yeni işte <code>Unit</code> da zorunlu. Birden fazla unit: <code>{{ active_units[:2]|map(attribute='short_name')|join(' | ') or 'FS | TR' }}</code>. Leader ve Manager’lara mail, Guid veya ad yazabilirsin; kişi listede olmalı. <code>Status</code>: Active / Pipeline / Completed. Kayıt önce <code>iPower Code</code>, yoksa ad ve müşteri ile bulunur.</p>
   {% endif %}
   <form method="post" enctype="multipart/form-data" action="{{ url_for('bulk_import', kind=import_kind) }}">
     <input type="hidden" name="csrf_token" value="{{ bulk_import_token() }}">

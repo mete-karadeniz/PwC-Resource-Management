@@ -15,14 +15,15 @@
             {% endif %}
         </h2>
         <p>
-            {{ person.title }}
+            {{ person.title }}{% if person.title_short %} ({{ person.title_short }}){% endif %}{% if person.title_2 %} · {{ person.title_2 }}{% endif %}
             {% for dept in person.get_departments() %}
                 <span class="badge badge-unit">{{ dept }}</span>
             {% endfor %}
         </p>
-        {% if person.email %}
-        <p class="text-muted"><i class="fas fa-envelope"></i> {{ person.email }}</p>
+        {% if person.email or person.city %}
+        <p class="text-muted">{% if person.email %}<i class="fas fa-envelope"></i> {{ person.email }}{% endif %}{% if person.email and person.city %} · {% endif %}{{ person.city or '' }}</p>
         {% endif %}
+        {% if person.guid and current_user.is_admin() %}<dl class="detail-facts"><div><dt>Guid</dt><dd>{{ person.guid }}</dd></div></dl>{% endif %}
     </div>
     {% with profile_kind="person", record=person %}{% include "_profile_edit.html" %}{% endwith %}
     <a href="javascript:history.back()" class="btn btn-ghost"><i class="fas fa-arrow-left"></i> Geri</a>
