@@ -369,3 +369,116 @@ class BookingAudit(db.Model):
         db.Index('ix_audit_workspace', 'workspace_id', 'id'),
         db.Index('ix_audit_cell', 'person_id', 'engagement_id', 'week_start'),
     )
+
+
+# ============ HUB ============
+# Groups live beside the plan: they link to its people and engagements and never change bookings.
+
+# How a group works: tasks under its engagements, or a table like the plan without tasks.
+HUB_KINDS = {'tasks': 'Görevli', 'plan': 'Planlamaya benzer'}
+# Optional parts, switched on or off per group. Every task has an engagement, a name, a status, a preparer, budget time, a start and an end.
+HUB_FIELDS = {'actual': 'Actual time', 'reviewer': 'Reviewer', 'priority': 'Öncelik', 'tags': 'Etiketler'}
+HUB_PLAN_FIELDS = ('actual',)
+# Where the hours of a task's preparer and reviewer are shown in the task table.
+HUB_LAYOUTS = {'rows': 'Kişi başına satır', 'split': 'Bölünmüş hücre', 'detail': 'Açılır detay'}
+# What a status means for reports; an empty outcome is work in progress.
+HUB_OUTCOMES = {'done': 'Bitti', 'cancelled': 'İptal'}
+
+
+class HubGroup(db.Model):
+    __tablename__ = 'hub_groups'
+    id = db.Column(db.Integer, primary_key=True)
+    workspace_id = db.Column(db.Integer, db.ForeignKey('workspaces.id'), nullable=False, index=True)
+    name = db.Column(db.String(80), nullable=False)
+    description = db.Column(db.String(300), nullable=False, default='')
+    color = db.Column(db.String(7), nullable=False, default='#d04a02')
+    kind = db.Column(db.String(10), nullable=False, default='tasks')
+    layout = db.Column(db.String(10), nullable=False, default='rows')
+    fields = db.Column(db.String(200), nullable=False, default='reviewer')
+    created_by = db.Column(db.String(100), nullable=False, default='')
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+    statuses = db.relationship('HubStatus', cascade='all, delete-orphan', order_by='HubStatus.position')
+    tags = db.relationship('HubTag', cascade='all, delete-orphan', order_by='HubTag.position')
+    members = db.relationship('HubMember', cascade='all, delete-orphan')
+    engagements = db.relationship('HubEngagement', cascade='all, delete-orphan')
+    subs = db.relationship('HubSub', cascade='all, delete-orphan', order_by='HubSub.position')
+    planners = db.relationship('HubPlanner', cascade='all, delete-orphan')
+
+    def get_fields(self):
+        return [key for key in (self.fields or '').split(',') if key in self.field_options()]
+
+    def field_options(self):
+        return {key: label for key, label in HUB_FIELDS.items() if self.kind == 'tasks' or key in HUB_PLAN_FIELDS}
+
+
+class HubStatus(db.Model):
+    __tablename__ = 'hub_statuses'
+    id = db.Column(db.Integer, primary_key=True)
+    group_id = db.Column(db.Integer, db.ForeignKey('hub_groups.id'), nullable=False, index=True)
+    name = db.Column(db.String(40), nullable=False)
+    color = db.Column(db.String(7), nullable=False)
+    outcome = db.Column(db.String(10), nullable=False, default='')
+    position = db.Column(db.Integer, nullable=False, default=0)
+
+
+class HubTag(db.Model):
+    __tablename__ = 'hub_tags'
+    id = db.Column(db.Integer, primary_key=True)
+    group_id = db.Column(db.Integer, db.ForeignKey('hub_groups.id'), nullable=False, index=True)
+    name = db.Column(db.String(40), nullable=False)
+    color = db.Column(db.String(7), nullable=False)
+    position = db.Column(db.Integer, nullable=False, default=0)
+
+
+class HubMember(db.Model):
+    __tablename__ = 'hub_members'
+    group_id = db.Column(db.Integer, db.ForeignKey('hub_groups.id'), primary_key=True)
+    person_id = db.Column(db.Integer, db.ForeignKey('persons.id'), primary_key=True, index=True)
+    is_manager = db.Column(db.Boolean, nullable=False, default=False)
+    added_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+    person = db.relationship('Person')
+
+
+class HubEngagement(db.Model):
+    __tablename__ = 'hub_engagements'
+    group_id = db.Column(db.Integer, db.ForeignKey('hub_groups.id'), primary_key=True)
+    engagement_id = db.Column(db.Integer, db.ForeignKey('engagements.id'), primary_key=True, index=True)
+
+    engagement = db.relationship('Engagement')
+
+
+class HubSub(db.Model):
+    # An optional part of a group, such as a team. Members and engagements may be in several.
+    __tablename__ = 'hub_subs'
+    id = db.Column(db.Integer, primary_key=True)
+    group_id = db.Column(db.Integer, db.ForeignKey('hub_groups.id'), nullable=False, index=True)
+    name = db.Column(db.String(40), nullable=False)
+    color = db.Column(db.String(7), nullable=False)
+    position = db.Column(db.Integer, nullable=False, default=0)
+
+    people = db.relationship('HubSubPerson', cascade='all, delete-orphan')
+    engagements = db.relationship('HubSubEngagement', cascade='all, delete-orphan')
+
+
+class HubSubPerson(db.Model):
+    __tablename__ = 'hub_sub_people'
+    sub_id = db.Column(db.Integer, db.ForeignKey('hub_subs.id'), primary_key=True)
+    person_id = db.Column(db.Integer, db.ForeignKey('persons.id'), primary_key=True, index=True)
+
+
+class HubSubEngagement(db.Model):
+    __tablename__ = 'hub_sub_engagements'
+    sub_id = db.Column(db.Integer, db.ForeignKey('hub_subs.id'), primary_key=True)
+    engagement_id = db.Column(db.Integer, db.ForeignKey('engagements.id'), primary_key=True, index=True)
+
+
+class HubPlanner(db.Model):
+    # Members who plan the tasks of one engagement of the group.
+    __tablename__ = 'hub_planners'
+    group_id = db.Column(db.Integer, db.ForeignKey('hub_groups.id'), primary_key=True)
+    engagement_id = db.Column(db.Integer, db.ForeignKey('engagements.id'), primary_key=True, index=True)
+    person_id = db.Column(db.Integer, db.ForeignKey('persons.id'), primary_key=True, index=True)
+
+    person = db.relationship('Person')

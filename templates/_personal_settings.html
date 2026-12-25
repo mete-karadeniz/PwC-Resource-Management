@@ -1,6 +1,8 @@
 <div id="personal-settings-popup" class="cell-popup planner-settings-popup personal-settings" role="dialog" aria-labelledby="personal-settings-title">
  <div class="cell-popup-header"><span id="personal-settings-title">Kişisel ayarlar</span><button type="button" class="cell-popup-close" data-popover-close aria-label="Kapat">&times;</button></div>
  <div class="cell-popup-body">
+  {% set in_hub = request.blueprint == 'hub' %}<span class="setting-label" id="side-label">Çalışma alanı</span>
+  <nav class="side-switch" aria-labelledby="side-label"><a href="{{ url_for('hub.switch_side', side='plan') }}"{% if not in_hub %} aria-current="true"{% endif %}><i class="fas fa-calendar-days" aria-hidden="true"></i> Plan</a><a href="{{ url_for('hub.switch_side', side='hub') }}"{% if in_hub %} aria-current="true"{% endif %}><i class="fas fa-users-rectangle" aria-hidden="true"></i> Hub</a></nav>
   <p>Yalnızca bu tarayıcıda geçerlidir, başka kimseyi etkilemez.</p>
   <label class="planner-toggle planner-switch"><input type="checkbox" id="remember-team-format" role="switch" aria-describedby="remember-team-format-desc"><span class="switch-track" aria-hidden="true"></span><span>Format seçimimi hatırla</span></label>
   <small id="remember-team-format-desc">Ekip Planı son kullandığın görünümle (Hourly, Hourly Detail, Jobly, Utilization) açılır.</small>

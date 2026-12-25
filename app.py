@@ -18,6 +18,8 @@ from secrets import token_hex
 from werkzeug.security import generate_password_hash, check_password_hash
 import json
 
+from access import HIDDEN_WORK, get_active_units, in_units, turkish_sort_key, visible_engagements, visible_names, visible_units, visible_work, ws_id
+from hub import HUB_COOKIE, forget_hub_links, hub
 from plan_render import booking_cells, team_cell, team_detail
 
 app = Flask(__name__)
@@ -27,6 +29,7 @@ app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY') or token_hex(32)
 
 db.init_app(app)
 app.jinja_env.globals['user_roles'] = USER_ROLES
+app.register_blueprint(hub)
 
 login_manager = LoginManager()
 login_manager.init_app(app)
@@ -37,10 +40,6 @@ login_manager.login_message = 'Lütfen giriş yapın.'
 @login_manager.user_loader
 def load_user(user_id):
     return db.session.get(User, int(user_id))
-
-
-def ws_id():
-    return current_user.workspace_id
 
 
 def admin_required(f):
@@ -125,12 +124,6 @@ def get_month_label(d):
     return m.get(d.month, d.strftime('%B'))
 
 
-def get_active_units():
-    if not current_user.is_authenticated:
-        return []
-    return Unit.query.filter_by(workspace_id=ws_id(), is_active=True).order_by(Unit.sort_order, Unit.short_name).all()
-
-
 def get_active_titles():
     if not current_user.is_authenticated:
         return []
@@ -141,14 +134,6 @@ def get_active_titles():
 def tr_number(value, digits=0):
     text = f'{value:,.{digits}f}'
     return text.translate(str.maketrans(',.', '.,')).removesuffix(',0')
-
-
-TR_ALPHABET = {c:i for i,c in enumerate('abcçdefgğhıijklmnoöprsştuüvyz')}
-
-
-def turkish_sort_key(value):
-    value = unicodedata.normalize('NFC', value or '').translate(str.maketrans({'I':'ı', 'İ':'i'})).casefold()
-    return tuple((0, TR_ALPHABET[c]) if c in TR_ALPHABET else (1, ord(c)) for c in value)
 
 
 def person_sorter():
@@ -219,7 +204,7 @@ def login():
         user.last_login = datetime.utcnow()
         db.session.commit()
         login_user(user, remember=True)
-        return redirect(url_for('merge'))
+        return redirect(url_for('index'))
     return render_template('login.html')
 
 
@@ -292,7 +277,8 @@ def logout():
 @app.route('/')
 @login_required
 def index():
-    return redirect(url_for('merge'))
+    # The side that was open last, Plan or Hub, opens again.
+    return redirect(url_for('hub.home' if request.cookies.get(HUB_COOKIE) == 'hub' else 'merge'))
 
 
 
@@ -309,45 +295,6 @@ def workload_color(total, capacity):
     if round(total - capacity, 2) > 0:
         return 'red'
     return 'yellow' if capacity > 0 and total >= capacity * .85 else 'green'
-
-
-HIDDEN_WORK = 'Başka iş'
-
-
-def visible_work():
-    """Filter for the engagements this account may see by name. Other people's jobs still count as load, without a name."""
-    if not current_user.has_limited_view():
-        return db.true()
-    if not current_user.person_id:
-        return db.false()
-    if current_user.can_edit_plan():
-        return in_units(current_user.person.get_departments())
-    if current_user.role != 'planner':
-        return Engagement.id.in_(db.select(Booking.engagement_id).where(Booking.person_id == current_user.person_id, Booking.hours > 0))
-    return db.or_(*(getattr(Engagement, column) == current_user.person_id for column in ENGAGEMENT_ROLES))
-
-
-def visible_engagements():
-    return Engagement.query.filter(Engagement.workspace_id == ws_id(), visible_work())
-
-
-def visible_names():
-    # Ids of the engagements that may be shown by name; the rest is HIDDEN_WORK.
-    return {eid for (eid,) in visible_engagements().with_entities(Engagement.id)}
-
-
-def visible_units():
-    """Units this account works with: its person's units, plus the units of its own engagements for planners and users."""
-    units = get_active_units()
-    if not units or not current_user.has_limited_view():
-        return units
-    if not current_user.person_id:
-        return []
-    own = set(current_user.person.get_departments())
-    if not current_user.can_edit_plan():
-        own |= {unit for (unit,) in db.session.query(EngagementUnit.unit).filter(
-            EngagementUnit.engagement_id.in_(visible_engagements().with_entities(Engagement.id)))}
-    return [u for u in units if u.short_name in own]
 
 
 def scoped_bookings():
@@ -411,11 +358,6 @@ def allocations_by_booking(query):
             DailyAllocation.booking_id, DailyAllocation.day, DailyAllocation.hours):
         grouped.setdefault(booking_id, {})[day] = hours
     return grouped
-
-
-def in_units(codes):
-    # Filter for engagements that belong to at least one of these units.
-    return Engagement.id.in_(db.select(EngagementUnit.engagement_id).where(EngagementUnit.unit.in_(codes)))
 
 
 def requested_people():
@@ -728,6 +670,14 @@ def init_planner_schema():
             connection.execute(text('ALTER TABLE users ADD COLUMN person_id INTEGER'))
         for index in User.__table__.indexes:
             index.create(connection, checkfirst=True)
+        if 'kind' not in {col['name'] for col in inspect(connection).get_columns('hub_groups')}:
+            connection.execute(text("ALTER TABLE hub_groups ADD COLUMN kind VARCHAR(10) NOT NULL DEFAULT 'tasks'"))
+        if 'layout' not in {col['name'] for col in inspect(connection).get_columns('hub_groups')}:
+            connection.execute(text("ALTER TABLE hub_groups ADD COLUMN layout VARCHAR(10) NOT NULL DEFAULT 'rows'"))
+        if 'outcome' not in {col['name'] for col in inspect(connection).get_columns('hub_statuses')}:
+            connection.execute(text("ALTER TABLE hub_statuses ADD COLUMN outcome VARCHAR(10) NOT NULL DEFAULT ''"))
+            connection.execute(text("UPDATE hub_statuses SET outcome='done' WHERE is_done"))
+            connection.execute(text('ALTER TABLE hub_statuses DROP COLUMN is_done'))
         connection.execute(text('INSERT INTO engagement_units (engagement_id, unit, position) SELECT id, category, 0 FROM engagements '
                                 'WHERE id NOT IN (SELECT engagement_id FROM engagement_units)'))
 
@@ -2794,6 +2744,7 @@ def delete_person(pid):
     if not p:
         return jsonify({'success': False}), 404
     record_deletion('Kişi silindi', person=p)
+    forget_hub_links(person=p)
     User.query.filter_by(person_id=p.id).update({'person_id': None}, synchronize_session=False)
     for column in ENGAGEMENT_ROLES:
         Engagement.query.filter(getattr(Engagement, column) == p.id).update({column: None}, synchronize_session=False)
@@ -2817,6 +2768,7 @@ def delete_engagement(eid):
     if not e:
         return jsonify({'success': False}), 404
     record_deletion('Engagement silindi', engagement=e)
+    forget_hub_links(engagement=e)
     db.session.delete(e)
     db.session.commit()
     return jsonify({'success': True})
