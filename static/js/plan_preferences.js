@@ -48,6 +48,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const field = byId('remember-team-format');
     if (!field) return;
     bindPlanPopover(byId('personal-settings'), byId('personal-settings-popup'));
+    // The server writes most dates, so the page is loaded again with the new choice.
+    byId('date-style')?.addEventListener('click', event => {
+        const button = event.target.closest('button[data-dates]'); if (!button || button.getAttribute('aria-pressed') === 'true') return;
+        if (dailyDirty.size || dailySaving || saving || assignSaving) { showToast('Önce açık booking değişikliklerini bitir.'); return; }
+        document.cookie = `planner_dates=${button.dataset.dates}; path=/; max-age=${365 * 86400}; samesite=lax`; planFilters.carry(); location.reload();
+    });
     const sync = () => { field.checked = teamFormatPreferences.enabled(); };
     sync(); window.addEventListener('pageshow', sync);
     field.addEventListener('change', () => teamFormatPreferences.set(field.checked));

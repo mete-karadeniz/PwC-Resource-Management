@@ -19,9 +19,10 @@ from secrets import token_hex
 from werkzeug.security import generate_password_hash, check_password_hash
 import json
 
-from access import DASHBOARD_RANGES, HIDDEN_WORK, get_active_titles, get_active_units, get_ws_weeks, in_units, hours_per_month, month_limits, people_in, person_sorter, requestable_engagements, turkish_sort_key, visible_engagements, visible_names, visible_units, visible_work, weekly_limit, ws_id
+from access import DASHBOARD_RANGES, date_style, HIDDEN_WORK, get_active_titles, get_active_units, get_ws_weeks, grid_day, in_units, hours_per_month, month_limits, people_in, person_sorter, requestable_engagements, turkish_sort_key, visible_engagements, visible_names, visible_units, visible_work, weekly_limit, ws_id
 from hub import HUB_COOKIE, forget_hub_links, hub
 import hub_tasks  # Adds the task routes to the hub blueprint.
+import hub_team  # Adds the team table of groups with tasks.
 import hub_dashboard  # Adds the dashboard of groups with tasks.
 from space import SpacePrefix, space_id, space_subs, watch
 from space_pages import read_month_hours, space, status_data
@@ -33,7 +34,8 @@ app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY') or token_hex(32)
 
 db.init_app(app)
-app.jinja_env.globals['user_roles'] = USER_ROLES
+app.jinja_env.globals.update(user_roles=USER_ROLES, date_style=date_style)
+app.jinja_env.filters['grid_day'] = grid_day
 app.register_blueprint(hub)
 app.register_blueprint(space)
 app.wsgi_app = SpacePrefix(app.wsgi_app)
@@ -92,7 +94,7 @@ def get_weeks_static(start_date=None, num_weeks=52):
 
 
 def get_week_label(d):
-    return f"{d.strftime('%d %b')} - {(d + timedelta(days=4)).strftime('%d %b')}"
+    return f'{grid_day(d)} – {grid_day(d + timedelta(days=4))}'
 
 
 def get_month_label(d):
@@ -427,7 +429,7 @@ def availability():
         days = [w + timedelta(days=i) for i in range(5)]
         caps = [round(limits[d.month - 1] / 5, 2) for d in days]
         columns.append(dict(week=w, end=days[-1], days=days, caps=caps, cap=round(sum(caps), 2), label=get_week_label(w),
-                            month_key=w.strftime("%Y-%m"), labels=[d.strftime("%d/%m") for d in days]))
+                            month_key=w.strftime("%Y-%m"), labels=[grid_day(d) for d in days]))
     people = Person.query.options(db.selectinload(Person.departments)).filter_by(workspace_id=ws_id(), is_active=True)
     in_view, own_only = scoped_bookings(), current_user.has_limited_view()
     if only is not None:
@@ -572,7 +574,7 @@ def grid_days():
         query = plan_display_bookings(query)
     for b in query.options(db.selectinload(Booking.daily_allocations)).filter(Booking.week_start == w):
         grouped[f'{b.person_id}:{b.engagement_id}'] = grid_day_snapshot(b, days)
-    return jsonify(success=True, days=[d.strftime('%d/%m') for d in days], capacities=caps, rows=grouped)
+    return jsonify(success=True, days=[grid_day(d) for d in days], capacities=caps, rows=grouped)
 
 
 def grid_day_snapshot(b, days):
@@ -1104,7 +1106,7 @@ def grid_scale_context():
         for w in weeks:
             days = [w + timedelta(days=i) for i in range(5)]
             dates[w] = days
-            result[w.isoformat()] = {'days': [d.strftime('%d/%m') for d in days],
+            result[w.isoformat()] = {'days': [grid_day(d) for d in days],
                                       'capacities': [round(limits[d.month-1]/5, 2) for d in days],
                                       'rows': {}}
         # Ekip Planı already includes its aggregated day values and headers in the grid.
@@ -3122,7 +3124,7 @@ def booking_action():
                 hours = checked_hours(row['hours']) if 'hours' in row else b.hours
                 daily = spread_over_week(hours, w, limits, action == 'sequential') if hours else None
                 if daily is None:
-                    skipped.append(w.strftime('%d/%m'))
+                    skipped.append(grid_day(w))
                     continue
                 state = dict(booking_state(b), hours=hours, daily=daily, **booking_metadata(row, b))
             writes.append((p.id, e.id, w, b, state))

@@ -1,23 +1,24 @@
 {% extends 'base.html' %}
 {% block title %}{{ group.name }} - Hub{% endblock %}
-{% block page_title %}{{ 'Görevlerim' if my_page else sub.name if sub else 'Görev Tablosu' }}{% endblock %}
+{% block page_title %}{{ 'Görevlerim' if my_page else 'Ekip Tablosu' if team_page else sub.name if sub else 'Görev Tablosu' }}{% endblock %}
 {% block content %}
-<div id="ht-page" data-api="{{ url_for('hub.update_group', gid=group.id) }}" data-settings="{{ url_for('hub.settings', gid=group.id) }}" data-sub="{{ sub.id if sub else '' }}"{% if my_page %} data-mine{% endif %} style="--group:{{ group.color }}">
+<div id="ht-page" data-api="{{ url_for('hub.update_group', gid=group.id) }}" data-settings="{{ url_for('hub.settings', gid=group.id) }}" data-sub="{{ sub.id if sub else '' }}"{% if my_page %} data-mine{% endif %}{% if team_page %} data-team{% endif %} style="--group:{{ group.color }}">
 <div class="gantt-controls ht-bar">
  <div class="gantt-controls-left">
   <button type="button" class="btn btn-primary btn-sm" id="ht-new" hidden>Görev ekle</button>
-  {% set on = group.get_fields() %}{% set task_filters = [('name','Engagement'),('client','Müşteri')] + ([] if my_page else [('person','Kişi'),('title','Unvan')]) + [('status','Status')] + ([('priority','Öncelik')] if 'priority' in on else []) + ([('tag','Etiket')] if 'tags' in on and group.tags else []) + ([('sub','Subhub')] if group.subs and not sub else []) %}{% include '_engagement_filters.html' %}
-  <label class="planner-switch"><input type="checkbox" role="switch" id="ht-open"><span class="switch-track" aria-hidden="true"></span><span>Kapananları gizle</span></label>
+  {% set on = group.get_fields() %}{% set task_filters = [('person','Kişi'),('title','Unvan'),('name','Engagement')] + ([('sub','Subhub')] if group.subs else []) if team_page else [('name','Engagement'),('client','Müşteri')] + ([] if my_page else [('person','Kişi'),('title','Unvan')]) + [('status','Status')] + ([('priority','Öncelik')] if 'priority' in on else []) + ([('tag','Etiket')] if 'tags' in on and group.tags else []) + ([('sub','Subhub')] if group.subs and not sub else []) %}{% include '_engagement_filters.html' %}
+  <label class="planner-switch"{% if team_page %} hidden{% endif %}><input type="checkbox" role="switch" id="ht-open"><span class="switch-track" aria-hidden="true"></span><span>Kapananları gizle</span></label>
   {% if my_page %}<div class="ht-seg" id="ht-due" role="group" aria-label="Bitişe göre süz"></div>{% endif %}{% include '_capacity_key.html' %}
  </div>
  <div class="gantt-controls-right">
-  <div class="ht-seg" id="ht-measure" role="group" aria-label="Gösterilen saat" hidden><button type="button" data-measure="budget">Budget</button><button type="button" data-measure="actual">Actual</button><button type="button" data-measure="compare">Karşılaştır</button></div>
+  <div class="ht-seg" id="ht-measure" role="group" aria-label="Gösterilen saat" hidden>{% for key, label in ([('hub','Hub'),('plan','Plan')] if team_page else [('budget','Budget'),('actual','Actual'),('compare','Karşılaştır')]) %}<button type="button" data-measure="{{ key }}">{{ label }}</button>{% endfor %}</div>
   <span id="ht-free" class="free-tools" hidden><button type="button" class="btn btn-outline btn-sm" data-free-all="open" title="Bütün yıl ve ayları aç">Tümünü aç</button><button type="button" class="btn btn-outline btn-sm" data-free-all="close" title="Bütün ayları kapat">Tümünü kapat</button></span>
   <select class="planner-field grid-scale-control" id="ht-scale" aria-label="Zaman ölçeği">{% for value, label in [('year','Yıllık'),('month','Aylık'),('week','Haftalık'),('day','Günlük'),('free','Free')] %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select>
  </div>
 </div>
-<div id="ht" tabindex="-1" role="region" aria-label="{{ 'Görevlerim' if my_page else 'Görev tablosu' }}"><p class="staff-empty">Görevler yükleniyor…</p></div>
-<div class="ht-load" id="ht-load" aria-live="polite"><span class="text-muted">Bir saat hücresine tıklayınca {{ 'senin' if my_page else 'o kişinin' }} o dönemdeki yoğunluğu{{ 'n' if my_page }} burada görünür.</span></div>
+{% if team_page %}<p class="availability-note">Dolu bir hücreye tıklayarak saatlerin hangi işlerden geldiğini gör. Sol üstteki halka, henüz günlere dağıtılmamış saati gösterir.</p>{% endif %}
+<div id="ht" tabindex="-1" role="region" aria-label="{{ 'Görevlerim' if my_page else 'Ekip tablosu' if team_page else 'Görev tablosu' }}"><p class="staff-empty">{{ 'Ekip' if team_page else 'Görevler' }} yükleniyor…</p></div>
+<div class="ht-load" id="ht-load" aria-live="polite"{% if team_page %} hidden{% endif %}><span class="text-muted">Bir saat hücresine tıklayınca {{ 'senin' if my_page else 'o kişinin' }} o dönemdeki yoğunluğu{{ 'n' if my_page }} burada görünür.</span></div>
 </div>
 <div id="status-menu" class="cell-popup status-menu" role="menu" aria-label="Status seç"></div>
 <div id="ht-notes" class="cell-popup ht-notes" role="dialog" aria-labelledby="ht-notes-title"><div class="cell-popup-header"><span id="ht-notes-title"></span><button type="button" class="cell-popup-close" data-close aria-label="Kapat">&times;</button></div><div class="cell-popup-body" id="ht-notes-body"></div></div>

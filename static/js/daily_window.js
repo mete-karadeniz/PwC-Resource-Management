@@ -3,7 +3,7 @@
     const width=280, height=38, headHeight=74, paddingX=2, paddingY=4;
     let pending=0, data=null;
     const make=(tag,classes,text)=>{const el=document.createElement(tag);if(classes)el.className=classes;if(text!==undefined)el.textContent=text;return el;};
-    const headerDate=week=>week.slice(8,10)+'/'+week.slice(5,7);
+    const headerDate=gridDay;
     const monthName=new Intl.DateTimeFormat('tr-TR',{month:'long',year:'numeric',timeZone:'UTC'});
     function model(source){
         const headers=[...source.querySelectorAll('.week-header-row th[data-week]')];

@@ -359,7 +359,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const host = byId('team-jobly-scroll'), section = byId('team-jobly');
     const people = [...grid.querySelectorAll('[data-team-name]')];
     const weeks = [...grid.querySelectorAll('.week-header-row [data-week]')].map(th => th.dataset.week);
-    const short = week => week.slice(8,10) + '/' + week.slice(5,7);
+    const short = gridDay;
     const monthStart = weeks.map((w,i) => i > 0 && w.slice(0,7) !== weeks[i-1].slice(0,7));
     let rendered = false, stale = false, bodies = [];
     const group=byId('jobly-group-overlaps');
