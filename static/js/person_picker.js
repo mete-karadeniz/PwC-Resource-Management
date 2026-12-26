@@ -25,7 +25,7 @@ function personPicker(host, onChange = () => {}) {
             const option = requestNode('button','planner-pick-option',`${p.name} — ${p.title}${p.units.length ? ' · ' + p.units.join(', ') : ''}`);
             option.type = 'button'; option.addEventListener('click', () => choose(p)); return option;
         }));
-        if (!found.length) list.textContent = 'Kişi bulunamadı.';
+        if (!found.length) list.textContent = !input.value.trim() && host.dataset.empty || 'Kişi bulunamadı.';
         else if (found.length > 30) list.append(requestNode('small','text-muted',`${found.length - 30} kişi daha var, yazarak daralt.`));
         list.hidden = false; input.setAttribute('aria-expanded','true');
     }

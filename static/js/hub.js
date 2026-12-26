@@ -116,20 +116,21 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // ---- task fields
     byId('hub-fields')?.addEventListener('change', async event => {
-        try { await send('', {fields:[...byId('hub-fields').querySelectorAll('[name=field]:checked')].map(box => box.value)}); }
+        try { await send('', {fields:[...byId('hub-fields').querySelectorAll('[name=field]:checked')].map(box => box.value)}); await redrawMembers(); }
         catch (err) { event.target.checked = !event.target.checked; fail(err); }
     });
 
     // ---- members
     const addSubs = () => byId('hub-add-sub')?.value ? [Number(byId('hub-add-sub').value)] : [];
     // Redrawing resets the select; people are often added to the same subhub one after another.
-    const redrawMembers = async () => { const sub = byId('hub-add-sub')?.value; forgetPeople(page.dataset.people); await redraw('hub-members'); if (sub) byId('hub-add-sub').value = sub; };
+    const addRoles = () => [...page.querySelectorAll('[data-new-role][aria-pressed=true]')].map(b => b.dataset.newRole), plannerList = page.dataset.people + '?role=planner';
+    const redrawMembers = async () => { const sub = byId('hub-add-sub')?.value, roles = addRoles(); forgetPeople(plannerList); await redraw('hub-members'); if (sub) byId('hub-add-sub').value = sub; page.querySelectorAll('[data-new-role]').forEach(b => b.setAttribute('aria-pressed', String(roles.includes(b.dataset.newRole)))); };
     function mountPicker() {
         const host = byId('hub-person'); if (!host) return;
         const picker = personPicker(host, async () => {
             if (!picker.value) return;
             const person_ids = [Number(picker.value)], text = picker.text; picker.clear();
-            try { await send('/members', {person_ids, sub_ids:addSubs()}); showToast(`${text} gruba eklendi.`); await redrawMembers(); byId('hub-person').querySelector('input').focus(); }
+            try { await send('/members', {person_ids, sub_ids:addSubs(), roles:addRoles()}); showToast(`${text} gruba eklendi.`); await redrawMembers(); byId('hub-person').querySelector('input').focus(); }
             catch (err) { fail(err); }
         });
         host.querySelector('input').placeholder = 'Kişi ara ve ekle…';
@@ -139,14 +140,18 @@ document.addEventListener('DOMContentLoaded', () => {
         const box = event.target;
         if (box.id === 'hub-unit' && box.value) {
             const unit = box.value; box.disabled = true;
-            try { if (await askConfirm(`${unit} içindeki bütün aktif kişiler gruba eklenecek.`, {ok:'Hepsini ekle'})) { const {added} = await send('/members', {unit, sub_ids:addSubs()}); showToast(`${added} kişi gruba eklendi.`); await redrawMembers(); } }
+            try { if (await askConfirm(`${unit} içindeki bütün aktif kişiler gruba eklenecek.`, {ok:'Hepsini ekle'})) { const {added} = await send('/members', {unit, sub_ids:addSubs(), roles:addRoles()}); showToast(`${added} kişi gruba eklendi.`); await redrawMembers(); } }
             catch (err) { fail(err); }
             finally { box.disabled = false; box.value = ''; }
         }
-        if (box.matches('[data-manager]')) {
-            try { await send('/member/' + box.closest('[data-person]').dataset.person, {is_manager:box.checked}); }
-            catch (err) { box.checked = !box.checked; fail(err); }
-        }
+    });
+    byId('hub-members').addEventListener('click', async event => {
+        const button = event.target.closest('[data-role],[data-new-role]'); if (!button || button.disabled) return;
+        const on = button.getAttribute('aria-pressed') !== 'true'; button.setAttribute('aria-pressed', String(on)); if (button.dataset.newRole) return;
+        button.disabled = true;
+        try { await send('/member/' + button.closest('[data-person]').dataset.person, {role:button.dataset.role, on}); forgetPeople(plannerList); }
+        catch (err) { button.setAttribute('aria-pressed', String(!on)); fail(err); }
+        finally { button.disabled = false; button.focus({preventScroll:true}); }
     });
     byId('hub-members').addEventListener('input', event => {
         if (!event.target.matches('[data-hub-filter]')) return;
@@ -182,10 +187,10 @@ document.addEventListener('DOMContentLoaded', () => {
     // A search field over the group's members takes the place of the "+ Planner" button.
     function askPlanner(row) {
         const button = row?.querySelector('[data-add-planner]'); if (!button) return;
-        const host = document.createElement('span'); host.className = 'person-picker hub-planner-picker'; host.dataset.url = page.dataset.people; button.hidden = true; button.after(host);
+        const host = document.createElement('span'); host.className = 'person-picker hub-planner-picker'; host.dataset.url = plannerList; host.dataset.empty = 'Planner rolünde üye yok. Üyeler bölümünde birine Planner rolü ver.'; button.hidden = true; button.after(host);
         const picker = personPicker(host, async () => { if (picker.value) (await setPlanners(row, [...plannersOf(row), Number(picker.value)]))?.querySelector('[data-add-planner]').focus(); });
         host.addEventListener('focusout', event => { if (!host.contains(event.relatedTarget)) { host.remove(); button.hidden = false; } });
-        const input = host.querySelector('input'); input.placeholder = 'Üyelerden planner seç…'; input.setAttribute('aria-label','Planner seç'); input.focus();
+        const input = host.querySelector('input'); input.placeholder = 'Planner seç…'; input.setAttribute('aria-label','Planner seç'); input.focus();
     }
     page.addEventListener('click', event => {
         const row = event.target.closest('[data-engagement]');

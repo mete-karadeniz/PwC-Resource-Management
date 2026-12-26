@@ -1,0 +1,42 @@
+{% extends 'base.html' %}
+{% block title %}{{ group.name }} - Dashboard{% endblock %}
+{% block page_title %}Dashboard{% endblock %}
+{% macro people(title, note, rows, empty, over) %}<section class="exec-card"><header><h2>{{ title }}</h2><p>{{ note }}</p></header>{% if rows %}<table class="exec-people"><tbody>{% for r in rows %}<tr><td>{{ r.name }}<small>{{ r.title }}</small></td><td>{{ r.value|tr_number }} sa{% if over %}<small>{{ r.weeks }} haftada</small>{% endif %}</td></tr>{% endfor %}</tbody></table>{% else %}<p class="staff-empty">{{ empty }}</p>{% endif %}</section>{% endmacro %}
+{% macro tasks(title, note, rows, empty, late) %}<section class="exec-card"><header><h2>{{ title }}</h2><p>{{ note }}</p></header>{% if rows %}<table class="exec-people"><tbody>{% for r in rows %}<tr><td>{{ r.name }}<small>{{ r.job }} · {{ r.who }}</small></td><td>{{ r.end.strftime('%d/%m') }}{% if late %}<small class="dash-late">{{ r.days }} gün geçti</small>{% endif %}</td></tr>{% endfor %}</tbody></table>{% else %}<p class="staff-empty">{{ empty }}</p>{% endif %}</section>{% endmacro %}
+{% block content %}
+<div class="exec">
+<form class="exec-filters" method="get" aria-label="Dashboard filtreleri">
+ <label>Dönem <select class="planner-field" name="range">{% for key, label in ranges.items() %}<option value="{{ key }}"{% if key == period %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+ {% if group.subs %}<label>Subhub <select class="planner-field" name="sub"><option value="">Tümü</option>{% for s in group.subs %}<option value="{{ s.id }}"{% if chosen and s.id == chosen.id %} selected{% endif %}>{{ s.name }}</option>{% endfor %}</select></label>{% endif %}
+ <noscript><button class="btn btn-outline btn-sm">Uygula</button></noscript>
+ <span>{{ period_weeks[0].strftime('%d/%m/%Y') }} – {{ period_weeks[-1].strftime('%d/%m/%Y') }} haftaları · {{ h.people|tr_number }} kişi</span>
+</form>
+<section class="exec-top">
+ <div class="exec-hero exec-card"><span class="exec-label">Budget kullanımı</span><strong{% if h.share > 100 %} class="dash-late"{% endif %}>%{{ h.share|tr_number(1) }}</strong>
+  {% set firm = [h.spent if actual_used else h.share, 100]|min %}<div class="exec-meter" role="img" aria-label="Budget’ın yüzde {{ h.share|tr_number(1) }} kadarı yazıldı"><i style="width:{{ firm }}%"></i><b style="width:{{ [[h.share, 100]|min - firm, 0]|max }}%"></b></div>
+  <p>{% if h.budget %}{{ h.budget|tr_number(1) }} saat budget’ın {{ h.used|tr_number(1) }} saati kişilere yazıldı{% if actual_used %}; gerçekleşen <strong>{{ h.actual|tr_number(1) }}</strong> saat (%{{ h.spent|tr_number(1) }}){% endif %}.{% else %}Henüz hiçbir göreve budget girilmemiş.{% endif %}</p></div>
+ <div class="exec-tiles">
+  <div class="exec-card exec-tile"><span class="exec-label">Açık görev</span><strong>{{ h.open|tr_number }}</strong><small>Toplam {{ h.tasks|tr_number }} görevden</small></div>
+  <div class="exec-card exec-tile"><span class="exec-label">Geciken</span><strong{% if h.late %} class="dash-late"{% endif %}>{{ h.late|tr_number }}</strong><small>Bitişi geçmiş; {{ h.due|tr_number }} tanesi de bu hafta bitiyor</small></div>
+  <div class="exec-card exec-tile"><span class="exec-label">Budget’ı aşan</span><strong{% if h.over %} class="dash-late"{% endif %}>{{ h.over|tr_number }} görev</strong><small>Toplam {{ h.over_hours|tr_number(1) }} sa fazla</small></div>
+  <div class="exec-card exec-tile"><span class="exec-label">Preparer’ı olmayan</span><strong>{{ h.nobody|tr_number }} görev</strong><small>Açık görevler içinde</small></div>
+ </div>
+</section>
+<section class="exec-card"><header><h2>Haftalık görev saatleri ve kapasite</h2><p>En yoğun: {{ h.peak.label }}, kapasitenin %{{ h.peak.value|tr_number(1) }} kadarı. Yalnızca bu grubun budget saatleri.</p></header>
+ <ul class="exec-legend" aria-hidden="true"><li><i class="k-final"></i>Preparer</li><li><i class="k-ghost"></i>Reviewer</li><li><i class="k-cap"></i>Kapasite</li></ul>
+ <div class="exec-chart" id="exec-weekly" role="group" aria-label="Haftalara göre görev saatleri ve kapasite"></div>
+ <details class="exec-table"><summary>Tablo olarak göster</summary><div class="staff-table-wrap"><table><thead><tr><th>Hafta</th><th>Preparer</th><th>Reviewer</th><th>Toplam</th><th>Kapasite</th></tr></thead><tbody>{% for w in exec_data.weekly %}<tr><td>{{ w.full }}</td><td>{{ w.preparer|tr_number(1) }}</td><td>{{ w.reviewer|tr_number(1) }}</td><td>{{ (w.preparer + w.reviewer)|tr_number(1) }}</td><td>{{ w.cap|tr_number }}</td></tr>{% endfor %}</tbody></table></div></details>
+</section>
+<div class="exec-two">
+ <section class="exec-card"><header><h2>Görevlerin durumu</h2><p>Dönemden bağımsız; iptal edilenler sayılmaz.</p></header>
+  {% set top = [statuses|map(attribute='value')|max if statuses else 1, 1]|max %}<ol class="exec-bars dash-status">{% for s in statuses %}<li tabindex="0" data-tip="{{ s.value }} görev" data-tip-more="{{ s.name }}"><span><i style="background:{{ s.color }}" aria-hidden="true"></i>{{ s.name }}</span><i><b style="width:{{ (100 * s.value / top)|round(1) }}%;{% if not s.value %}min-width:0{% endif %}"></b></i><em>{{ s.value }}</em></li>{% else %}<li>Henüz durum yazılmamış.</li>{% endfor %}</ol></section>
+ <section class="exec-card"><header><h2>Ekip ne kadar dolu?</h2><p>Kişi sayısı, dönem ortalamasına göre. Kişinin bütün Hub grupları sayılır.</p></header><div class="exec-chart" id="exec-spread" role="group" aria-label="Doluluk aralığına göre kişi sayısı"></div></section>
+</div>
+<section class="exec-card"><header><h2>Engagement’lara göre budget</h2><p>Yazılan saatin budget’a oranı. Çizgi, budget’ın tamamı.</p></header>
+ {% set scale = [110, (jobs|map(attribute='share')|max if jobs else 0) * 1.05]|max %}<ol class="exec-bars exec-titles dash-jobs" style="--full:{{ (100 / scale)|round(4) }}">{% for j in jobs %}<li tabindex="0" data-tip="{{ j.used|tr_number(1) }} / {{ j.budget|tr_number(1) }} sa" data-tip-more="{{ j.name }} · {{ j.tasks }} görev, {{ j.done }} tanesi bitti{% if actual_used %} · actual {{ j.actual|tr_number(1) }} sa{% endif %}"><span>{{ j.name }}</span><i><b class="{{ 'dash-over' if j.used > j.budget and j.budget }}" style="width:{{ (100 * j.share / scale)|round(1) }}%"></b></i><em{% if j.used > j.budget and j.budget %} class="dash-late"{% endif %}>{% if j.budget %}{{ j.used|tr_number(1) }} / {{ j.budget|tr_number(1) }} sa{% else %}{{ j.used|tr_number(1) }} sa · budget yok{% endif %}</em></li>{% else %}<li>Henüz görev yok.</li>{% endfor %}</ol></section>
+<div class="exec-two">{{ tasks('Geciken görevler', 'Bitiş tarihi geçmiş, hâlâ açık.', late, 'Geciken görev yok.', true) }}{{ tasks('Bu hafta bitecekler', 'Bitişi bugün ile pazar arasında.', due, 'Bu hafta biten görev yok.', false) }}</div>
+<div class="exec-two">{{ people('En çok aşanlar', 'Dönemde kapasitenin üstüne çıkan toplam saat.', most_over, 'Bu dönemde kapasitesini aşan yok.', true) }}{{ people('En çok yeri olanlar', 'Yeni göreve ayrılabilecek toplam saat. Ana plandaki booking’ler sayılmaz.', most_free, 'Bu dönemde boş kapasite yok.', false) }}</div>
+<script type="application/json" id="exec-data">{{ exec_data|tojson }}</script>
+</div>
+{% endblock %}
+{% block extra_js %}<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>{% endblock %}

@@ -19,9 +19,10 @@ from secrets import token_hex
 from werkzeug.security import generate_password_hash, check_password_hash
 import json
 
-from access import HIDDEN_WORK, get_active_titles, get_active_units, in_units, hours_per_month, month_limits, people_in, person_sorter, requestable_engagements, turkish_sort_key, visible_engagements, visible_names, visible_units, visible_work, weekly_limit, ws_id
+from access import DASHBOARD_RANGES, HIDDEN_WORK, get_active_titles, get_active_units, get_ws_weeks, in_units, hours_per_month, month_limits, people_in, person_sorter, requestable_engagements, turkish_sort_key, visible_engagements, visible_names, visible_units, visible_work, weekly_limit, ws_id
 from hub import HUB_COOKIE, forget_hub_links, hub
 import hub_tasks  # Adds the task routes to the hub blueprint.
+import hub_dashboard  # Adds the dashboard of groups with tasks.
 from space import SpacePrefix, space_id, space_subs, watch
 from space_pages import read_month_hours, space, status_data
 from plan_render import booking_cells, team_cell, team_detail
@@ -81,37 +82,6 @@ def role_required(allowed, message):
 
 plan_editor_required = role_required(lambda user: user.can_edit_plan(), 'Bu işlem için Resourcer veya Admin yetkisi gerekli.')
 requester_required = role_required(lambda user: user.can_request(), 'Talep açmak için Planner yetkisi gerekli.')
-
-
-def get_ws_weeks():
-    wid = ws_id()
-    start_str = AppSettings.get(wid, 'week_start', '')
-    end_str = AppSettings.get(wid, 'week_end', '')
-    start_date = None
-    end_date = None
-    if start_str:
-        try:
-            start_date = datetime.strptime(start_str, '%Y-%m-%d').date()
-        except ValueError:
-            pass
-    if end_str:
-        try:
-            end_date = datetime.strptime(end_str, '%Y-%m-%d').date()
-        except ValueError:
-            pass
-    if not start_date:
-        today = date.today()
-        start_date = today - timedelta(days=today.weekday())
-    if not end_date:
-        end_date = start_date + timedelta(weeks=52)
-    start_date = start_date - timedelta(days=start_date.weekday())
-    end_date = end_date - timedelta(days=end_date.weekday())
-    weeks = []
-    current = start_date
-    while current <= end_date:
-        weeks.append(current)
-        current += timedelta(weeks=1)
-    return weeks
 
 
 def get_weeks_static(start_date=None, num_weeks=52):
@@ -706,6 +676,22 @@ def add_spaces(connection):
             connection.execute(text('ALTER TABLE bookings ADD COLUMN space_id INTEGER NOT NULL DEFAULT 0'))
             connection.execute(text('ALTER TABLE bookings DROP CONSTRAINT unique_booking'))
             connection.execute(text('ALTER TABLE bookings ADD CONSTRAINT unique_booking UNIQUE (person_id, engagement_id, week_start, space_id)'))
+    if not has('hub_members', 'roles'):
+        # Everyone could prepare and review before roles came, so members keep both; planners are those who plan an engagement now.
+        connection.execute(text("ALTER TABLE hub_members ADD COLUMN roles VARCHAR(60) NOT NULL DEFAULT ''"))
+        connection.execute(text("UPDATE hub_members SET roles = 'reviewer,preparer' WHERE group_id IN (SELECT id FROM hub_groups WHERE kind = 'tasks')"))
+        connection.execute(text("UPDATE hub_members SET roles = CASE WHEN roles = '' THEN 'planner' ELSE 'planner,' || roles END WHERE EXISTS "
+                                "(SELECT 1 FROM hub_planners p WHERE p.group_id = hub_members.group_id AND p.person_id = hub_members.person_id)"))
+    if has('hub_tasks', 'preparer_budget'):
+        # The preparer and the reviewer each had a budget; now the task has one.
+        connection.execute(text('ALTER TABLE hub_tasks ADD COLUMN budget FLOAT NOT NULL DEFAULT 0'))
+        connection.execute(text('UPDATE hub_tasks SET budget = preparer_budget + reviewer_budget'))
+        for column in ('preparer_budget', 'reviewer_budget'):
+            connection.execute(text(f'ALTER TABLE hub_tasks DROP COLUMN {column}'))
+    if has('hub_tasks', 'note'):
+        # A task had one note; now anyone in the group can add notes.
+        connection.execute(text("INSERT INTO hub_notes (task_id, text, author, created_at) SELECT id, note, created_by, COALESCE(created_at, CURRENT_TIMESTAMP) FROM hub_tasks WHERE note <> ''"))
+        connection.execute(text('ALTER TABLE hub_tasks DROP COLUMN note'))
     if not has('hub_engagements', 'status_id'):
         connection.execute(text('ALTER TABLE hub_engagements ADD COLUMN status_id INTEGER'))
     if not has('hub_subs', 'icon'):
@@ -1260,7 +1246,6 @@ def export_planner_excel():
         return jsonify(error='Çıktı oluşturulamadı. Filtreleri daraltıp yeniden dene.'),400
 
 
-DASHBOARD_RANGES = {'4': 'Önümüzdeki 4 hafta', '13': 'Önümüzdeki 13 hafta', '26': 'Önümüzdeki 26 hafta', 'all': 'Tüm plan'}
 
 
 def executive_summary(roster, plan, current, limits):

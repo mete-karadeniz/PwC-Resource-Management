@@ -31,7 +31,7 @@ def doc(c, path): r = c.get(path); assert r.status_code == 200, (path, r.status_
 made = call(bora, '/hub/api/groups', dict(name='  Spirit  ekibi ', color='#D04A02', description='')); gid, api = made['id'], f"/hub/api/group/{made['id']}"; page = made['url']
 for bad in (dict(name=' ', color='#d04a02'), dict(name='x' * 81, color='#d04a02'), dict(name='A', color='red'), dict(name='A', color='#d04a02;x:y'), dict(name=5, color='#d04a02'), {}, []): call(bora, '/hub/api/groups', bad, 400)
 assert 'bir kişi kaydına bağlı' in call(loose, '/hub/api/groups', dict(name='A', color='#d04a02'), 400)['error'] and 'bağlı değil' in doc(loose, '/hub/').text and not doc(loose, '/hub/').select('#hub-new')
-assert 'Spirit ekibi' in doc(bora, '/hub/').text and doc(bora, page).select_one('[data-person="2"] [data-manager][checked]')
+assert 'Spirit ekibi' in doc(bora, '/hub/').text and doc(bora, page).select_one('[data-person="2"] [data-role=manager][aria-pressed=true]')
 print('PASS: anyone linked to a person creates a group and becomes its manager.')
 
 for c in (can, other): assert c.get(page).status_code == 404 and 'Spirit' not in c.get('/hub/').text; call(c, api, dict(name='Hack'), 404); call(c, api + '/members', dict(person_ids=[3]), 404)
@@ -40,7 +40,7 @@ assert 'Diğer gruplar' in doc(boss, '/hub/').text and doc(boss, page).select_on
 assert call(bora, api + '/members', dict(person_ids=[3, 3]))['added'] == 1; assert call(bora, api + '/members', dict(unit='TR'))['added'] == 1
 for bad in (dict(person_ids=[3]), dict(person_ids=[90]), dict(person_ids=[5]), dict(person_ids=[]), dict(person_ids='3'), dict(person_ids=['1']), dict(unit='NO'), {}): call(bora, api + '/members', bad, 400)
 view = doc(can, page); assert 'Spirit' in doc(can, '/hub/').text and not view.select('[data-hub-list], [data-hub-head], #hub-delete, [data-remove-member], #hub-person') and view.select_one('#hub-leave')
-for path, data in (('', dict(name='X')), ('/list/statuses', dict(items=[])), ('/members', dict(person_ids=[1])), ('/member/2', dict(is_manager=False)), ('/engagements', dict(engagement_id=1))): call(can, api + path, data, 403)
+for path, data in (('', dict(name='X')), ('/list/statuses', dict(items=[])), ('/members', dict(person_ids=[1])), ('/member/2', dict(role='manager', on=False)), ('/engagements', dict(engagement_id=1))): call(can, api + path, data, 403)
 for path in ('', '/member/2', '/engagement/1'): call(can, api + path, status=403, method='delete')
 print('PASS: groups are invisible to outsiders and other workspaces, members only look, managers and system admins change.')
 
@@ -62,10 +62,10 @@ call(can, '/hub/api/groups', dict(name='x', color='#1f7a8c', kind='y'), 400)
 print('PASS: a group works with tasks or like the plan, which is chosen once.')
 print('PASS: statuses and tags keep their identity when renamed or reordered; bad lists change nothing; names, colour and fields are checked.')
 
-call(bora, api + '/member/2', dict(is_manager=False), 400); call(bora, api + '/member/2', status=400, method='delete'); call(bora, api + '/member/3', dict(is_manager='x'), 400); call(bora, api + '/member/1', dict(is_manager=True), 404)
-call(bora, api + '/member/3', dict(is_manager=True)); call(can, api + '/member/2', dict(is_manager=False)); call(bora, api, dict(name='X'), 403)
+call(bora, api + '/member/2', dict(role='manager', on=False), 400); call(bora, api + '/member/2', status=400, method='delete'); call(bora, api + '/member/3', dict(role='manager', on='x'), 400); call(bora, api + '/member/1', dict(role='manager', on=True), 404)
+call(bora, api + '/member/3', dict(role='manager', on=True)); call(can, api + '/member/2', dict(role='manager', on=False)); call(bora, api, dict(name='X'), 403)
 assert call(derya, api + '/member/4', method='delete')['url'] == '/hub/' and derya.get(page).status_code == 404
-call(can, api + '/member/2', dict(is_manager=True)); assert {x['name'] for x in call(can, '/hub/api/people', method='get')['people']} == {'Ada', 'Bora', 'Can', 'Derya'}
+call(can, api + '/member/2', dict(role='manager', on=True)); assert {x['name'] for x in call(can, '/hub/api/people', method='get')['people']} == {'Ada', 'Bora', 'Can', 'Derya'}
 print('PASS: a group keeps at least one manager; managers appoint others and members may leave.')
 
 options = {o['data-id'] for o in doc(bora, page).select('#hub-engagement-options option')}; assert options == {'1'}
@@ -75,7 +75,7 @@ call(boss, api + '/engagements', dict(engagement_id=2)); call(bora, api + '/enga
 print('PASS: managers offer only engagements they may see themselves.')
 
 assert can.get('/').headers['Location'] == '/merge' and can.get('/hub/side/hub').headers['Location'] == '/hub/' and can.get('/').headers['Location'] == '/hub/'
-nav = doc(can, page); assert nav.select_one('.side-switch [aria-current]').text.strip() == 'Hub' and not nav.select('.sidebar-nav a[href="/merge"]') and [a.text.strip() for a in nav.select('.sidebar-nav a')] == ['Gruplarım', 'kankiler', 'Spirit']
+nav = doc(can, page); assert nav.select_one('.side-switch [aria-current]').text.strip() == 'Hub' and not nav.select('.sidebar-nav a[href="/merge"]') and [a.text.strip() for a in nav.select('.sidebar-nav > a')] == ['Gruplarım', 'kankiler', 'Spirit']
 can.get('/logout'); assert can.post('/login', data={'username': 'can', 'password': 'test-only'}).headers['Location'] == '/' and can.get('/').headers['Location'] == '/hub/'
 can.get('/hub/side/plan'); assert can.get('/').headers['Location'] == '/merge' and can.get('/hub/side/x').status_code == 404 and doc(can, '/merge').select_one('.side-switch [aria-current]').text.strip() == 'Plan'
 print('PASS: Plan and Hub have their own menu, and the side used last opens after signing in.')
@@ -83,7 +83,7 @@ print('PASS: Plan and Hub have their own menu, and the side used last opens afte
 call(bora, api, dict(layout='split')); call(bora, api, dict(layout='x'), 400); assert doc(bora, page).select_one('[name=layout][checked]')['value'] == 'split'
 subs = save([dict(name='Denetim', color='#145ba1'), dict(name='Vergi', color='#d04a02')], kind='subs')['ids']
 call(bora, api + '/member/3', dict(sub_ids=subs)); call(bora, api + '/member/2', dict(sub_ids=[subs[0]])); assert call(bora, api + '/members', dict(person_ids=[1, 4], sub_ids=[subs[1]]))['added'] == 2
-call(bora, api + '/engagement/1', dict(sub_ids=subs)); call(bora, api + '/engagement/1', dict(planner_ids=[3, 1, 3]))
+call(bora, api + '/engagement/1', dict(sub_ids=subs)); call(bora, api + '/engagement/1', dict(planner_ids=[3, 1, 3]), 400); [call(bora, api + f'/member/{p}', dict(role='planner', on=True)) for p in (1, 3)]; call(bora, api + '/engagement/1', dict(planner_ids=[3, 1, 3]))
 for path, bad in (('/member/3', dict(sub_ids=[999])), ('/member/3', dict(sub_ids='x')), ('/engagement/1', dict(sub_ids=[True])), ('/engagement/1', dict(planner_ids=[90])), ('/engagement/1', dict(planner_ids=['3'])), ('/engagement/1', {})): call(bora, api + path, bad, 400)
 call(bora, api + '/engagement/2', dict(planner_ids=[3]), 404); call(derya, api + '/engagement/1', dict(planner_ids=[4]), 403)
 people = lambda: {(row.sub_id, row.person_id) for row in HubSubPerson.query}
