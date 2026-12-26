@@ -8,7 +8,8 @@ from datetime import date, timedelta
 from flask import jsonify, redirect, render_template
 from flask_login import login_required
 
-from access import get_ws_weeks, month_limits, turkish_sort_key, ws_id
+from access import get_ws_weeks, turkish_sort_key, ws_id
+from capacity import Capacity
 from database import db
 from hub import can_manage, group_or_404, group_url, hub
 from hub_tasks import monday, plan_groups, tidy
@@ -78,7 +79,7 @@ def team_table(gid):
         return [dict(line, days=tidy(line['days']), loose=tidy(line['loose'])) for _, line in rows]
 
     return jsonify(
-        success=True, layout='team', fields=[], manage=can_manage(group), today=today.isoformat(), limits=month_limits(), weeks=[w.isoformat() for w in weeks],
+        success=True, layout='team', fields=[], manage=can_manage(group), today=today.isoformat(), capacity=Capacity(weeks).script(names), weeks=[w.isoformat() for w in weeks],
         subs=[dict(id=s.id, name=s.name, color=s.color, icon=s.icon) for s in group.subs], jobs=[dict(id=eid, name=name) for eid, name in jobs.items()],
         members=[dict(id=p.id, name=p.name, title=p.title, subs=[sub.id for sub in group.subs if any(link.person_id == p.id for link in sub.people)], lines=listed(p.id))
                  for p in sorted(names.values(), key=lambda p: (turkish_sort_key(p.name), p.id)) if p.is_active or lines[p.id]])

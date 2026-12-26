@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Senaryolar - Resource Planner{% endblock %}
+{% block page_title %}Senaryolar{% endblock %}
+{% block content %}
+<p class="availability-note">Senaryo, planın o anki kopyasıdır. İçinde istediğini dene: saat yaz, taşı, kişi değiştir. Gerçek plan değişmez; beğenirsen yalnızca yaptığın değişiklikler plana uygulanır.</p>
+<form class="staff-form scenario-new" id="scenario-form"><label>Senaryonun adı <input class="planner-field" name="name" maxlength="80" required placeholder="Örn. Mart yoğunluğu"></label><button class="btn btn-primary" type="submit"><i class="fas fa-flask" aria-hidden="true"></i> Plandan kopyala</button>
+{% if feature_on('drafts') %}<button class="btn btn-outline" type="button" id="scenario-draft"{% if not waiting %} disabled title="Kişi bekleyen talep yok"{% endif %}><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i> Taslak plan hazırla{% if waiting %} ({{ waiting }} talep){% endif %}</button>{% endif %}<p class="planner-msg" role="status"></p></form>
+{% if feature_on('drafts') %}<p class="availability-note"><strong>Taslak plan</strong>, kişi bekleyen talepleri uygun kişilere dağıtır ve sonucu bir senaryoya yazar; istediğini değiştirip uygularsın.</p>{% endif %}
+{% if rows %}<div class="scenario-cards">{% for s in rows %}<article class="scenario-card" data-scenario="{{ s.id }}"><h3>{{ s.name }}</h3>
+ <p>{{ s.created_at|local_day }} · {{ s.user_name }}{% if s.kind == 'draft' %} · Taslak plan{% endif %}</p><p>{% if counts[s.id] %}<strong>{{ counts[s.id] }}</strong> hücre plandan farklı{% else %}Planla arasında fark yok{% endif %}{% if s.applied_at %} · <span class="badge badge-success">{{ s.applied_at|local_day('%d/%m') }} uygulandı</span>{% endif %}</p>
+ <footer><a class="btn btn-primary btn-sm" href="{{ request.script_root }}/s/{{ s.id }}/availability">Aç</a><a class="btn btn-outline btn-sm" href="{{ url_for('scenarios.scenario_page', sid=s.id) }}">Değişiklikler</a><button type="button" class="btn btn-outline btn-sm booking-delete" data-hold="Senaryo ve içindeki denemeler silinir. Gerçek plan etkilenmez." data-hold-ms="900" data-delete-scenario><i class="fas fa-trash-alt" aria-hidden="true"></i> Sil</button></footer></article>{% endfor %}</div>
+{% else %}<p class="staff-empty">Henüz senaryo yok.</p>{% endif %}
+{% endblock %}
+{% block extra_js %}<script src="{{ url_for('static', filename='js/scenarios.js') }}"></script>{% endblock %}

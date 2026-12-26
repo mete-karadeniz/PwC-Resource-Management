@@ -10,7 +10,8 @@ function showBookingUndo(token, label = 'Kaydedildi.') {
     const toast = toastStack.add(bar, 60000), mine = lastUndo = {bar, button, toast};
     const dismiss = () => { toast.remove(); if (lastUndo === mine) lastUndo = null; };
     button.addEventListener('click', async () => {
-        if (saving || dailySaving || dailyDirty.size) { message.textContent = 'Önce açık değişiklikleri bitir.'; return; }
+        if (afterDays(() => button.click())) return;
+        if (saving) { message.textContent = 'Önce açık değişiklikleri bitir.'; return; }
         button.disabled = true;
         try {
             const undone = await api('/api/booking/undo', {token});
@@ -42,15 +43,17 @@ document.addEventListener('DOMContentLoaded', () => {
         if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => { if (opened()) positionCellPopup(popup,anchor); }).observe(popup);
     }
     bindPopup('profile-edit','profile-popup');
+    const ownLimits = value => { for (const field of document.querySelectorAll('[data-own-limit]')) field.value = value; };
+    byId('own-limits-all')?.addEventListener('input', event => { if (event.target.checkValidity()) ownLimits(event.target.value); });
+    byId('own-limits-clear')?.addEventListener('click', () => { byId('own-limits-all').value = ''; ownLimits(''); });
     byId('profile-form')?.addEventListener('submit', async event => {
         event.preventDefault();
-        if (dailyDirty.size || dailySaving || saving) { showToast('Önce açık booking değişikliklerini bitir.'); return; }
         const form = event.currentTarget, data = new FormData(form), payload = Object.fromEntries(data);
         const button = form.querySelector('button[type=submit]'), status = form.querySelector('[role=status]');
         if (button.disabled) return;
         const loose = typeof unpickedPerson === 'function' && unpickedPerson(form);
         if (loose) { status.textContent = loose; return; }
-        payload.units = data.getAll('units'); button.disabled = true;
+        payload.units = data.getAll('units'); delete payload.skills; if (form.querySelector('[data-skills]')) payload.skills = data.getAll('skills'); const own = [...form.querySelectorAll('[data-own-limit]')]; if (own.length) payload.own_limits = own.map(field => field.value); button.disabled = true;
         try { await api(form.dataset.url, payload); rememberExpandedDays(); refreshGrid(); }
         catch (err) { status.textContent = err.message; }
         finally { button.disabled = false; }

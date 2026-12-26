@@ -5,9 +5,10 @@
 {{ item('hub.group_page', 'fas fa-table-list', 'Görev Tablosu', page == 'hub.group_page' and not chosen) }}
 {{ item('hub.my_tasks', 'fas fa-list-check', 'Görevlerim', page == 'hub.my_tasks') }}
 {{ item('hub.team_page', 'fas fa-user-clock', 'Ekip Tablosu', page == 'hub.team_page') }}
+{{ item('hub.history_page', 'fas fa-clock-rotate-left', 'Geçmiş', page == 'hub.history_page') }}
 {% if g.subs %}<div class="nav-divider">Subhub’lar</div>
 {% for s in g.subs %}{{ item('hub.group_page', s.icon, s.name, page == 'hub.group_page' and chosen == s.id, s.color, sub=s.id) }}
 {% endfor %}{% endif %}
-{% if manage %}<div class="nav-divider">Yönetim</div>{% endif %}
+{% if manage %}<div class="nav-divider">Yönetim</div>{% if feature_on('task_report') %}{{ item('hub.report_page', 'fas fa-chart-column', 'Budget / Actual', page == 'hub.report_page') }}{% endif %}{% endif %}
 {{ item('hub.settings', 'fas ' ~ ('fa-gear' if manage else 'fa-circle-info'), 'Kurulum' if manage else 'Grup bilgisi', page == 'hub.settings') }}
 </div>

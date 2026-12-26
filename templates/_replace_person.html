@@ -1,7 +1,7 @@
 <div id="replace-person-popup" class="cell-popup planner-settings-popup" role="dialog" aria-labelledby="replace-person-heading">
  <div class="cell-popup-header"><span id="replace-person-heading">Kişiyi değiştir</span><button class="cell-popup-close" type="button" id="replace-close" aria-label="Kapat">&times;</button></div>
  <div class="cell-popup-body">
-  <p id="replace-context"></p><label for="replace-search">Yeni kişiyi ara</label><input id="replace-search" class="planner-field" type="search" autocomplete="off" placeholder="İsim veya unvan">
+  <p id="replace-context"></p>{% if plan_type_filter_on %}<p class="settings-note">Tip filtresi açık. Filtreyle gizlenen booking’ler de yeni kişiye geçer; önizlemede hepsi görünür.</p>{% endif %}<label for="replace-search">Yeni kişiyi ara</label><input id="replace-search" class="planner-field" type="search" autocomplete="off" placeholder="İsim veya unvan">
   <div id="replace-options" class="planner-pick-list" aria-label="Kişi listesi"></div>
   <label class="planner-toggle"><input type="checkbox" id="replace-all"> Bütün kişileri göster</label>
   <p id="replace-status" role="status"></p>

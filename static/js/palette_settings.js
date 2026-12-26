@@ -2,10 +2,10 @@
     const options = document.getElementById('planner-palette-options');
     if (!options) return;
     const root = document.documentElement;
-    const controls = options.closest('.palette-settings').querySelectorAll('input[name="palette-mode"]');
+    const night = document.getElementById('night-mode');
     const buttons = [...options.querySelectorAll('[data-palette-option]')];
     function sync() {
-        for (const control of controls) control.checked = control.value === root.dataset.theme;
+        night.checked = root.dataset.theme === 'dark';
         for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset.paletteOption === root.dataset.palette));
     }
     options.addEventListener('click', event => {
@@ -15,7 +15,7 @@
         sync();
         document.getElementById('planner-palette-status').textContent = button.querySelector('strong').textContent + (saved ? ' teması seçildi.' : ' teması uygulandı; tarayıcı tercihi saklanamadı.');
     });
-    for (const control of controls) control.addEventListener('change', () => { if (control.checked) setTheme(control.value); });
+    night.addEventListener('change', () => setTheme(night.checked ? 'dark' : 'light'));
     new MutationObserver(sync).observe(root,{attributes:true,attributeFilter:['data-theme','data-palette']});
     sync();
 })();

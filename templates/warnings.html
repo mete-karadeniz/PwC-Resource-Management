@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Uyarılar - Resource Planner{% endblock %}
+{% block page_title %}Uyarılar{% endblock %}
+{% block content %}
+{% set help = {'over':'Seçilen haftalarda kapasitesinin üstünde saati olanlar. Çözüm öner, fazlayı aynı unvandan yeri olan birine taşımayı önerir.','free':'Seçilen haftalarda doluluğu %' ~ rules.free ~ ' altında kalanlar.','long':'En az ' ~ rules.long ~ ' hafta üst üste kapasitesinin %' ~ rules.full ~ ' ve üzerinde çalışanlar. Seri, seçilen haftalarda başlayıp planın sonuna kadar izlenir.','split':'Aynı hafta en az ' ~ rules.jobs ~ ' işe dağılanlar.'} %}
+<form class="staff-form" method="get"><input type="hidden" name="tab" value="{{ tab }}">
+ <label>Dönem <select class="planner-field" name="weeks" onchange="this.form.requestSubmit()">{% for key, label in horizons.items() %}<option value="{{ key }}"{% if key == horizon %} selected{% endif %}>Önümüzdeki {{ label }}</option>{% endfor %}</select></label>
+ <label>{{ unit_label }} <select class="planner-field" name="unit" onchange="this.form.requestSubmit()"><option value="">Tümü</option>{% for u in my_units %}<option value="{{ u.short_name }}"{% if u.short_name == unit %} selected{% endif %}>{{ u.long_name }}</option>{% endfor %}</select></label>
+ <noscript><button class="btn btn-outline btn-sm">Göster</button></noscript>
+</form>
+<nav class="page-tabs" aria-label="Uyarı türü">{% for key, label in tabs.items() %}<a href="{{ url_for('advice.warnings_page', tab=key, weeks=horizon, unit=unit or none) }}"{% if key == tab %} class="active" aria-current="page"{% endif %}>{{ label }} <b class="tab-count">{{ counts[key] }}</b></a>{% endfor %}</nav>
+<p class="availability-note">{{ help[tab] }}{% if current_user.is_admin() %} <a href="{{ url_for('admin_settings', _anchor='warnings') }}">Eşikleri değiştir</a>{% endif %}</p>
+{% if rows %}<div class="util-table-card"><div class="staff-table-wrap"><table class="util-table staff-table warn-table" data-weeks="{{ horizon }}"><thead><tr><th>Kişi</th><th>Unvan</th><th>Durum</th><th>Haftalar <small>({{ 'iş sayısı' if tab == 'split' else 'saat' }})</small></th>{% if tab == 'over' %}<th></th>{% endif %}</tr></thead><tbody>
+{% for r in rows %}<tr data-person="{{ r.person.id }}"><td><a class="person-link" href="{{ url_for('person_detail', person_id=r.person.id) }}">{{ r.person.name }}</a><small>{{ r.person.get_departments()|join(', ') }}</small></td><td>{{ r.person.title }}</td><td><strong>{{ r.text }}</strong><small>{{ r.detail }}</small></td>
+<td><span class="staff-slots">{% for s in r.strip %}{% set value = s.jobs if tab == 'split' else s.load %}<span class="staff-slot load-{{ 'red' if s.load - s.cap > 0.005 else 'yellow' if s.cap and s.load >= s.cap * 0.85 else 'green' }}" title="{{ get_week_label(s.week) }}: {{ '%g'|format(s.load) }} / {{ '%g'|format(s.cap) }} sa · {{ s.jobs }} iş">{{ ('%g'|format(value))|replace('.', ',') }}</span>{% endfor %}</span></td>
+{% if tab == 'over' %}<td class="staff-action"><button type="button" class="btn btn-outline btn-sm" data-balance aria-expanded="false">Çözüm öner</button></td>{% endif %}</tr>{% endfor %}</tbody></table></div></div>
+{% if total > rows|length %}<p class="staff-more">İlk {{ rows|length }} kişi gösteriliyor. <a href="{{ url_for('advice.warnings_page', tab=tab, weeks=horizon, unit=unit or none, all=1) }}">{{ total }} kişinin hepsini göster</a></p>{% endif %}
+{% else %}<p class="staff-empty">Bu dönemde uyarı yok.</p>{% endif %}
+{% endblock %}
+{% block extra_js %}<script src="{{ url_for('static', filename='js/warnings.js') }}"></script>{% endblock %}

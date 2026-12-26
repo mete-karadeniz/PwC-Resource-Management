@@ -8,9 +8,11 @@ from datetime import date, timedelta, timezone
 from flask import abort, jsonify, request
 from flask_login import current_user, login_required
 
-from access import get_ws_weeks, month_limits, turkish_sort_key, ws_id
+from access import get_ws_weeks, turkish_sort_key, ws_id
+from capacity import Capacity
 from database import db
 from hub import can_manage, group_or_404, hub, hub_api, one_of, short_text
+from hub_history import differences, facts, hours_text, log
 from models import (HUB_PRIORITIES, HUB_ROLES, Booking, DailyAllocation, HubGroup, HubHours, HubNote, HubStatus, HubTask, HubTaskTag, HubWeekHours)
 
 SCALES = ('week', 'day', 'restore')
@@ -128,6 +130,7 @@ def task_table(gid):
     weeks = get_ws_weeks() or [monday(today)]
     first, last = min([weeks[0], *map(monday, used)]), max([weeks[-1], *map(monday, used)])
     first = max(first, last - timedelta(weeks=MAX_WEEKS - 1))
+    weeks = [first + timedelta(weeks=i) for i in range((last - first).days // 7 + 1)]
     load = {}
     for pid, _, day, hours in hub_hours(set(names), first, last + timedelta(days=6)):
         days = load.setdefault(pid, {})
@@ -136,8 +139,8 @@ def task_table(gid):
         days = load.setdefault(pid, {})
         days[day.isoformat()] = days.get(day.isoformat(), 0) + hours
     return jsonify(
-        success=True, layout=group.layout, fields=group.get_fields(), manage=manage, me=me, today=today.isoformat(), limits=month_limits(),
-        weeks=[(first + timedelta(weeks=i)).isoformat() for i in range((last - first).days // 7 + 1)], load={pid: tidy(days) for pid, days in load.items()}, tasks=rows,
+        success=True, layout=group.layout, fields=group.get_fields(), manage=manage, me=me, today=today.isoformat(), capacity=Capacity(weeks).script(names),
+        weeks=[w.isoformat() for w in weeks], load={pid: tidy(days) for pid, days in load.items()}, tasks=rows,
         engagements=[dict(id=e.id, name=e.name, client=e.client or '', plan=plans_engagement(group, e.id),
                           planners=sorted((names[p.person_id].name for p in group.planners if p.engagement_id == e.id and p.person_id in names), key=turkish_sort_key),
                           subs=[sub.id for sub in group.subs if any(link.engagement_id == e.id for link in sub.engagements)]) for e in engagements],
@@ -166,8 +169,9 @@ def period_load(gid):
         load[pid][1 if space else 2] += hours
         if not space and any(link.engagement_id == eid for link in group.engagements):
             booked[f'{pid}:{eid}'] = booked.get(f'{pid}:{eid}', 0) + hours
-    limits = month_limits()
-    return jsonify(success=True, capacity=round(sum(limits[day.month - 1] / 5 for day in workdays(first, last)), 2), booked=tidy(booked),
+    caps, days = Capacity([monday(first) + timedelta(weeks=i) for i in range((monday(last) - monday(first)).days // 7 + 1)]), list(workdays(first, last))
+    hours_of = lambda pid: round(sum(caps.days(pid, monday(day))[day.weekday()] for day in days), 2)
+    return jsonify(success=True, capacity=hours_of(None), own={pid: hours_of(pid) for pid in caps.special & people}, booked=tidy(booked),
                    load={pid: [round(v, 2) for v in values] for pid, values in load.items()})
 
 
@@ -321,6 +325,7 @@ def add_task(data, gid):
     if data.get('spread') is True:
         spread_budget(task)
     db.session.flush()
+    log(group, task, 'Görev eklendi', ' · '.join(f'{label}: {text}' for label, text in facts(group, task).items() if label != 'Ad' and text not in ('—', 'Boş', 'Yok', '0 sa', 'Durum yok', 'Normal')))
     return dict(id=task.id)
 
 
@@ -328,6 +333,7 @@ def add_task(data, gid):
 @hub_api
 def change_task(data, gid, tid):
     group, task = task_or_404(gid, tid)
+    before = facts(group, task)
     if 'status_id' in data:
         if not plans_engagement(group, task.engagement_id) and (not current_user.person_id or current_user.person_id not in (task.preparer_id, task.reviewer_id)):
             raise ValueError('Durumu görevin kişileri, planner’ları ve grup yöneticileri değiştirir.')
@@ -337,6 +343,11 @@ def change_task(data, gid, tid):
         fill_task(group, task, data)
         if data.get('spread') is True:
             spread_budget(task)
+    text = differences(before, facts(group, task))
+    if data.get('spread') is True:
+        text = ' · '.join(filter(None, [text, 'Budget haftalara dağıtıldı']))
+    if text:
+        log(group, task, 'Durum değişti' if set(data) == {'status_id'} else 'Görev düzenlendi', text)
 
 
 @hub.delete('/api/group/<int:gid>/task/<int:tid>')
@@ -344,6 +355,7 @@ def change_task(data, gid, tid):
 def delete_task(data, gid, tid):
     group, task = task_or_404(gid, tid)
     need_planner(group, task.engagement_id)
+    log(group, task, 'Görev silindi', f'Budget {task.budget:g} sa')
     group.tasks.remove(task)
 
 
@@ -351,8 +363,9 @@ def delete_task(data, gid, tid):
 @hub_api
 def add_note(data, gid, tid):
     """Everyone in the group may write a note under a task."""
-    _, task = task_or_404(gid, tid)
+    group, task = task_or_404(gid, tid)
     new_note(task, data['text'])
+    log(group, task, 'Not eklendi', task.notes[-1].text[:200])
 
 
 @hub.delete('/api/group/<int:gid>/task/<int:tid>/note/<int:nid>')
@@ -362,6 +375,7 @@ def delete_note(data, gid, tid, nid):
     note = next((n for n in task.notes if n.id == nid), None) or abort(404)
     if note.user_id != current_user.id and not can_manage(group):
         raise ValueError('Bir notu yazan kişi ve grup yöneticileri silebilir.')
+    log(group, task, 'Not silindi', note.text[:200])
     task.notes.remove(note)
 
 
@@ -394,4 +408,7 @@ def write_hours(data, gid, tid):
             book.write_week(monday(day), measure, parse_hours(cell['hours'], 120))
     # The old value of every changed day and week, so the page can undo exactly.
     after = book.all(measure)
-    return dict(before=[dict(kind=kind, start=day.isoformat(), hours=before.get((kind, day), 0)) for kind, day in sorted(before.keys() | after.keys()) if before.get((kind, day), 0) != after.get((kind, day), 0)])
+    changes = [(kind, day, before.get((kind, day), 0), after.get((kind, day), 0)) for kind, day in sorted(before.keys() | after.keys()) if before.get((kind, day), 0) != after.get((kind, day), 0)]
+    if changes:
+        log(group, task, 'Saat geri alındı' if scale == 'restore' else 'Saat yazıldı', hours_text(role, measure, changes))
+    return dict(before=[dict(kind=kind, start=day.isoformat(), hours=old) for kind, day, old, _ in changes])

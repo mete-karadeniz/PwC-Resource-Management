@@ -34,12 +34,13 @@
  <h3>Kısayollar</h3><ul>
   <li><kbd>Ctrl</kbd>/<kbd>Cmd</kbd> + <kbd>K</kbd> · Hızlı arama: kişi, engagement veya sayfa yaz, <kbd>↑</kbd> <kbd>↓</kbd> ile seç, <kbd>Enter</kbd> ile git</li>
   <li><kbd>Esc</kbd> · Açık pencereyi kapat</li>
- {% if current_user.can_edit_plan() and not plan_type_filter_on and page in ('merge','unit_view','engagement_detail') %}
+ {% if current_user.can_edit_plan() and page in ('merge','unit_view','engagement_detail') %}
   <li><kbd>Ctrl</kbd>/<kbd>Cmd</kbd> + sol tık · Kaynak haftayı seç · Ctrl/Cmd + sağ tık veya sağ tuşla sürükle · Yapıştır</li>
   {% if page in ('merge','unit_view') %}<li><kbd>Ctrl</kbd>/<kbd>Cmd</kbd> + kişi adına tıkla · Kişiyi değiştir</li>{% endif %}
  {% elif current_user.can_edit_plan() and page == 'availability' %}
+  <li>Hourly Detail’de <kbd>Ctrl</kbd>/<kbd>Cmd</kbd> + sol tık · Kaynak haftayı seç · Ctrl/Cmd + sağ tık veya sağ tuşla sürükle · Yapıştır</li>
   <li>Jobly’de sağ tık veya <kbd>Shift</kbd> + <kbd>F10</kbd> · Booking işlemlerini aç</li>
-  <li><kbd>Ctrl</kbd>/<kbd>Cmd</kbd> + sol tık · Böl; sağ tık · Tüm uygun bitişik blokları birleştir</li>
+  <li>Jobly’de <kbd>Ctrl</kbd>/<kbd>Cmd</kbd> + sol tık · Böl; sağ tık · Tüm uygun bitişik blokları birleştir</li>
   <li>Jobly bloğunu gövdesinden sürükle · Haftayı veya kişiyi değiştir; kenarından sürükle · Boyutlandır</li>
  {% endif %}</ul>
  </div>

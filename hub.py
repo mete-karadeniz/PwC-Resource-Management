@@ -9,7 +9,7 @@ from access import get_active_units, turkish_sort_key, visible_engagements, ws_i
 from database import db
 from models import (HUB_FIELDS, HUB_KINDS, HUB_LAYOUTS, HUB_OUTCOMES, AppSettings, Booking, BookingAudit, BookingUndo, HubEngagement, HubGroup, HubMember, HubPlanner,
                     HubStatus, HubSub, HubSubEngagement, HubSubPerson, HubTag, HubTask, HubTaskTag, Person, PersonDepartment, StaffingDemand)
-from space import space_id
+from space import group_space, space_id
 
 hub = Blueprint('hub', __name__, url_prefix='/hub')
 HUB_COOKIE = 'planner_side'
@@ -18,7 +18,7 @@ LISTS = {'statuses': (HubStatus, 'Durum', 20), 'tags': (HubTag, 'Etiket', 40), '
 
 def main_url(endpoint, **values):
     """An address outside the open group, such as the Hub or the sign-in page."""
-    url, prefix = url_for(endpoint, **values), f'/g/{space_id()}'
+    url, prefix = url_for(endpoint, **values), f'/{"g" if space_id() > 0 else "s"}/{abs(space_id())}'
     return url[:len(request.script_root) - len(prefix)] + url[len(request.script_root):] if space_id() else url
 
 
@@ -85,21 +85,40 @@ def my_groups():
 @hub.app_context_processor
 def hub_menu():
     # The Hub menu is also the menu of a group that works like the plan.
-    if request.blueprint != 'hub' and not space_id():
+    if request.blueprint != 'hub' and not group_space():
         return dict(in_hub=False)
     return dict(in_hub=True, my_groups=my_groups() if current_user.is_authenticated else [], hub_kinds=HUB_KINDS, hub_layouts=HUB_LAYOUTS, hub_outcomes=HUB_OUTCOMES)
 
 
 # ============ PAGES ============
 
+def last_side():
+    # The cookie names the account too: someone else in the same browser starts on the plan.
+    side, _, owner = request.cookies.get(HUB_COOKIE, '').partition('.')
+    return 'hub' if side == 'hub' and owner in ('', current_user.get_id()) else 'plan'
+
+
+def keep_side(response, side):
+    value = f'{side}.{current_user.get_id()}'
+    if request.cookies.get(HUB_COOKIE) != value:
+        response.set_cookie(HUB_COOKIE, value, max_age=365 * 86400, samesite='Lax', httponly=True)
+    return response
+
+
+@hub.after_app_request
+def remember_side(response):
+    """Every page that opens is the place to come back to, however the person got there."""
+    if request.method == 'GET' and response.status_code == 200 and response.mimetype == 'text/html' and current_user.is_authenticated:
+        keep_side(response, 'hub' if request.blueprint == 'hub' or group_space() else 'plan')
+    return response
+
+
 @hub.get('/side/<side>')
 @login_required
 def switch_side(side):
     if side not in ('plan', 'hub'):
         abort(404)
-    response = make_response(redirect(url_for('hub.home' if side == 'hub' else 'merge')))
-    response.set_cookie(HUB_COOKIE, side, max_age=365 * 86400, samesite='Lax', httponly=True)
-    return response
+    return keep_side(make_response(redirect(url_for('hub.home' if side == 'hub' else 'merge'))), side)
 
 
 @hub.get('/')

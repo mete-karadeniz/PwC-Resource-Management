@@ -9,7 +9,7 @@ from access import visible_engagements, ws_id
 from database import db
 from hub import can_manage, group_url, hub_api, main_url, setup_context
 from models import Booking, HubEngagement, HubGroup, HubMonthHours, HubPlanner, HubStatus, MonthlyCapacity
-from space import outside_space, space_id
+from space import group_space, outside_space
 
 space = Blueprint('space', __name__)
 # Everything else, such as people, settings and accounts, belongs to the plan and does not open inside a group.
@@ -25,7 +25,7 @@ SPACE_ROLES = {'resourcer': 'Grup yöneticisi', 'planner': 'Planner', 'user': '�
 @space.before_app_request
 def enter_space():
     """Only members and system admins get in. Managers of the group are its resourcers; planners are chosen per engagement."""
-    gid = space_id()
+    gid = group_space()
     if request.blueprint == 'space' and not gid:
         abort(404)
     if not gid or request.endpoint in (None, 'static'):
@@ -107,16 +107,16 @@ def writes_status(eids):
     if current_user.can_edit_plan():
         return set(eids)
     me = current_user.person_id
-    planned = {eid for (eid,) in db.session.query(HubPlanner.engagement_id).filter_by(group_id=space_id(), person_id=me)}
+    planned = {eid for (eid,) in db.session.query(HubPlanner.engagement_id).filter_by(group_id=group_space(), person_id=me)}
     return set(eids) & (planned | {eid for (eid,) in db.session.query(Booking.engagement_id).filter(Booking.person_id == me).distinct()})
 
 
 def status_data(eids):
     """What the Status column needs: the statuses of the group, and the chosen one per engagement."""
-    if not space_id():
+    if not group_space():
         return None
-    options = {s.id: dict(id=s.id, name=s.name, color=s.color) for s in HubStatus.query.filter_by(group_id=space_id()).order_by(HubStatus.position, HubStatus.id)}
-    chosen = {row.engagement_id: options[row.status_id] for row in HubEngagement.query.filter_by(group_id=space_id()) if row.status_id in options}
+    options = {s.id: dict(id=s.id, name=s.name, color=s.color) for s in HubStatus.query.filter_by(group_id=group_space()).order_by(HubStatus.position, HubStatus.id)}
+    chosen = {row.engagement_id: options[row.status_id] for row in HubEngagement.query.filter_by(group_id=group_space()) if row.status_id in options}
     return dict(options=list(options.values()), chosen=chosen, edit=writes_status(eids))
 
 
@@ -127,6 +127,6 @@ def choose_status(data, eid):
     if eid not in writes_status([eid]):
         raise ValueError('Status’u bu işteki kişiler, planner’ları ve grup yöneticileri değiştirir.')
     value = data['status_id']
-    if value is not None and (type(value) is not int or not HubStatus.query.filter_by(id=value, group_id=space_id()).first()):
+    if value is not None and (type(value) is not int or not HubStatus.query.filter_by(id=value, group_id=group_space()).first()):
         raise ValueError('Status listesi değişmiş. Sayfayı yenile.')
-    HubEngagement.query.filter_by(group_id=space_id(), engagement_id=eid).one().status_id = value
+    HubEngagement.query.filter_by(group_id=group_space(), engagement_id=eid).one().status_id = value

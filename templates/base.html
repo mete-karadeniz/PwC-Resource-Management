@@ -13,8 +13,34 @@
           data-dark="{{ url_for('static', filename='img/pwc_logo_night.png') }}">
     <script src="{{ url_for('static', filename='js/theme_brand.js') }}"></script>
     <script src="{{ url_for('static', filename='js/interface_scale.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/page_skeleton.js') }}"></script>
 </head>
 {% set scale_names = {'year':'Yıllık','month':'Aylık','day':'Günlük','free':'Free'} %}<body{% if grid_scale in scale_names %} class="scale-preparing" style="--scale-label:'{{ scale_names[grid_scale] }} görünüm hazırlanıyor…'"{% endif %}>
+    {% set table_pages = {'merge': demand_page_name, 'availability': 'Ekip Planı', 'unit_view': (request.view_args or {}).get('short_name'), 'hub.group_page': 'Görev Tablosu', 'hub.my_tasks': 'Görevlerim', 'hub.team_page': 'Ekip Tablosu'} %}{% if request.endpoint in table_pages %}<script data-view-wait="{{ table_pages[request.endpoint] }} açılıyor…"{% if in_hub and not space_group %} data-fetched{% endif %}>
+        // One card from the click until the table is ready: the page that was left hands over its text, and this one shows the same card
+        // before anything else is painted. The table stays out of sight until its filters and format are applied (see reveal in main.js).
+        (({viewWait:label, fetched}) => { try {
+            const path = location.pathname, wait = JSON.parse(sessionStorage.getItem('planner.pageWait')), carried = wait && Date.now() - wait.at < 30000 ? wait.label : '';
+            sessionStorage.removeItem('planner.pageWait');
+            const saved = sessionStorage.getItem('planner.filters:' + path) || (localStorage.getItem('planner.rememberFilters') === 'true' && localStorage.getItem('planner.keptFilters:' + path));
+            const filtered = saved && Object.values(JSON.parse(saved)).some(value => value && value !== '[]'), once = JSON.parse(sessionStorage.getItem('planner.typeFilterTeamView'));
+            const format = !path.endsWith('/availability') ? null : once?.path === path + location.search ? once.value : localStorage.getItem('planner.team.rememberFormat') === 'true' ? localStorage.getItem('planner.team.format') : null;
+            // The tables of a group with tasks are fetched after the page, so they always wait.
+            if (fetched === undefined && !carried && !filtered && (!format || format === 'hourly')) return;
+            document.documentElement.classList.add('view-pending');
+            // A new time scale has its own message on the table.
+            if (carried || !document.body.classList.contains('scale-preparing')) {
+                const card = document.createElement('div'), ring = document.createElement('i'); card.className = 'wait-card view-wait'; card.setAttribute('role', 'status');
+                if (innerWidth > 768 && localStorage.getItem('planner.sidebar') === 'collapsed') card.style.left = 'calc(50% + var(--sidebar-collapsed) / 2)';
+                ring.style.animationDelay = -(Date.now() % 800) + 'ms'; card.append(ring, carried || label); 
+                const outline = pageSkeleton.make('grid'); document.body.append(outline, card);
+                // Nothing was showing yet: a page that is ready at once shows no outline at all.
+                if (!carried || Date.now() - wait.at < 120) for (const node of [outline, card]) node.classList.add('sk-entering');
+                document.body.classList.remove('scale-preparing');
+            }
+            setTimeout(() => { document.documentElement.classList.remove('view-pending'); document.querySelectorAll('.view-wait,.page-skeleton').forEach(node => node.remove()); }, 30000);
+        } catch (_) {} })(document.currentScript.dataset);
+    </script>{% endif %}
     <aside class="sidebar" id="sidebar">
         <script>try { if (innerWidth > 768 && localStorage.getItem('planner.sidebar') === 'collapsed') document.getElementById('sidebar').classList.add('collapsed'); } catch (_) {}</script>
         <div class="sidebar-header">
@@ -27,6 +53,7 @@
             </button>
         </div>
 
+        <nav class="side-switch side-glide" id="side-switch" aria-label="Çalışma alanı" data-side="{{ 'hub' if in_hub else 'plan' }}"><a href="{{ main_url('hub.switch_side', side='plan') }}" title="Plan"{% if not in_hub %} aria-current="true"{% endif %}><i class="fas fa-calendar-days" aria-hidden="true"></i><span>Plan</span></a><a href="{{ main_url('hub.switch_side', side='hub') }}" title="Hub"{% if in_hub %} aria-current="true"{% endif %}><i class="fas fa-users-rectangle" aria-hidden="true"></i><span>Hub</span></a></nav>
         <nav class="sidebar-nav">{% if in_hub %}{% include 'hub/_nav.html' %}{% else %}
             <a href="{{ url_for('dashboard') }}" class="nav-item {% if request.endpoint == 'dashboard' %}active{% endif %}">
                 <i class="fas fa-th-large"></i>
@@ -46,7 +73,7 @@
                 <i class="fas fa-search"></i>
                 <span>Arama</span>
             </a>
-            {% if current_user.can_request() %}
+            {% if current_user.can_request() and not scenario %}
             <a href="{{ url_for('my_requests') }}" class="nav-item {% if request.endpoint == 'my_requests' %}active{% endif %}">
                 <i class="fas fa-user-plus"></i>
                 <span>Talep Oluştur</span>
@@ -67,9 +94,21 @@
             {% if current_user.can_edit_plan() %}
             <div class="nav-divider">Yönetim</div>
 
-            <a href="{{ url_for('demands') }}" class="nav-item {% if request.endpoint == 'demands' %}active{% endif %}">
+            {% if not scenario %}<a href="{{ url_for('demands') }}" class="nav-item {% if request.endpoint == 'demands' %}active{% endif %}">
                 <i class="fas fa-inbox"></i>
                 <span>Gelen Talepler</span>{% if pending_requests %}<b class="nav-count" aria-label="{{ pending_requests }} bekleyen talep">{{ pending_requests }}</b>{% endif %}
+            </a>{% endif %}
+            <a href="{{ main_url('scenarios.scenario_list') }}" class="nav-item {% if request.blueprint == 'scenarios' %}active{% endif %}">
+                <i class="fas fa-flask"></i>
+                <span>Senaryolar</span>
+            </a>
+            <a href="{{ url_for('advice.warnings_page') }}" class="nav-item {% if request.endpoint == 'advice.warnings_page' %}active{% endif %}">
+                <i class="fas fa-triangle-exclamation"></i>
+                <span>Uyarılar</span>
+            </a>
+            <a href="{{ url_for('supply.supply_page') }}" class="nav-item {% if request.endpoint == 'supply.supply_page' %}active{% endif %}">
+                <i class="fas fa-scale-balanced"></i>
+                <span>Arz ve Talep</span>
             </a>
             <a href="{{ url_for('booking_history') }}" class="nav-item {% if request.endpoint == 'booking_history' %}active{% endif %}">
                 <i class="fas fa-clock-rotate-left"></i>
@@ -104,10 +143,6 @@
                     <i class="fas fa-sign-out-alt"></i>
                 </a>
             </div>
-            <button class="theme-toggle" onclick="toggleTheme()">
-                <i class="fas fa-moon" id="theme-icon"></i>
-                <span id="theme-text">Gece Modu</span>
-            </button>
         </div>
     </aside>
 
@@ -118,7 +153,7 @@
                     <i class="fas fa-bars"></i>
                 </button>
                 {% set readonly_title = request.endpoint == 'person_detail' or (request.endpoint in ('merge','unit_view','availability','engagement_detail') and (not current_user.can_edit_plan() or grid_scale in ('month','year'))) %}
-                <h1 class="page-title" data-readonly-base="{{ 'true' if readonly_title else 'false' }}">{% set in_group = space_group or (group if request.endpoint in ('hub.group_page','hub.my_tasks','hub.team_page','hub.dashboard') else none) %}{% if in_group and request.endpoint != 'space.setup' %}<small class="group-badge" style="--group:{{ in_group.color }}">{{ in_group.name }}</small>{% endif %}<span id="planner-readonly-mark" class="planner-readonly-mark" title="Salt okunur görünüm" {% if not readonly_title %}hidden{% endif %}><span aria-hidden="true">* </span><span class="planner-sr-status">Salt okunur görünüm: </span></span>{% block page_title %}Resource Planner{% endblock %}</h1>
+                <h1 class="page-title" data-readonly-base="{{ 'true' if readonly_title else 'false' }}">{% set in_group = space_group or (group if request.endpoint in ('hub.group_page','hub.my_tasks','hub.team_page','hub.history_page','hub.report_page','hub.dashboard') else none) %}{% if in_group and request.endpoint != 'space.setup' %}<small class="group-badge" style="--group:{{ in_group.color }}">{{ in_group.name }}</small>{% endif %}<span id="planner-readonly-mark" class="planner-readonly-mark" title="Salt okunur görünüm" {% if not readonly_title %}hidden{% endif %}><span aria-hidden="true">* </span><span class="planner-sr-status">Salt okunur görünüm: </span></span>{% block page_title %}Resource Planner{% endblock %}</h1>
             </div>
             <div class="top-bar-right">
                 <div class="topbar-icon-pair">
@@ -142,6 +177,7 @@
             {% endif %}
             {% endwith %}
 
+            {% if scenario %}<div class="scenario-bar" role="note"><i class="fas fa-flask" aria-hidden="true"></i><span><strong>Senaryo: {{ scenario.name }}</strong> Burada yaptıkların gerçek planı değiştirmez.</span><a class="btn btn-primary btn-sm" href="{{ main_url('scenarios.scenario_page', sid=scenario.id) }}">Değişiklikleri gör</a><a class="btn btn-outline btn-sm" href="{{ main_url('merge') }}">Gerçek plana dön</a></div>{% endif %}
             {% block content %}{% endblock %}
         </div>
     </main>
@@ -210,7 +246,7 @@
     <script src="{{ url_for('static', filename='js/plan_preferences.js') }}"></script>
     <script src="{{ url_for('static', filename='js/multi_filter.js') }}"></script>
     <script src="{{ url_for('static', filename='js/page_info.js') }}"></script>
-    {% if current_user.can_edit_plan() and not plan_type_filter_on %}<script src="{{ url_for('static', filename='js/grid_copy.js') }}"></script>{% endif %}
+    {% if current_user.can_edit_plan() %}<script src="{{ url_for('static', filename='js/grid_copy.js') }}"></script>{% endif %}
     {% if request.endpoint in ('availability','merge','unit_view','person_detail','engagement_detail') %}
     {% if grid_scale == 'day' %}<script type="application/json" id="grid-daily-data">{{ daily_grid_data()|tojson }}</script>{% endif %}
     <script src="{{ url_for('static', filename='js/grid_scale.js') }}"></script>

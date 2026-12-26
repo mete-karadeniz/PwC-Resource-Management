@@ -70,7 +70,7 @@ with app.app_context(): db.session.get(HubGroup, 1).fields = 'actual,reviewer,pr
 print('PASS: hours on a week are not divided, days use them up and undo is exact; budget and own actual hours have separate rights.')
 
 second = ada.post('/hub/api/group/2/tasks', json=dict(engagement_id=2, name='Öteki iş', preparer_id=3, start=W[1], end='2027-01-15', budget=10, spread=True)).json['id']
-data = table(); assert data['load']['3'][:2] == [7, 10] and data['limits'][0] == 45 and W[1] in data['weeks'] and 'Öteki' not in str(data) and 'GizliPlan' not in str(data)
+data = table(); assert data['load']['3'][:2] == [7, 10] and data['capacity']['limits'][0] == 45 and W[1] in data['weeks'] and 'Öteki' not in str(data) and 'GizliPlan' not in str(data)
 days = table(scale='day', start=W[1]); assert days['load']['3'][0] == 2; one = call(ada, f'/load?from={W[1]}&to={W[1]}', method='get'); assert one['load']['3'] == [0, 2, 12] and one['capacity'] == 9
 period = call(ada, f'/load?from=2027-01-04&to=2027-01-17', method='get'); assert period['load']['3'] == [7, 10, 36] and period['capacity'] == 90 and period['booked'] == {'3:1': 16}
 call(pelin, f'/task/{tid}', dict(status_id=3)); assert table()['load']['3'][0] == 0; call(pelin, f'/task/{tid}', dict(status_id=1))

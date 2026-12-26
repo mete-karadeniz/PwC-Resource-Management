@@ -40,7 +40,7 @@ with app.app_context():
   resp=c.get(path);assert resp.status_code==200,(path,resp.status_code); soup=BeautifulSoup(resp.data,'html.parser')
   if path=='/merge': assert soup.select_one('[data-plan-id="2"]') and 'hidden' not in soup.select_one('[data-plan-id="2"]').attrs; assert soup.select_one('[data-plan-id="3"][hidden]'); assert next(div for div in soup.select('nav .nav-divider') if div.get_text(strip=True)=='Araçlar').find_next_sibling('a')['href']=='/merge'
   if path=='/availability': assert soup.select_one('#team-from') and not soup.select_one('#team-week')
-  if '/person/' in path: assert soup.select_one('[data-read-only]') and not soup.select_one('#grid-save-days') and not soup.select_one('.gantt-cell[onclick]')
+  if '/person/' in path: assert soup.select_one('[data-read-only]') and not soup.select_one('#grid-standard') and not soup.select_one('.gantt-cell[onclick]')
   if '/engagement/' in path: assert not soup.select_one('#copy-week') and soup.select_one('#profile-edit') and soup.select_one('script[src$="grid_copy.js"]')
  print('PASS: copy preview and stale confirmation, skip occupied, daily/weekly undo, profile edits and updated templates.')
  for url in ['/merge','/unit/FS','/availability','/search/person/1','/search/engagement/1']:
@@ -60,7 +60,7 @@ with app.app_context():
      assert payload['2027-01-04']['rows']=={} and doc.select_one('[data-av-daily="[8.0, 8.0, 0, 0, 0]"]')
     else:
      assert payload['2027-01-04']['rows']['1:1']=={'weekly':16,'daily':[8,8,0,0,0]}
-    if url in ('/merge','/unit/FS','/search/engagement/1'): assert doc.select_one('#grid-save-days')
+    if url in ('/merge','/unit/FS','/search/engagement/1'): assert doc.select_one('#grid-standard') and not doc.select_one('#grid-save-days,#grid-reset-days')
     if '/person/' in url: assert doc.select_one('[data-read-only]')
    else: assert not doc.select_one('#grid-daily-data')
  print('PASS: all five plan pages, four scales, no calendar control for scale, and stored daily hours.')
@@ -84,8 +84,8 @@ with app.app_context():
 
  from app import DailyAllocation, MonthlyCapacity
  from datetime import timedelta
- for route in ('/merge','/unit/FS'):
-  doc=BeautifulSoup(c.get(route).data,'html.parser'); assert doc.select_one('[data-replace-trigger]'); assert doc.select_one('.gantt-controls-right .grid-scale-wrap + #plan-settings')
+ for route in ('/merge','/unit/FS','/merge?types=final','/unit/FS?types=final'):
+  doc=BeautifulSoup(c.get(route).data,'html.parser'); assert doc.select_one('script[data-view-wait$="açılıyor…"]') and doc.select_one('script[src*="grid_copy.js"]'); assert doc.select_one('[data-replace-trigger]'); assert doc.select_one('.gantt-controls-right .grid-scale-wrap + #plan-settings')
  doc=BeautifulSoup(c.get('/admin/settings').data,'html.parser'); assert len(doc.select('[data-palette-option]'))==9 and len(doc.select('#monthly-work-form input'))==12
  assert len(BeautifulSoup(c.get('/availability').data,'html.parser').select('#jobly-group-overlaps'))==1
  db.session.add(Person(id=20,name='New owner',title='Manager',workspace_id=1)); db.session.commit()
@@ -109,10 +109,10 @@ with app.app_context():
  booking2=dict(booking,week_start='2027-04-26',hours=30,booking_type='ghost');ok('/api/booking',booking2)
  ok('/api/monthly-work-hours',dict(year=2027,hours=[None]*3+[150]+[None]*8))
  def utilization_row():return BeautifulSoup(c.get('/availability').data,'html.parser').select_one('[data-util-person="1"]')
- assert utilization_row().select_one('[data-booked="30.0"] strong').text=='%20'
+ assert utilization_row().select_one('[data-booked="30.0"]').text=='%20' and '30 / 150 sa' in utilization_row().select_one('[data-booked="30.0"]')['title']
  ok('/api/booking/daily',dict(booking,week_start='2027-04-26',hours=[0,0,0,0,8]))
- assert utilization_row().select_one('[data-booked="30.0"] strong').text=='%20'
- assert utilization_row().select_one('[data-booked="0"] strong').text=='Kapasite girilmedi'
+ assert utilization_row().select_one('[data-booked="30.0"]').text=='%20' and '30 / 150 sa' in utilization_row().select_one('[data-booked="30.0"]')['title']
+ assert 'Kapasite girilmedi' in utilization_row().select_one('[data-booked="0"]')['title']
  print('PASS: transfer + undo preserves metadata; monthly Ghost totals do not change with daily distribution; palette, toolbar and settings.')
 
  AppSettings.set(1,'week_start','2027-01-04'); AppSettings.set(1,'week_end','2027-02-08')
@@ -197,7 +197,7 @@ with app.app_context():
   page=BeautifulSoup(c.get(url).data,'html.parser');assert len(page.select('#grid-split-actions[hidden] button'))==2
  payload=dict(page='merge',mode='plan',pairs=[[1,1]],sections=[dict(title='',rows=[[[0,1,1,'Engagement Adı',True,''],[1,1,1,'Müşteri Adı',True,'']],[[0,1,1,'Audit Updated',False,''],[1,1,1,'Client',False,'']]])])
  resp=c.post('/export/planner.xlsx',json=payload);assert resp.status_code==200
- book=load_workbook(BytesIO(resp.data)); assert book['Görünüm']['B2'].value=='Client'
+ book=load_workbook(BytesIO(resp.data)); view=book['Görünüm'];assert 'Client' in [cell.value for cell in view['B']] and view['A1'].value=='Engagement Planı' and view['A1'].font.b and not view.sheet_view.showGridLines and view.freeze_panes and book['Booking verisi'].tables
  raw=book['Booking verisi'];assert raw['D1'].value=='Engagement Adı' and raw['E1'].value=='Müşteri Adı' and raw['E2'].value=='Client'
  assert all(not cell.alignment.wrap_text for sheet in book for row in sheet for cell in row)
  print('PASS: dashboard/action links, daily split controls, distinct XLSX columns and disabled wrapping.')

@@ -31,3 +31,16 @@ function mountPlanMulti(field, choices, label) {
     field.syncPlanMulti=sync;sync();return root;
 }
 function planOptions(items){return [...new Map(items.filter(([id])=>id)).entries()].sort((a,b)=>a[1].localeCompare(b[1],'tr'));}
+
+// A pinned list floats over the page, so it closes when the person goes on elsewhere. Lists inside the filter window are part of
+// that window and only fold when the window itself is left; folding them earlier would move what is about to be clicked.
+(() => {
+    const opened = () => [...document.querySelectorAll('details[data-multi-widget][open]')];
+    const leave = event => { for (const root of opened()) if (!(root.closest('.team-pin') ? root : root.closest('.cell-popup') || root).contains(event.target)) root.open = false; };
+    document.addEventListener('pointerdown', leave, true);
+    document.addEventListener('focusin', leave);
+    document.addEventListener('keydown', event => {
+        const root = event.key === 'Escape' && opened().find(item => item.closest('.team-pin'));
+        if (root) { root.open = false; root.querySelector('summary').focus({preventScroll:true}); }
+    });
+})();

@@ -1,0 +1,21 @@
+<div class="settings-section" id="holidays"><div class="settings-card">
+ <div class="settings-card-header"><i class="fas fa-umbrella-beach"></i> Tatiller, izinler ve kişisel kapasite
+  <form method="get" action="{{ url_for('admin_settings',_anchor='holidays') }}" class="year-step" aria-label="Yıl seç">
+   <a class="action-btn" href="{{ url_for('admin_settings',capacity_year=capacity_year-1,_anchor='holidays') }}" aria-label="Önceki yıl"><i class="fas fa-chevron-left" aria-hidden="true"></i></a>
+   <input name="capacity_year" type="number" min="1900" max="2200" value="{{ capacity_year }}" required aria-label="Yıl" onchange="if(this.checkValidity())this.form.submit()">
+   <a class="action-btn" href="{{ url_for('admin_settings',capacity_year=capacity_year+1,_anchor='holidays') }}" aria-label="Sonraki yıl"><i class="fas fa-chevron-right" aria-hidden="true"></i></a>
+  </form></div><div class="settings-card-body">
+ <form id="holiday-form" data-year="{{ capacity_year }}" data-suggested='{{ suggested|tojson }}'>
+  <label class="planner-toggle planner-switch"><input type="checkbox" role="switch" name="holidays" {% if capacity_rules.holidays %}checked{% endif %}><span class="switch-track" aria-hidden="true"></span><span>Resmi tatilleri haftalık kapasiteden düş</span></label>
+  <label class="planner-toggle planner-switch"><input type="checkbox" role="switch" name="leave" {% if capacity_rules.leave %}checked{% endif %}><span class="switch-track" aria-hidden="true"></span><span>İzinleri kişinin kapasitesinden düş</span></label>
+  <p class="settings-note">Onaylı izinler Workday’den gelir, buradan girilmez. {% if leave_days %}Bugünden sonrası için {{ leave_people }} kişinin {{ leave_days }} izin günü kayıtlı.{% else %}Şu an kayıtlı izin yok.{% endif %}</p>
+  <h3 class="holiday-title">{{ capacity_year }} resmi tatilleri</h3>
+  <div id="holiday-list">{% for h in holidays %}<div class="holiday-row"><input type="date" class="setting-input" value="{{ h.day }}" min="{{ capacity_year }}-01-01" max="{{ capacity_year }}-12-31" required aria-label="Tarih"><input type="text" class="setting-input" value="{{ h.name }}" maxlength="80" required aria-label="Tatilin adı"><label class="planner-toggle"><input type="checkbox" {% if h.is_half %}checked{% endif %}> Yarım gün</label><button type="button" class="action-btn action-delete" aria-label="Kaldır"><i class="fas fa-trash-alt" aria-hidden="true"></i></button></div>{% endfor %}</div>
+  <p class="settings-note" id="holiday-empty"{% if holidays %} hidden{% endif %}>Bu yıl için tatil girilmedi.</p>
+  <div class="month-actions"><button type="button" class="btn btn-outline btn-sm" id="holiday-suggest">{{ capacity_year }} tatillerini getir</button><button type="button" class="btn btn-outline btn-sm" id="holiday-add"><i class="fas fa-plus" aria-hidden="true"></i> Tatil ekle</button><span role="status"></span><button class="btn btn-primary btn-sm" type="submit" disabled>Kaydet</button></div>
+  {% if no_religious %}<p class="settings-note">{{ capacity_year }} için yalnızca tarihi sabit tatiller hazır; dini bayramları elle ekle.</p>{% endif %}
+ </form>
+ <h3 class="holiday-title">Kişisel kapasitesi olanlar</h3>
+ <p class="settings-note">{% for p in own_hours %}<a href="{{ url_for('person_detail', person_id=p.id) }}">{{ p.name }}</a> ({{ p.get_own_limits()|limits_text }}){% if not loop.last %}, {% endif %}{% else %}Kimse yok; herkes mevsimsel haftalık kapasiteye uyuyor.{% endfor %} Değiştirmek için kişinin sayfasında Düzenle’ye bas.</p>
+ </div></div></div>
+<script src="{{ url_for('static',filename='js/holidays.js') }}" defer></script>

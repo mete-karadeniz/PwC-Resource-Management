@@ -36,5 +36,19 @@ rows = lambda name: [(l['source'], l['name'], l['role'], l['days'], l['loose']) 
 assert rows('Rana') == [('hub', 'Kasa', 'Reviewer', {}, {iso(now): 2})] and rows('Mete') == []
 assert sorted(rows('Ada'), key=str) == sorted([('hub', 'Kasa', 'Preparer', {iso(later): 3}, {iso(later): 5}), ('hub', 'Diğer gruplar', '', {}, {iso(now): 4, iso(later): 7}),
                                                ('plan', 'Audit', '', {iso(later): 6}, {iso(later): 10}), ('plan', 'Plandaki diğer işler', '', {}, {iso(later): 20})], key=str), rows('Ada')
-assert dis.get(API + '/team').status_code == dis.get('/hub/group/1/team').status_code == 404 and 'data-team' in ada.get('/hub/group/1/team').text and mete.get('/hub/group/8/team').status_code == 404
+assert dis.get(API + '/team').status_code == dis.get('/hub/group/1/team').status_code == 404 and all(mark in ada.get('/hub/group/1/team').text for mark in ('data-team', 'data-view-wait="Ekip Tablosu açılıyor…" data-fetched')) and mete.get('/hub/group/8/team').status_code == 404
 print('PASS: the team table shows the hours of every member from this week on, Hub and plan apart, and names no work of others.')
+
+# The history tells who changed what, joins the change itself and stays when the task is gone.
+from models import HubTaskLog
+call = lambda c, path, data=None, status=200, method='post': (lambda r: (r.json, r.status_code == status or (_ for _ in ()).throw(AssertionError((path, r.status_code, r.json))))[0])(getattr(c, method)(API + path, **({} if data is None else dict(json=data))))
+tid = call(mete, '/tasks', dict(engagement_id=1, name='Mutabakat', preparer_id=3, budget=12, status_id=1))['id']
+call(mete, f'/task/{tid}', dict(name='Banka mutabakatı', budget=15.5, reviewer_id=4, tags=[1])); call(mete, f'/task/{tid}', dict(name='Banka mutabakatı')); call(ada, f'/task/{tid}', dict(status_id=2)); call(ada, f'/task/{tid}/notes', dict(text='Belge geldi'))
+call(mete, f'/task/{tid}/hours', dict(role='preparer', measure='budget', scale='week', cells=[dict(start=iso(now), hours=5)])); call(mete, f'/task/{tid}', dict(preparer_id=4), 400)
+rows = call(rana, f'/task/{tid}/history', method='get')['rows']; assert [(r['user'], r['action']) for r in rows] == [('mete', 'Saat yazıldı'), ('ada', 'Not eklendi'), ('ada', 'Durum değişti'), ('mete', 'Görev düzenlendi'), ('mete', 'Görev eklendi')], rows
+assert rows[3]['text'] == 'Ad: Mutabakat → Banka mutabakatı · Reviewer: Boş → Rana · Budget: 12 sa → 15,5 sa · Etiketler: Yok → Acil' and rows[2]['text'] == 'Durum: Sürüyor → Reviewed' and f'{now:%d/%m/%Y} haftası 0 → 5 sa' in rows[0]['text'] and 'Preparer: Ada' in rows[4]['text']
+call(mete, f'/task/{tid}', method='delete'); page = rana.get('/hub/group/1/history?q=mutabakat').text; assert 'Görev silindi' in page and 'Banka mutabakatı' in page and 'Audit' in page and 'Kasa' not in page and 'Bu filtreye uyan' in rana.get('/hub/group/1/history?from=2001-01-01&to=2001-01-02').text
+assert dis.get('/hub/group/1/history').status_code == dis.get(API + f'/task/{tid}/history').status_code == 404 and rana.get('/hub/group/1/history?page=9&user=x&from=oops').status_code == 200
+call(mete, '', method='delete')
+with app.app_context(): assert not HubTaskLog.query.filter_by(group_id=1).count()
+print('PASS: every change of a task is in its history, failed changes are not, and only the group sees it.')

@@ -1,3 +1,4 @@
+window.pageFetchesTable = true; // The waiting outline stays until the first table is drawn below.
 // The tasks of a Hub group: the table, in the look of Engagement Planı and three layouts, the page with one's own tasks, and the team table with one row per person.
 document.addEventListener('DOMContentLoaded', () => {
     const page = byId('ht-page'); if (!page) return;
@@ -57,8 +58,21 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     const amount = (hours, measure, c) => c.kind === 'day' ? hours[measure][c.start] || 0 : round(c.weeks.reduce((s, w) => s + (hours.weeks[measure][w.start] || 0), 0));
     const allOf = (hours, key) => round(Object.values(hours.weeks[key]).reduce((a, b) => a + b, 0));
-    const limitOf = days => round(days.reduce((s, day) => s + data.limits[Number(day.slice(5, 7)) - 1] / 5, 0));
-    const capacityOf = c => limitOf(c.kind === 'day' ? [c.start] : c.weeks.flatMap(w => w.days));
+    // The same rules as capacity.py: the hours of the system or of the person, less holidays and leave.
+    const dayLimit = (day, id) => {
+        const rules = data.capacity, away = rules.leave[id], month = Number(day.slice(5, 7)) - 1, base = (rules.own[id]?.[month] ?? rules.limits[month]) / 5 * (1 - (rules.off[day]?.[1] || 0));
+        return !away || !(day in away) ? base : away[day] === null ? 0 : Math.max(0, base - away[day]);
+    };
+    const limitOf = (days, id) => round(days.reduce((s, day) => s + dayLimit(day, id), 0)), daysOf = c => c.kind === 'day' ? [c.start] : c.weeks.flatMap(w => w.days), capacityOf = (c, id) => limitOf(daysOf(c), id);
+    const holidayOn = day => { const off = data.capacity.off[day]; return off ? off[0] + (off[1] < 1 ? ' (yarım gün)' : '') : ''; };
+    const leaveOn = (id, day) => { const away = data.capacity.leave[id]; return away && day in away ? 'İzin' + (away[day] === null ? '' : ` · ${formatHours(away[day])} sa`) : ''; };
+    // Marks holidays and leave in a cell or day tile, as in the plan.
+    function markOff(cell, c, id) {
+        if (c.kind === 'day') { const text = [holidayOn(c.start), leaveOn(id, c.start)].filter(Boolean).join(' · '); if (text) { cell.classList.add('day-away'); cell.title = text; } return; }
+        if (c.kind !== 'week') return;
+        const count = daysOf(c).filter(day => leaveOn(id, day)).length, left = count && capacityOf(c, id); if (!count) return;
+        cell.classList.add(left ? 'away-part' : 'away-full'); cell.title = [cell.title, left ? `${count} gün izin · ${formatHours(left)} sa çalışabilir` : 'Bütün hafta izinli'].filter(Boolean).join(' · ');
+    }
     const loadOf = (id, c) => c.kind === 'day' ? data.load[id]?.[c.start] || 0 : round(c.weeks.reduce((s, w) => s + (data.loadWeeks[id]?.[w.start] || 0), 0));
 
     // ============ DRAWING ============
@@ -85,20 +99,25 @@ document.addEventListener('DOMContentLoaded', () => {
             engagement:e => any('name', [e.id]) && (!client || fold(e.client).includes(client)) && any('sub', e.subs.length ? e.subs : ['none']),
             task:t => any('person', people(t).map(p => p.id)) && any('title', people(t).map(p => p.title)) && any('status', [t.status || 'none']) && any('priority', [t.priority || 'normal']) && any('tag', t.tags)};
     }
+    let showFilters = () => {};
     function fillFilters() {
         const used = new Set(data.tasks.flatMap(t => [t.preparer, t.reviewer])), people = teamPage ? data.members : data.members.filter(m => used.has(m.id)), fill = (key, items) => filterChoices[key]?.splice(0, Infinity, ...items);
         fill('name', planOptions((teamPage ? data.jobs : data.engagements).map(e => [String(e.id), e.name]))); fill('person', planOptions(people.map(m => [String(m.id), m.name]))); fill('title', planOptions(people.map(m => [m.title, m.title])));
-        fill('status', [...data.statuses.map(s => [String(s.id), s.name]), ['none', 'Durum yok']]); fill('priority', [['high','Yüksek'],['normal','Normal'],['low','Düşük']]); fill('tag', data.tags.map(t => [String(t.id), t.name])); fill('sub', [...data.subs.map(s => [String(s.id), s.name]), ['none', 'Diğer']]);
+        fill('status', [...data.statuses.map(s => [String(s.id), s.name]), ['none', 'Durum yok']]); fill('priority', [['high','Yüksek'],['normal','Normal'],['low','Düşük']]); fill('tag', data.tags.map(t => [String(t.id), t.name])); fill('sub', [...data.subs.map(s => [String(s.id), s.name]), ['none', 'Diğer']]); showFilters();
     }
     function setupFilters() {
+        const carried = planFilters.take();
+        for (const [key, node] of carried ? filterFields : []) if (typeof carried[key] === 'string') filterInput(node).value = carried[key];
+        planFilters.track(() => Object.fromEntries([...filterFields].map(([key, node]) => [key, filterInput(node).value])));
         for (const [key, choices] of Object.entries(filterChoices)) mountPlanMulti(filterInput(filterFields.get(key)), choices, filterFields.get(key).dataset.label);
         bindPlanPopover(byId('eng-filter-toggle'), byId('eng-filter-popup'));
         const pinHost = byId('eng-filter-pins'), plus = byId('eng-filter-plus'), options = byId('eng-pin-options'), picking = bindPlanPopover(plus, byId('eng-pin-popup')), pinStore = 'planner.engagement.filterPins:' + location.pathname, mirrors = new Map();
         let pins = []; try { const saved = JSON.parse(localStorage.getItem(pinStore)); if (Array.isArray(saved)) pins = [...new Set(saved.filter(key => filterFields.has(key)))].slice(0, 3); } catch (_) {}
-        function changed() {
+        showFilters = () => {
             for (const node of filterFields.values()) filterInput(node).syncPlanMulti?.(); for (const [key, control] of mirrors) { control.value = filterInput(filterFields.get(key)).value; control.syncPlanMulti?.(); }
-            const count = filterCount(), badge = byId('eng-filter-count'); badge.hidden = !count; badge.textContent = count; draw();
-        }
+            const count = filterCount(), badge = byId('eng-filter-count'); badge.hidden = !count; badge.textContent = count;
+        };
+        const changed = () => { showFilters(); draw(); };
         const keep = () => { try { localStorage.setItem(pinStore, JSON.stringify(pins)); } catch (_) {} render(); };
         function render() {
             pinHost.replaceChildren(); options.replaceChildren(); mirrors.clear();
@@ -125,8 +144,8 @@ document.addEventListener('DOMContentLoaded', () => {
     function colour(task, role, c) {
         if (!amount(task.hours[role], 'budget', c)) return '';
         const id = task[role]; if (!id) return ' booked';
-        if (c.kind === 'day') return ' booked cell-' + level(loadOf(id, c), capacityOf(c));
-        const found = c.weeks.filter(w => task.hours[role].weeks.budget[w.start]).map(w => level(data.loadWeeks[id]?.[w.start] || 0, limitOf(w.days)));
+        if (c.kind === 'day') return ' booked cell-' + level(loadOf(id, c), capacityOf(c, id));
+        const found = c.weeks.filter(w => task.hours[role].weeks.budget[w.start]).map(w => level(data.loadWeeks[id]?.[w.start] || 0, limitOf(w.days, id)));
         return ' booked cell-' + (['red','yellow'].find(l => found.includes(l)) || 'green');
     }
     const inDates = (task, c) => (task.start || task.end) && (!task.start || c.end >= task.start) && (!task.end || (c.kind === 'day' ? c.start : c.weeks[0].start) <= task.end);
@@ -139,10 +158,10 @@ document.addEventListener('DOMContentLoaded', () => {
     // Fills a table cell, or half of one: a number, or the five day tiles of an opened week.
     function fill(cell, task, role, c, measure, tint = true) {
         if (measure !== 'compare') ring(cell, task.hours[role], measure, c);
-        if (c.kind !== 'open') { slot(cell, task, role, c, measure); return cell; }
+        if (c.kind !== 'open') { slot(cell, task, role, c, measure); if (task[role]) markOff(cell, c, task[role]); return cell; }
         cell.append(tiles(c, day => {
             const hours = task.hours[role], value = measure === 'compare' ? amount(hours, 'budget', day) || amount(hours, 'actual', day) : amount(hours, measure, day), known = tint && task[role] && measure !== 'compare';
-            const tile = el('div', 'day-cell' + (value ? ' day-has-hours ' + (known ? 'day-' + level(loadOf(task[role], day), capacityOf(day)) : 'ht-plain') : inDates(task, day) ? ' ht-inside' : '')); slot(tile, task, role, day, measure); return tile;
+            const tile = el('div', 'day-cell' + (value ? ' day-has-hours ' + (known ? 'day-' + level(loadOf(task[role], day), capacityOf(day, task[role])) : 'ht-plain') : inDates(task, day) ? ' ht-inside' : '')); slot(tile, task, role, day, measure); markOff(tile, day, task[role]); return tile;
         }));
         return cell;
     }
@@ -263,11 +282,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const lineAt = (line, c) => c.kind === 'day' ? line.days[c.start] || 0 : c.weeks.reduce((s, w) => s + (line.weeks[w.start] || 0), 0), linesAt = (lines, c) => round(lines.reduce((s, line) => s + lineAt(line, c), 0));
     function teamCell(lines, c, tint, id) {
         const hours = linesAt(lines, c), loose = ['open','week'].includes(c.kind) && round(lines.reduce((s, line) => s + (line.loose[c.weeks[0].start] || 0), 0)), td = el('td', 'gantt-cell ht-cell');
-        const worst = () => { const found = c.weeks.map(w => level(linesAt(lines, {weeks:[w]}), limitOf(w.days))); return ['red','yellow'].find(l => found.includes(l)) || 'green'; };
-        if (c.kind === 'open') { td.classList.add('grid-expanded-cell', 'expanded-week-cell'); td.append(tiles(c, day => { const h = linesAt(lines, day); return el('div', 'day-cell grid-day-read' + (h ? ' day-has-hours ' + (tint ? 'day-' + level(h, capacityOf(day)) : 'ht-plain') : ''), num(h)); })); }
+        const worst = () => { const found = c.weeks.map(w => level(linesAt(lines, {weeks:[w]}), limitOf(w.days, id))); return ['red','yellow'].find(l => found.includes(l)) || 'green'; };
+        if (c.kind === 'open') { td.classList.add('grid-expanded-cell', 'expanded-week-cell'); td.append(tiles(c, day => { const h = linesAt(lines, day), tile = el('div', 'day-cell grid-day-read' + (h ? ' day-has-hours ' + (tint ? 'day-' + level(h, capacityOf(day, id)) : 'ht-plain') : ''), num(h)); markOff(tile, day, id); return tile; })); }
         else { td.textContent = num(hours); if (hours && tint) td.classList.add('booked', 'cell-' + worst()); }
         if (loose) td.classList.add('booking-unallocated');
-        if (hours && tint) { const free = round(capacityOf(c) - hours); td.dataset.breakdown = id; td.title = `${formatHours(hours)} sa dolu · ${free < 0 ? formatHours(-free) + ' sa fazla' : formatHours(free) + ' sa boş'}${loose ? ` · ${formatHours(loose)} sa günlere dağıtılmadı` : ''}`; }
+        if (hours && tint) { const free = round(capacityOf(c, id) - hours); td.dataset.breakdown = id; td.title = `${formatHours(hours)} sa dolu · ${free < 0 ? formatHours(-free) + ' sa fazla' : formatHours(free) + ' sa boş'}${loose ? ` · ${formatHours(loose)} sa günlere dağıtılmadı` : ''}`; }
+        if (tint) markOff(td, c, id);
         return td;
     }
     function personBody(who, lines) {
@@ -341,7 +361,8 @@ document.addEventListener('DOMContentLoaded', () => {
             const week = c.weeks[0], open = c.kind === 'open', th = el('th', 'week-cell' + (open ? ' week-expanded-parent' : '') + (['open','week'].includes(c.kind) && week.now ? ' planner-current-week' : '')); th.scope = 'col';
             if (c.kind === 'month' || c.kind === 'year') { th.className = 'free-blank'; th.textContent = c.weeks.length + ' hafta'; rows.week.append(th); continue; }
             const still = view.scale === 'day', face = el(still ? 'span' : 'button', still ? '' : 'grid-week-toggle'); if (!still) { face.type = 'button'; face.dataset.week = week.start; face.title = 'Günleri aç veya kapat'; face.setAttribute('aria-expanded', String(open)); }
-            if (!open) face.textContent = short(week.start); else { const strip = face.appendChild(el('span', 'day-header-row')); c.days.forEach((day, i) => { const item = strip.appendChild(el('span', 'day-header-item')); item.title = formatHours(capacityOf(day)) + ' saat kapasite'; item.append(el('span', 'day-name', DAYS[i]), el('span', 'day-date', short(day.start))); }); }
+            const holiday = [...new Set(daysOf(c).map(holidayOn).filter(Boolean))].join(' · '); if (holiday && !open) { face.classList.add('has-holiday'); face.title = holiday; }
+            if (!open) face.textContent = short(week.start); else { const strip = face.appendChild(el('span', 'day-header-row')); c.days.forEach((day, i) => { const item = strip.appendChild(el('span', 'day-header-item')); item.title = [formatHours(capacityOf(day)) + ' saat kapasite', holidayOn(day.start)].filter(Boolean).join(' · '); item.classList.toggle('day-holiday', Boolean(holidayOn(day.start))); item.append(el('span', 'day-name', DAYS[i]), el('span', 'day-date', short(day.start))); }); }
             if (week.now) th.setAttribute('aria-current', 'date'); th.append(face); rows.week.append(th);
         }
         if (b < columns.length) gap();
@@ -581,7 +602,7 @@ document.addEventListener('DOMContentLoaded', () => {
         hoursRows.replaceChildren(...picked.map(cell => {
             const c = columnAt.get(cell.dataset.at), old = amount(task.hours[role], measure, c), next = typed ?? old, row = el('div', 'ht-hours-row');
             if (measure === 'budget') {
-                const who = task[role], cap = capacityOf(c), sum = who ? round(loadOf(who, c) + (outcome(task) === 'cancelled' ? 0 : next - old)) : next; if (who) row.classList.add('cell-' + level(sum, cap));
+                const who = task[role], cap = capacityOf(c, who), sum = who ? round(loadOf(who, c) + (outcome(task) === 'cancelled' ? 0 : next - old)) : next; if (who) row.classList.add('cell-' + level(sum, cap));
                 row.append(el('strong', '', when(c)), el('span', '', who ? `${formatHours(sum)} / ${formatHours(cap)} sa · ${sum > cap ? formatHours(round(sum - cap)) + ' sa aşım' : formatHours(round(cap - sum)) + ' sa boş'}` : `${formatHours(next)} sa`));
             } else row.append(el('strong', '', when(c)), el('span', '', `Actual ${formatHours(next)} · budget ${formatHours(amount(task.hours[role], 'budget', c))} sa`));
             return row;
@@ -638,7 +659,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // ============ LOAD ============
-    const level = (hours, cap) => !cap ? 'green' : hours > cap ? 'red' : hours >= cap * .85 ? 'yellow' : 'green';
+    const level = (hours, cap) => hours > cap ? 'red' : cap && hours >= cap * .85 ? 'yellow' : 'green';
     function meter(hours, cap, label) { const bar = el('span', 'ht-meter ht-' + level(hours, cap)); bar.title = `${label}: ${formatHours(hours)} / ${formatHours(cap)} sa`; const fill = el('i'); fill.style.width = Math.min(100, cap ? 100 * hours / cap : 0) + '%'; bar.append(fill); return bar; }
     // Load of everyone in one period, with other groups and the plan; kept until something is saved.
     const periods = new Map(), periodLoad = (from, to) => { const key = from + '|' + to; if (!periods.has(key)) periods.set(key, api(base + '/load?' + new URLSearchParams({from, to}))); return periods.get(key); };
@@ -648,7 +669,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const who = person(task[role]), mine = ++loadShown;
         if (!who) { box.replaceChildren(el('span', 'text-muted', `${ROLE[role]} seçilmemiş. Kişi seçince ${when(c)} yoğunluğu burada görünür.`)); return; }
         let result; try { result = await periodLoad(c.start, c.end); } catch (err) { periods.clear(); return; } if (mine !== loadShown) return;
-        const [here, others, plan] = result.load[who.id] || [0, 0, 0], cap = result.capacity, nodes = [el('strong', '', who.name), el('span', '', when(c)), meter(here + others, cap, 'Hub'), el('span', '', `Hub ${formatHours(round(here + others))} / ${formatHours(cap)} sa${others ? ` (bu grup ${formatHours(here)}, diğer gruplar ${formatHours(others)})` : ''}`), meter(plan, cap, 'Plan'), el('span', '', `Plan ${formatHours(plan)} sa`)];
+        const [here, others, plan] = result.load[who.id] || [0, 0, 0], cap = result.own[who.id] ?? result.capacity, nodes = [el('strong', '', who.name), el('span', '', when(c)), meter(here + others, cap, 'Hub'), el('span', '', `Hub ${formatHours(round(here + others))} / ${formatHours(cap)} sa${others ? ` (bu grup ${formatHours(here)}, diğer gruplar ${formatHours(others)})` : ''}`), meter(plan, cap, 'Plan'), el('span', '', `Plan ${formatHours(plan)} sa`)];
         {
             const job = round(living(data.tasks.filter(t => t.engagement === task.engagement)).reduce((s, t) => s + roles().reduce((u, r) => u + (t[r] === who.id ? amount(t.hours[r], 'budget', c) : 0), 0), 0)), booked = result.booked[`${who.id}:${task.engagement}`] || 0;
             nodes.push(el('span', job > booked ? 'ht-gap' : 'text-muted', booked ? `Bu işte booking ${formatHours(booked)}, görev ${formatHours(job)} sa` : job ? `Bu işte ${formatHours(job)} sa görev var, planda booking yok` : 'Bu işte booking yok'));
@@ -703,9 +724,9 @@ document.addEventListener('DOMContentLoaded', () => {
         const words = fold(search.value).split(/\s+/).filter(Boolean), {current, engagement, role, other} = choose, subs = data.engagements.find(e => e.id === engagement)?.subs || [], near = m => m.subs.some(id => subs.includes(id));
         const hub = m => loads ? round(loads.load[m.id]?.[0] + loads.load[m.id]?.[1]) : 0, plan = m => loads ? loads.load[m.id]?.[2] || 0 : 0;
         const found = data.members.filter(m => (m.id === current || m.active && m.id !== other && m.roles.includes(role)) && words.every(word => fold(m.name + ' ' + m.title).includes(word))).sort((a, b) => near(b) - near(a) || hub(a) - hub(b) || plan(a) - plan(b));
-        const row = (m, inside) => { const b = el('button', 'ht-option'); b.type = 'button'; b.setAttribute('aria-pressed', String((m?.id ?? null) === current)); b.append(...inside); b.addEventListener('click', () => { const done = choose.done; closePicker(true); done(m?.id ?? null); }); return b; };
+        const limit = m => loads.own[m.id] ?? loads.capacity, row = (m, inside) => { const b = el('button', 'ht-option'); b.type = 'button'; b.setAttribute('aria-pressed', String((m?.id ?? null) === current)); b.append(...inside); b.addEventListener('click', () => { const done = choose.done; closePicker(true); done(m?.id ?? null); }); return b; };
         people.replaceChildren(...(words.length ? [] : [row(null, [el('span', 'text-muted', 'Boş bırak')])]), ...found.slice(0, 60).map(m => row(m, [el('strong', '', m.name), el('small', '', [m.title, near(m) && data.subs.filter(s => m.subs.includes(s.id) && subs.includes(s.id)).map(s => s.name).join(', ')].filter(Boolean).join(' · ')),
-            ...(loads ? [meter(hub(m), loads.capacity, 'Hub'), el('em', '', `Hub ${formatHours(hub(m))} · Plan ${formatHours(plan(m))} / ${formatHours(loads.capacity)} sa`)] : [])])));
+            ...(loads ? [meter(hub(m), limit(m), 'Hub'), el('em', '', `Hub ${formatHours(hub(m))} · Plan ${formatHours(plan(m))} / ${formatHours(limit(m))} sa`)] : [])])));
         if (!found.length) people.append(el('p', 'text-muted', words.length ? 'Uygun üye yok.' : `${ROLE[role]} rolünde seçilebilecek üye yok. Roller Kurulum’da, Üyeler bölümünde verilir.`)); else if (found.length > 60) people.append(el('small', 'text-muted', `${found.length - 60} kişi daha var, yazarak daralt.`));
     }
     async function readLoads() {
@@ -739,7 +760,7 @@ document.addEventListener('DOMContentLoaded', () => {
         field('status_id').replaceChildren(new Option('Durum yok', ''), ...data.statuses.map(s => new Option(s.name, s.id))); field('status_id').value = task ? task.status || '' : data.statuses.find(s => !s.outcome)?.id || '';
         for (const key of ['name','start','end','priority']) field(key).value = task?.[key] || '';
         form.querySelector('[data-new-note]').hidden = Boolean(task); byId('ht-form-notes').replaceChildren(); if (task) noteList(byId('ht-form-notes'), task.id);
-        field('budget').value = task?.budget || '';
+        changeLog.open = false; changeLog.hidden = !task; field('budget').value = task?.budget || '';
         form.querySelector('[data-role-row=reviewer]').hidden = !data.fields.includes('reviewer');
         form.querySelectorAll('[data-extra]').forEach(part => { part.hidden = !data.fields.includes(part.dataset.extra) || part.dataset.extra === 'tags' && !data.tags.length; });
         byId('ht-tags').replaceChildren(...data.tags.map(t => { const label = el('label', 'hub-chip'), box = el('input'); box.type = 'checkbox'; box.name = 'tag'; box.value = t.id; box.checked = task?.tags.includes(t.id) || false; label.style.setProperty('--chip', t.color); label.append(box, ' ' + t.name); return label; }));
@@ -748,6 +769,16 @@ document.addEventListener('DOMContentLoaded', () => {
         form.querySelector('.ht-spread').hidden = !plan; byId('ht-delete').hidden = !task || !plan; form.querySelector('[type=submit]').hidden = !plan && !task?.can.status; form.querySelector('[type=submit]').disabled = false;
         paintPeople(); dialog.showModal(); (field(focus)?.disabled ? form.querySelector('[data-close]') : field(focus)).focus();
     }
+    // Who changed this task; read only when the person opens it.
+    const changeLog = byId('ht-form-log');
+    changeLog.addEventListener('toggle', async () => {
+        const list = changeLog.querySelector('ol'), id = editing?.id; if (!changeLog.open || !id) return;
+        list.replaceChildren(el('li', 'text-muted', 'Yükleniyor…'));
+        try {
+            const {rows, more} = await api(`${base}/task/${id}/history`); if (editing?.id !== id) return;
+            list.replaceChildren(...(rows.length ? rows.map(r => { const row = el('li'); row.append(el('small', '', `${r.when} · ${r.user}`), el('strong', '', r.action), el('span', '', r.text)); return row; }) : [el('li', 'text-muted', 'Henüz kayıt yok.')]), ...(more ? [el('li', 'text-muted', 'Daha eskileri grubun Geçmiş sayfasında.')] : []));
+        } catch (err) { list.replaceChildren(el('li', 'text-muted', err.message)); }
+    });
     form.addEventListener('click', event => {
         const button = event.target.closest('[data-pick]'); if (!button) return; const role = button.dataset.pick;
         openPicker(button, {role, current:draft[role], other:draft[OTHER[role]], engagement:Number(field('engagement_id').value), start:field('start').value, end:field('end').value, done:id => { draft[role] = id; paintPeople(); }});
@@ -796,5 +827,5 @@ document.addEventListener('DOMContentLoaded', () => {
     byId('ht-due')?.addEventListener('click', event => { const b = event.target.closest('[data-due]'); if (b) { view.due = b.dataset.due; remember(); draw(); byId('ht-due').querySelector('[aria-pressed=true]').focus(); } });
     byId('ht-open').addEventListener('change', event => { view.open = event.target.checked; remember(); draw(); });
     let width = 0; new ResizeObserver(() => { if (data && Math.abs(host.clientWidth - width) > 1) { width = host.clientWidth; if (!pen) redrawKeepingFocus(); } }).observe(host);
-    setupFilters(); refresh(true);
+    setupFilters(); refresh(true).finally(revealPage);
 });

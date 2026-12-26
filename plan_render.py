@@ -8,7 +8,11 @@ import json
 from markupsafe import Markup, escape
 
 
-def booking_cells(person_id, engagement_id, weeks, bookings, missing_hours, colors, type_labels, editable):
+def away_data(texts):
+    return f' data-away="{escape(json.dumps(texts, ensure_ascii=False))}"' if texts else ''
+
+
+def booking_cells(person_id, engagement_id, weeks, bookings, missing_hours, colors, type_labels, editable, marks, capacity):
     """Engagement Planı ve ünite ekranında bir kişi–iş satırının hafta hücreleri."""
     ids = f'data-person-id="{person_id}" data-engagement-id="{engagement_id}" data-week="'
     click = ' onclick="openCellEdit(this)"' if editable else ''
@@ -18,11 +22,16 @@ def booking_cells(person_id, engagement_id, weeks, bookings, missing_hours, colo
     out = []
     for week in weeks:
         b = bookings.get(week)
-        if b is None:
+        mark = marks.get((person_id, week))
+        if b is None and mark is None:
             out.append(f'{empty_start}{week}{empty_end}')
             continue
+        away_css, away_text, away = (f' {mark[0]}', mark[1], away_data(capacity.away(person_id, week))) if mark else ('', '', '')
+        if b is None:
+            out.append(f'<td class="gantt-cell{away_css}" title="{away_text}"{away} {ids}{week}{empty_end}')
+            continue
         missing = missing_hours.get(b.id, 0)
-        css, title, text = 'gantt-cell', '', ''
+        css, title, text = 'gantt-cell' + away_css, away_text, ''
         if b.hours > 0:
             css += f" booked cell-{colors.get((person_id, week), 'green')} booking-type-{b.booking_type}"
             if missing:
@@ -30,22 +39,21 @@ def booking_cells(person_id, engagement_id, weeks, bookings, missing_hours, colo
             if b.note:
                 css += ' booking-has-note'
             if missing or b.note or b.booking_type != 'final':
-                title = type_labels[b.booking_type]
+                title = ' · '.join(filter(None, [away_text, type_labels[b.booking_type]]))
                 if missing:
                     title += f' · {missing:g} saat henüz günlere dağıtılmadı'
                 if b.note:
                     title += ' · Booking notu var'
-                title = f' title="{title}"'
             text = f'{b.hours:g}'.replace('.', ',')
         out.append(f'<td class="{css}" {ids}{week}" data-hours="{b.hours}" data-booking-missing="{missing}"'
-                   f' data-booking-type="{b.booking_type}" data-booking-note="{escape(b.note or "")}"{title}{click}>{text}</td>')
+                   f' data-booking-type="{b.booking_type}" data-booking-note="{escape(b.note or "")}"{f' title="{title}"' if title else ''}{away}{click}>{text}</td>')
     return Markup(''.join(out))
 
 
 def team_cell(person_id, person_name, index, column, cell, day_colors, color):
     """Ekip Planı'nda bir kişinin tek hafta hücresi. Boş hücreler her kişide aynıdır."""
     total, unallocated, remaining = cell['total'], cell['unallocated'], cell['remaining']
-    css = 'gantt-cell'
+    css = 'gantt-cell' + (f' {cell["mark"][0]}' if cell['mark'] else '')
     if total:
         css += f' booked cell-{color}'
     if unallocated > 0:
@@ -61,9 +69,9 @@ def team_cell(person_id, person_name, index, column, cell, day_colors, color):
         button = (f'<button class="av-detail" data-detail="{detail}" type="button" aria-label="{escape(person_name)} · '
                   f'{column["label"]} booking detayı{pending}">{f"{total:g}".replace(".", ",")}</button>')
     return (f'<td class="{css}" data-week="{column["week"]}" data-scale-hours="{total}"'
-            f' data-scale-cap="{column["cap"]}" data-av-daily=\'{json.dumps(cell["daily"])}\' data-av-colors=\'{json.dumps(day_colors)}\''
+            f' data-scale-cap="{cell["cap"]}" data-av-daily=\'{json.dumps(cell["daily"])}\' data-av-colors=\'{json.dumps(day_colors)}\''
             f' data-av-unallocated="{unallocated}" data-av-over="{1 if remaining < 0 else 0}"'
-            f' title="{abs(remaining):g} sa {"aşım" if remaining < 0 else "boş"}{pending}"{key}>{button}</td>')
+            f' title="{abs(remaining):g} sa {"aşım" if remaining < 0 else "boş"}{f' · {cell["mark"][1]}' if cell["mark"] else ''}{pending}"{key}{away_data(cell["away"])}>{button}</td>')
 
 
 def team_detail(cell, days):

@@ -92,3 +92,23 @@ assert menu(plan) == ['TR', 'ZZ'] and 'OnlyTr' in plan.get('/merge').text and pl
 person('user', 2, 'FS'); assert menu(viewer) == ['TR', 'FS'] and 'OnlyTr' in viewer.get('/merge').text
 person('resourcer', 7); assert menu(res) == [] and 'bilgine uyan bir iş yok' in res.get('/merge').text; person('resourcer', None); assert 'bağlı değil' in res.get('/merge').text and res.get('/dashboard').status_code == 200
 print('PASS: resourcers see and edit only their own units; planners and users get their units plus those of their jobs; admins see all.')
+
+# Spreading in order fills what the other work of that week leaves free: 18 hours take Monday and Tuesday, the next 12 go on from Wednesday.
+from datetime import date
+with app.app_context():
+    for b in Booking.query.filter_by(person_id=1): db.session.delete(b)
+    db.session.commit()
+res = admin; act = lambda action, rows, status=200: post(admin, "/api/booking/action", dict(action=action, bookings=rows), status)
+two = lambda i, **extra: dict(row(i, **extra), engagement_id=2)
+def days(eid, i=0):
+    with app.app_context(): b = Booking.query.filter_by(person_id=1, engagement_id=eid, week_start=date.fromisoformat(W[i])).one(); found = {a.day.isoformat(): a.hours for a in b.daily_allocations}; return [found.get(f'{W[i][:8]}{int(W[i][8:]) + d:02d}', 0) for d in range(5)]
+for item in (row(0, hours=18), two(0, hours=12)): post(res, '/api/booking', item)
+act('sequential', [row(0)]); assert days(1) == [9, 9, 0, 0, 0]
+free = res.get('/api/booking/day-workload', query_string=dict(two(0), day=0)).json; assert free['free'] == [0, 0, 9, 9, 9] and free['capacity'] == 9
+act('sequential', [two(0)]); assert days(2) == [0, 0, 9, 3, 0]
+# Its own days do not count against it, and what does not fit is left for the planner.
+act('sequential', [row(0)]); assert days(1) == [9, 9, 0, 0, 0]
+reply = act('sequential', [two(0, hours=30)], 400); assert 'overbooking' in reply['error'] and days(2) == [0, 0, 9, 3, 0]
+for item in (row(1, hours=18), two(1, hours=30), row(2, hours=10), two(2, hours=10)): post(res, '/api/booking', item)
+done = act('sequential', [row(1), two(1), row(2), two(2)]); assert done['skipped'] == ['26/04'] and done['done'] == 3 and days(1, 2) == [8, 2, 0, 0, 0] and days(2, 2) == [0, 6, 4, 0, 0]
+print('PASS: spreading in order respects the other work of the week and reports overbooking.')

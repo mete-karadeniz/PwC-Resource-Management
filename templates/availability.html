@@ -52,7 +52,7 @@
           {% endfor %}
         </tr>
         <tr class="totals-row">{% for col in columns %}<th class="week-total-cell" title="Kişi başına haftalık kapasite" data-week="{{ col.week }}">{{ '%g'|format(col.cap) }} sa</th>{% endfor %}</tr>
-        <tr class="week-header-row">{% for col in columns %}<th class="week-cell" scope="col" data-week="{{ col.week }}" data-week-end="{{ col.end }}" data-days='{{ col.labels|tojson }}' data-capacities='{{ col.caps|tojson }}'><button type="button" class="grid-week-toggle" aria-expanded="false" aria-label="{{ get_week_label(col.week) }} günlerini aç veya kapat">{{ col.week|grid_day }}</button></th>{% endfor %}</tr>
+        <tr class="week-header-row">{% for col in columns %}<th class="week-cell" scope="col" data-week="{{ col.week }}" data-week-end="{{ col.end }}" data-days='{{ col.labels|tojson }}' data-capacities='{{ col.caps|tojson }}' data-off='{{ col.off|tojson }}'{% if col.note %} title="{{ col.note }}"{% endif %}><button type="button" class="grid-week-toggle{% if col.note %} has-holiday{% endif %}" aria-expanded="false" aria-label="{{ get_week_label(col.week) }} günlerini aç veya kapat">{{ col.week|grid_day }}</button></th>{% endfor %}</tr>
       </thead>
       {% for chunk in rows|batch(20) %}<tbody data-plan-chunk style="--plan-rows:{{ chunk|length }}">{% for row in chunk %}<tr class="gantt-row" data-team-person-id="{{ row.person.id }}" data-team-name="{{ row.person.name }}" data-team-title="{{ row.person.title }}" data-team-units='{{ row.units|tojson }}'>
         <td class="sticky-col col-person-single"><a class="person-link" href="{{ url_for('person_detail', person_id=row.person.id) }}">{{ row.person.name }}</a></td>
@@ -70,17 +70,15 @@
  {% include "_booking_type_switches.html" %}</div>
 </div>
 <section id="team-utilization" hidden aria-label="Utilization">
- <p class="availability-note">Planlanan doluluk. Dahil edilen tipler: {% for kind in plan_types %}{{ booking_type_labels[kind] }}{% if not loop.last %}, {% endif %}{% else %}Hiçbiri{% endfor %}. Saatler haftanın pazartesisinin ait olduğu aya yazılır.</p>
+ <p class="availability-note">Planlanan doluluk. Dahil edilen tipler: {% for kind in plan_types %}{{ booking_type_labels[kind] }}{% if not loop.last %}, {% endif %}{% else %}Hiçbiri{% endfor %}. Saatler haftanın pazartesisinin ait olduğu aya yazılır. Hücrenin üzerine gelince saatler görünür.</p>
  {% if current_user.is_admin() %}<p class="availability-note"><a href="{{ url_for('admin_settings',_anchor='monthly-work-hours') }}">Aylık çalışılabilir saatleri düzenle</a></p>{% endif %}
- <div class="gantt-outer"><div class="gantt-table-container" tabindex="0" role="region" aria-label="Aylık ekip doluluğu"><table class="planner-util-grid">
- <thead><tr><th scope="col" class="planner-util-person">Kişi</th>{% for m in utilization_months %}<th scope="col" class="{% if m.key == current_week.isoformat()[:7] %}planner-current-week{% endif %}">{{ m.label }}<small>{{ '%g'|format(m.cap) ~ ' sa kapasite' if m.cap is not none else 'Kapasite girilmedi' }}</small></th>{% endfor %}</tr></thead>
- <tbody>{% for row in rows %}<tr data-util-person="{{ row.person.id }}"><th scope="row" class="planner-util-person"><a href="{{ url_for('person_detail',person_id=row.person.id) }}">{{ row.person.name }}</a><small>{{ row.person.title }}</small></th>
- {% for h in row.monthly_hours %}{% set cap = utilization_months[loop.index0].cap %}
- <td data-booked="{{ h }}"{% if cap is not none %} data-capacity="{{ cap }}"{% endif %} class="{% if cap is not none and (cap > 0 or h > 0) %}cell-{{ workload_color(h,cap) }}{% endif %}">
- {% if cap is none %}<strong>Kapasite girilmedi</strong><small>{{ '%g'|format(h) }} sa booking</small>
- {% elif cap == 0 %}<strong>{{ 'Kapasite aşımı' if h else '0 sa kapasite' }}</strong><small>{{ '%g'|format(h) }} / 0 sa</small>
- {% else %}<strong>%{{ '%g'|format((100*h/cap)|round(1)) }}</strong><small>{{ '%g'|format(h) }} / {{ '%g'|format(cap) }} sa</small>{% endif %}</td>{% endfor %}</tr>{% endfor %}
- <tr id="team-util-empty" hidden><td colspan="{{ utilization_months|length + 1 }}">Filtrelere uygun kişi yok.</td></tr></tbody></table></div></div>
+ <div class="gantt-outer"><div class="gantt-table-container" tabindex="0" role="region" aria-label="Aylık ekip doluluğu"><table class="gantt-table availability-gantt planner-util-grid" data-read-only>
+ <thead><tr class="month-row"><th scope="col" rowspan="2" class="sticky-col col-person-single">Kişi</th><th scope="col" rowspan="2" class="sticky-col col-title-single">Title</th>{% for m in utilization_months %}<th scope="col" class="month-cell{% if m.key == current_week.isoformat()[:7] %} planner-current-week{% endif %}">{{ m.label }}</th>{% endfor %}</tr>
+ <tr class="totals-row">{% for m in utilization_months %}<th title="{{ 'Kişi başına aylık kapasite' if m.cap is not none else 'Bu ay için kapasite girilmedi' }}">{{ ('%g'|format(m.cap))|replace('.', ',') ~ ' sa' if m.cap is not none else '—' }}</th>{% endfor %}</tr></thead>
+ <tbody>{% for row in rows %}<tr class="gantt-row" data-util-person="{{ row.person.id }}"><td class="sticky-col col-person-single"><a class="person-link" href="{{ url_for('person_detail',person_id=row.person.id) }}">{{ row.person.name }}</a></td><td class="sticky-col col-title-single">{{ row.person.title }}</td>
+ {% for h, cap in row.monthly_hours %}{% set hours = ('%g'|format(h))|replace('.', ',') %}{% set share = '%' ~ ('%g'|format((100*h/cap)|round(1)))|replace('.', ',') if cap else '' %}{% set about = 'Kapasite girilmedi · ' ~ hours ~ ' sa booking' if cap is none else hours ~ ' / ' ~ ('%g'|format(cap))|replace('.', ',') ~ ' sa' %}
+ <td data-booked="{{ h }}"{% if cap is not none %} data-capacity="{{ cap }}"{% endif %} title="{{ share ~ ' · ' if share }}{{ about }}"{% if h and share %} data-export-text="{{ share ~ ' (' ~ about ~ ')' }}"{% endif %} class="gantt-cell{% if h and cap is not none %} booked cell-{{ workload_color(h,cap) }}{% endif %}">{% if h %}{{ share or ('Aşım' if cap == 0 else hours ~ ' sa') }}{% endif %}</td>{% endfor %}</tr>{% endfor %}
+ <tr id="team-util-empty" hidden><td colspan="{{ utilization_months|length + 2 }}">Filtrelere uygun kişi yok.</td></tr></tbody></table></div></div>
 </section>{% endif %}
 {% if columns and rows %}<section id="team-hourly-detail" hidden aria-label="Hourly Detail"><p class="availability-note">Kişi toplamı ve engagement saatleri. Saat hücresine tıklayarak booking’i düzenleyebilirsin.</p><div class="gantt-outer"><div class="gantt-table-container" id="team-detail-scroll" tabindex="0" role="region" aria-label="Kişi ve engagement saatleri"></div></div></section>{% endif %}
 {% if current_user.can_edit_plan() and columns and rows %}{% include "_team_booking_menu.html" %}{% endif %}

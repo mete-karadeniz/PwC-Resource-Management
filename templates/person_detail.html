@@ -23,6 +23,8 @@
         {% if person.email or person.city %}
         <p class="text-muted">{% if person.email %}<i class="fas fa-envelope"></i> {{ person.email }}{% endif %}{% if person.email and person.city %} · {% endif %}{{ person.city or '' }}</p>
         {% endif %}
+        {% if skills and person.skills %}<p class="skill-tags">{% for row in person.skills|sort(attribute='skill.name') %}<span class="badge badge-skill">{{ row.skill.name }}</span>{% endfor %}</p>{% endif %}
+        {% if person.own_limits %}<p class="text-muted"><i class="fas fa-business-time" aria-hidden="true"></i> Kişisel haftalık kapasite: {{ person.get_own_limits()|limits_text }}</p>{% endif %}
         {% if current_user.is_admin() and (person.guid or account) %}<dl class="detail-facts">{% if person.guid %}<div><dt>Guid</dt><dd>{{ person.guid }}</dd></div>{% endif %}{% if account %}<div><dt>Hesap</dt><dd>@{{ account.username }} · {{ user_roles.get(account.role, 'User') }}</dd></div>{% endif %}</dl>{% endif %}
     </div>
     {% with profile_kind="person", record=person %}{% include "_profile_edit.html" %}{% endwith %}
@@ -60,7 +62,7 @@
                 </tr>
                 <tr class="totals-row">
                     {% for w in weeks %}
-                    <th class="week-total-cell {% if weekly_totals[w] > 0 %}has-hours{% endif %} {% if weekly_totals[w] > grid_caps[w] %}over-capacity{% endif %}"
+                    <th class="week-total-cell {% if weekly_totals[w] > 0 %}has-hours{% endif %} {% if weekly_totals[w] > grid_caps.week(person.id, w) %}over-capacity{% endif %}"
                         data-week="{{ w.strftime('%Y-%m-%d') }}">
                         {% if weekly_totals[w] > 0 %}{{ weekly_totals[w]|int|tr_number }}{% endif %}
                     </th>
@@ -68,7 +70,7 @@
                 </tr>
                 <tr class="week-header-row">
                     {% for w in weeks %}
-                    <th class="week-cell" data-week="{{ w.strftime('%Y-%m-%d') }}" data-col-index="{{ loop.index0 }}" title="{{ get_week_label(w) }}"><button class="grid-week-toggle" type="button" aria-expanded="false" title="Günleri aç veya kapat">{{ w|grid_day }}</button></th>
+                    <th class="week-cell" data-week="{{ w.strftime('%Y-%m-%d') }}" data-col-index="{{ loop.index0 }}" title="{{ get_week_label(w) }}{% if grid_caps.holiday_note(w) %} · {{ grid_caps.holiday_note(w) }}{% endif %}"><button class="grid-week-toggle{% if grid_caps.holiday_note(w) %} has-holiday{% endif %}" type="button" aria-expanded="false" title="Günleri aç veya kapat">{{ w|grid_day }}</button></th>
                     {% endfor %}
                 </tr>
             </thead>
@@ -84,12 +86,12 @@
                         </div>
                     </td>
                     {% for w in weeks %}
-                        {% set b = eng_data.bookings.get(w) %}{% set note = b.note if b and eng_id in named else '' %}
-                        <td class="gantt-cell {% if b and b.hours > 0 %}booked cell-{{ grid_colors.get((person.id, w), 'green') }} booking-type-{{ b.booking_type }}{% if note %} booking-has-note{% endif %}{% endif %}"
+                        {% set b = eng_data.bookings.get(w) %}{% set note = b.note if b and eng_id in named else '' %}{% set mark = grid_away.get((person.id, w)) %}
+                        <td class="gantt-cell {{ mark[0] if mark }} {% if b and b.hours > 0 %}booked cell-{{ grid_colors.get((person.id, w), 'green') }} booking-type-{{ b.booking_type }}{% if note %} booking-has-note{% endif %}{% endif %}"
                             data-person-id="{{ person.id }}"
                             data-engagement-id="{{ eng_data.engagement.id }}"
                             data-week="{{ w.strftime('%Y-%m-%d') }}"
-                            data-hours="{{ b.hours if b else 0 }}" data-booking-type="{{ b.booking_type if b else 'final' }}" data-booking-note="{{ note or '' }}"{% if b and b.hours > 0 and (note or b.booking_type != 'final') %} title="{{ booking_type_labels[b.booking_type] }}{% if note %} · Booking notu var{% endif %}"{% endif %}>
+                            data-hours="{{ b.hours if b else 0 }}" data-booking-type="{{ b.booking_type if b else 'final' }}" data-booking-note="{{ note or '' }}"{% if mark %} data-away='{{ grid_caps.away(person.id, w)|tojson }}'{% endif %}{% set shown = b and b.hours > 0 and (note or b.booking_type != 'final') %}{% if mark or shown %} title="{{ mark[1] if mark }}{% if mark and shown %} · {% endif %}{% if shown %}{{ booking_type_labels[b.booking_type] }}{% if note %} · Booking notu var{% endif %}{% endif %}"{% endif %}>
                             {% if b and b.hours > 0 %}{{ ("%g"|format(b.hours))|replace(".", ",") }}{% endif %}
                         </td>
                     {% endfor %}

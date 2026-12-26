@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}{{ s.name }} - Senaryo{% endblock %}
+{% block page_title %}Senaryo: {{ s.name }}{% endblock %}
+{% macro card(label, key, unit, less) %}{% set gap = mine[key] - plan[key] %}<div>{{ label }}<b>{{ mine[key]|tr_number }}{{ unit }}</b>Planda {{ plan[key]|tr_number }}{{ unit }}{% if gap %} · <em class="{{ '' if less is none else 'compare-good' if (gap < 0) == less else 'compare-bad' }}">{{ '+' if gap > 0 else '−' }}{{ gap|abs|tr_number }}{{ unit }}</em>{% endif %}</div>{% endmacro %}
+{% block content %}
+<div class="scenario-actions" style="position:static;padding-top:0"><a class="btn btn-primary" href="{{ request.script_root }}/s/{{ s.id }}/availability"><i class="fas fa-flask" aria-hidden="true"></i> Senaryoyu aç</a><a class="btn btn-outline" href="{{ url_for('scenarios.scenario_list') }}">Bütün senaryolar</a></div>
+<h2 class="scenario-title">Plana göre · {{ weeks|length }} hafta</h2>
+<div class="compare-cards">{{ card('Kapasitesini aşan kişi', 'over', '', true) }}{{ card('Fazla saat', 'extra', ' sa', true) }}{{ card('Boş kapasite', 'free', ' sa', none) }}{{ card('Planlanan saat', 'booked', ' sa', none) }}</div>
+{% if drafted %}<h2 class="scenario-title">Taslağın yaptığı dağıtım</h2>
+<div class="util-table-card"><div class="staff-table-wrap"><table class="util-table staff-table"><thead><tr><th>Talep</th><th>Dönem</th><th>Kişi</th><th>Neden</th></tr></thead><tbody>
+{% for d in drafted %}<tr{% if not d.person_id %} class="row-conflict"{% endif %}><td>{{ d.demand.engagement.name }}<small>{{ d.demand.title or 'Unvan farketmez' }} · {{ '%g'|format(d.demand.hours) }} sa/hafta</small></td><td>{{ d.demand.first_week.strftime('%d/%m/%Y') }} – {{ d.demand.last_week.strftime('%d/%m/%Y') }}</td>
+<td>{% if d.person %}<a class="person-link" href="{{ request.script_root }}/s/{{ s.id }}/search/person/{{ d.person_id }}">{{ d.person.name }}</a><small>{{ d.person.title }}</small>{% else %}<strong>{{ d.missing }} kişi bulunamadı</strong>{% endif %}</td><td>{{ d.text }}</td></tr>{% endfor %}</tbody></table></div></div>{% endif %}
+<h2 class="scenario-title">Değişiklikler</h2>
+{% if rows %}{% if conflicts %}<p class="availability-note"><strong>{{ conflicts }} hücre</strong>, senaryoyu açtıktan sonra gerçek planda da değişmiş. Bunlar işaretsiz gelir; işaretlersen senaryodaki hali plandakinin üzerine yazılır.</p>{% endif %}
+<form id="scenario-apply" data-id="{{ s.id }}"><div class="util-table-card"><div class="staff-table-wrap"><table class="util-table staff-table scenario-diff"><thead><tr><th><input type="checkbox" id="scenario-all" aria-label="Hepsini seç"{% if not conflicts %} checked{% endif %}></th><th>Kişi</th><th>Engagement</th><th>Hafta</th><th>Senaryo öncesi</th><th>Senaryoda</th><th>Şu an planda</th></tr></thead><tbody>
+{% for r in rows %}<tr{% if r.conflict %} class="row-conflict"{% endif %}><td><input type="checkbox" name="row" value="{{ r.key }}" data-now="{{ r.now }}" aria-label="{{ r.person }}, {{ r.engagement }}, {{ r.week.strftime('%d/%m/%Y') }}"{% if not r.conflict %} checked{% endif %}></td><td>{{ r.person }}</td><td>{{ r.engagement }}</td><td>{{ r.week.strftime('%d/%m/%Y') }}</td><td>{{ r.old }}</td><td><strong>{{ r.new }}</strong>{% if r.what %}<small>{{ r.what }} değişti</small>{% endif %}</td><td>{{ r.now }}</td></tr>{% endfor %}</tbody></table></div></div>
+<div class="scenario-actions"><button class="btn btn-primary" type="submit"></button><span role="status" class="planner-msg"></span></div></form>
+{% else %}<p class="staff-empty">Senaryo ile plan arasında uygulanacak fark yok.</p>{% endif %}
+{% endblock %}
+{% block extra_js %}<script src="{{ url_for('static', filename='js/scenarios.js') }}"></script>{% endblock %}

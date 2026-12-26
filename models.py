@@ -1,3 +1,4 @@
+import json
 from database import db
 from datetime import datetime
 from flask_login import UserMixin
@@ -69,6 +70,23 @@ class MonthlyCapacity(db.Model):
     __table_args__ = (
         db.UniqueConstraint('workspace_id', 'year', 'month', name='unique_ws_month_cap'),
     )
+
+
+class Holiday(db.Model):
+    """A public holiday; is_half is a half working day."""
+    __tablename__ = 'holidays'
+    workspace_id = db.Column(db.Integer, db.ForeignKey('workspaces.id'), primary_key=True)
+    day = db.Column(db.Date, primary_key=True)
+    name = db.Column(db.String(80), nullable=False)
+    is_half = db.Column(db.Boolean, nullable=False, default=False)
+
+
+class PersonLeave(db.Model):
+    """One day of approved leave. The kind of leave is private and is not kept; hours is empty for a whole day."""
+    __tablename__ = 'person_leave'
+    person_id = db.Column(db.Integer, db.ForeignKey('persons.id'), primary_key=True)
+    day = db.Column(db.Date, primary_key=True, index=True)
+    hours = db.Column(db.Float, nullable=True)
 
 
 USER_ROLES = {'admin': 'Admin', 'resourcer': 'Resourcer', 'planner': 'Planner', 'user': 'User'}
@@ -156,11 +174,17 @@ class Person(db.Model):
     title_short = db.Column(db.String(50), nullable=True)
     title_2 = db.Column(db.String(100), nullable=True)
     city = db.Column(db.String(100), nullable=True)
+    own_limits = db.Column(db.String(200), nullable=True)  # Weekly hours per month as a JSON list of 12; null months follow the system.
     is_active = db.Column(db.Boolean, default=True, nullable=False)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
     departments = db.relationship('PersonDepartment', backref='person', lazy=True, cascade='all, delete-orphan')
     bookings = db.relationship('Booking', backref='person', lazy=True, cascade='all, delete-orphan')
+    leave = db.relationship('PersonLeave', lazy=True, cascade='all, delete-orphan')
+    skills = db.relationship('PersonSkill', lazy=True, cascade='all, delete-orphan')
+
+    def get_own_limits(self):
+        return json.loads(self.own_limits) if self.own_limits else [None] * 12
 
     def get_departments(self):
         subs = space_subs()
@@ -173,6 +197,27 @@ class Person(db.Model):
             if code not in codes:
                 self.departments.remove(row)
         self.departments.extend(PersonDepartment(department=code) for code in dict.fromkeys(codes) if code not in rows)
+
+
+def next_position(model, workspace):
+    return (db.session.query(db.func.max(model.sort_order)).filter(model.workspace_id == workspace).scalar() or 0) + 1
+
+
+class Skill(db.Model):
+    """Something a person can do, such as "IFRS 16" or "Almanca". The list is written in the settings."""
+    __tablename__ = 'skills'
+    id = db.Column(db.Integer, primary_key=True)
+    workspace_id = db.Column(db.Integer, db.ForeignKey('workspaces.id'), nullable=False, index=True)
+    name = db.Column(db.String(60), nullable=False)
+    sort_order = db.Column(db.Integer, nullable=False, default=0)
+
+
+class PersonSkill(db.Model):
+    __tablename__ = 'person_skills'
+    person_id = db.Column(db.Integer, db.ForeignKey('persons.id'), primary_key=True)
+    skill_id = db.Column(db.Integer, db.ForeignKey('skills.id'), primary_key=True, index=True)
+
+    skill = db.relationship('Skill')
 
 
 class PersonDepartment(db.Model):
@@ -347,6 +392,33 @@ class StaffingDemand(db.Model):
         return self.kind != 'new' or bool(self.person_name)
 
 
+class Scenario(db.Model):
+    """A copy of the plan to try things in. Its bookings and history carry the number -id as their space."""
+    __tablename__ = 'scenarios'
+    id = db.Column(db.Integer, primary_key=True)
+    workspace_id = db.Column(db.Integer, db.ForeignKey('workspaces.id'), nullable=False, index=True)
+    user_id = db.Column(db.Integer, nullable=False, index=True)
+    user_name = db.Column(db.String(100), nullable=False, default='')
+    name = db.Column(db.String(80), nullable=False)
+    kind = db.Column(db.String(10), nullable=False, default='copy')  # copy or draft
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    applied_at = db.Column(db.DateTime, nullable=True)
+
+
+class ScenarioDemand(db.Model):
+    """What a draft did with a waiting request: one row per person who got it, and one without a person for the places left open."""
+    __tablename__ = 'scenario_demands'
+    id = db.Column(db.Integer, primary_key=True)
+    scenario_id = db.Column(db.Integer, db.ForeignKey('scenarios.id'), nullable=False, index=True)
+    demand_id = db.Column(db.Integer, db.ForeignKey('staffing_demands.id', ondelete='CASCADE'), nullable=False)
+    person_id = db.Column(db.Integer, db.ForeignKey('persons.id', ondelete='CASCADE'), nullable=True)
+    missing = db.Column(db.Integer, nullable=False, default=0)
+    text = db.Column(db.String(300), nullable=False, default='')
+
+    demand = db.relationship('StaffingDemand', backref=db.backref('drafts', cascade='all, delete-orphan'))
+    person = db.relationship('Person', backref=db.backref('drafts', cascade='all, delete-orphan'))
+
+
 class DemandWeek(db.Model):
     # Requested hours per week, only for requests about a named person.
     __tablename__ = 'demand_weeks'
@@ -427,6 +499,7 @@ class HubGroup(db.Model):
     planners = db.relationship('HubPlanner', cascade='all, delete-orphan')
     month_hours = db.relationship('HubMonthHours', cascade='all, delete-orphan')
     tasks = db.relationship('HubTask', cascade='all, delete-orphan')
+    task_logs = db.relationship('HubTaskLog', cascade='all, delete-orphan', lazy='dynamic')
 
     def get_fields(self):
         return [key for key in (self.fields or '').split(',') if key in self.field_options()]
@@ -570,6 +643,21 @@ class HubNote(db.Model):
     text = db.Column(db.String(1000), nullable=False)
     user_id = db.Column(db.Integer, nullable=True)
     author = db.Column(db.String(100), nullable=False, default='')
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class HubTaskLog(db.Model):
+    """One change of a task. Names are copied, so the line stays readable after the task or the user is gone."""
+    __tablename__ = 'hub_task_logs'
+    id = db.Column(db.Integer, primary_key=True)
+    group_id = db.Column(db.Integer, db.ForeignKey('hub_groups.id'), nullable=False, index=True)
+    task_id = db.Column(db.Integer, nullable=False, index=True)
+    task_name = db.Column(db.String(200), nullable=False)
+    engagement_id = db.Column(db.Integer, nullable=False)
+    user_id = db.Column(db.Integer, nullable=True)
+    user_name = db.Column(db.String(100), nullable=False, default='')
+    action = db.Column(db.String(40), nullable=False)
+    text = db.Column(db.String(1000), nullable=False, default='')
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
 
 

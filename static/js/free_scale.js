@@ -66,7 +66,7 @@
                 const data = cell.dataset; hours += Number(data.hours ?? data.scaleHours ?? 0); cap += Number(data.scaleCap || 0); missing += Number(data.bookingMissing || data.avUnallocated || 0);
                 level = Math.max(level, cell.classList.contains('cell-red') ? 3 : cell.classList.contains('cell-yellow') ? 2 : 0);
             }
-            hours = round(hours); if (isTeam) level = cap ? hours > round(cap) ? 3 : hours >= cap * .85 ? 2 : 1 : 0;
+            hours = round(hours); if (isTeam) level = hours > round(cap) ? 3 : cap && hours >= cap * .85 ? 2 : 1;
             slot.className = 'free-cell'; slot.textContent = hours ? formatHours(hours) : ''; slot.removeAttribute('title');
             if (!hours) continue;
             slot.classList.add('booked', level === 3 ? 'cell-red' : level === 2 ? 'cell-yellow' : 'cell-green');

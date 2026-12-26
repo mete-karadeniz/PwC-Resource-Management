@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Arz ve talep - Resource Planner{% endblock %}
+{% block page_title %}Arz ve Talep{% endblock %}
+{% macro told(c) %}<li><strong>{{ c.title }}</strong> · {{ label(c.key) }}: {{ c.net|abs|tr_number }} sa <span class="text-muted">(yaklaşık {{ ('%g'|format(c.people))|replace('.', ',') }} tam zamanlı kişi)</span></li>{% endmacro %}
+{% block content %}
+<form class="staff-form" method="get">
+ <label>Dönem <select class="planner-field" name="months" onchange="this.form.requestSubmit()">{% for key, text in spans.items() %}<option value="{{ key }}"{% if key == span %} selected{% endif %}>Önümüzdeki {{ text }}</option>{% endfor %}</select></label>
+ <label>{{ unit_label }} <select class="planner-field" name="unit" onchange="this.form.requestSubmit()"><option value="">Tümü</option>{% for u in my_units %}<option value="{{ u.short_name }}"{% if u.short_name == unit %} selected{% endif %}>{{ u.long_name }}</option>{% endfor %}</select></label>
+ <noscript><button class="btn btn-outline btn-sm">Göster</button></noscript>
+</form>
+<div class="supply-top"><section><h2>En büyük açıklar</h2>{% if short %}<ul>{% for c in short %}{{ told(c) }}{% endfor %}</ul>{% else %}<p>Bu dönemde hiçbir unvanda açık yok.</p>{% endif %}</section><section><h2>En çok yeri olanlar</h2>{% if spare %}<ul>{% for c in spare %}{{ told(c) }}{% endfor %}</ul>{% else %}<p>Bu dönemde boş kapasite yok.</p>{% endif %}</section></div>
+<p class="availability-note">Hücredeki sayı, o unvandaki <strong>boş saatten</strong> kapasiteyi aşan saatler ve henüz karşılanmamış talepler ({{ asked|tr_number }} sa) çıkınca kalandır. Eksi sayı açık demektir. Üzerine gelince ayrıntısı görünür; haftalar pazartesinin ait olduğu aya yazılır. “Unvan farketmez” satırı, herkesin alabileceği talepleri ayrıca gösterir.</p>
+{% if rows %}<div class="gantt-outer"><div class="gantt-table-container" tabindex="0" role="region" aria-label="Unvana göre arz ve talep"><table class="gantt-table availability-gantt supply-grid" data-read-only><thead><tr class="month-row"><th scope="col" class="sticky-col col-person-single">Unvan</th><th scope="col">Kişi</th>{% for key in keys %}<th scope="col" class="month-cell">{{ label(key) }}</th>{% endfor %}</tr></thead><tbody>
+{% for row in rows %}<tr class="gantt-row"><td class="sticky-col col-person-single">{{ row.title }}</td><td class="supply-count">{{ row.people or '—' }}</td>{% for c in row.cells %}{% if row.anyone %}<td class="gantt-cell" title="Herhangi bir unvanla karşılanabilecek bekleyen talep: {{ c.asked|tr_number }} sa">{{ c.asked|tr_number ~ ' talep' if c.asked }}</td>{% else %}<td class="gantt-cell booked cell-{{ c.level }}" title="{{ row.title }} · {{ label(c.key) }}: kapasite {{ c.capacity|tr_number }}, planlanan {{ c.booked|tr_number }}, boş {{ c.free|tr_number }}, kapasite üstü {{ c.over|tr_number }}, bekleyen talep {{ c.asked|tr_number }} sa">{{ '−' if c.net < 0 }}{{ c.net|abs|tr_number }}</td>{% endif %}{% endfor %}</tr>{% endfor %}</tbody></table></div></div>
+{% else %}<p class="staff-empty">Gösterilecek kişi veya talep yok.</p>{% endif %}
+{% endblock %}

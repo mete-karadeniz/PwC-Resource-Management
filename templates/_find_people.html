@@ -15,10 +15,11 @@
   {% if current_user.can_edit_plan() %}{% if demand %}<input type="hidden" name="engagement" value="{{ demand.engagement_id }}">{% else %}
   <label class="staff-wide">Atanacak iş <small>(isteğe bağlı)</small> <select class="planner-field" name="engagement"><option value="">Yalnızca listele</option>{% for e in engagements %}<option value="{{ e.id }}" {% if e.id == form.engagement %}selected{% endif %}>{{ e.name }}{% if e.client %} — {{ e.client }}{% endif %}</option>{% endfor %}</select></label>
   <label>Tip <select class="planner-field" name="type">{% for key, label in booking_type_labels.items() %}<option value="{{ key }}" {% if key == form.type %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>{% endif %}{% endif %}
+  {% if skills %}<fieldset class="staff-skills"><legend>Yetkinlik <small>(seçilenlerin hepsi)</small></legend>{% for s in skills %}<label class="skill-pick"><input type="checkbox" name="skill" value="{{ s.id }}"{% if s.id in form.skills %} checked{% endif %}><span>{{ s.name }}</span></label>{% endfor %}</fieldset>{% endif %}
   <button class="btn btn-primary" type="submit"><i class="fas fa-user-check" aria-hidden="true"></i> Bul</button>
 </form>
 {% if error %}<p class="staff-empty" role="alert">{{ error }}</p>
-{% elif not searched %}<p class="staff-empty">Dönemi ve haftalık saati seç, o dönemde yeri olan kişileri boş saatine göre sıralayayım.</p>
+{% elif not searched %}<p class="staff-empty">Dönemi ve haftalık saati seç, o dönemde yeri olan kişileri boş saatine göre sıralayayım.{% if current_user.can_edit_plan() %} Bir iş de seçersen, işi veya müşteriyi tanıyanlar öne çıkar.{% endif %}</p>
 {% elif not rows %}<p class="staff-empty">Bu seçimde aktif kişi yok.</p>
 {% else %}
 <div class="staff-result-head">
@@ -26,15 +27,16 @@
   <span class="staff-key"><i class="staff-slot load-green"></i> sığıyor <i class="staff-slot load-yellow"></i> az yer var <i class="staff-slot load-red"></i> dolu</span>
 </div>
 <div class="util-table-card"><div class="staff-table-wrap"><table class="util-table staff-table" {% if target and current_user.can_edit_plan() %}data-engagement="{{ target.id }}" data-name="{{ target.name }}"{% endif %} data-start="{{ weeks[0] }}" data-weeks="{{ weeks|length }}" data-hours="{{ form.hours }}" data-type="{{ form.type }}">
-<thead><tr><th>Kişi</th><th>Unvan</th><th>{{ unit_label }}</th><th>Uygunluk</th><th>Ort. boş</th><th>Haftalar <small>(boş saat)</small></th>{% if target and current_user.can_edit_plan() %}<th></th>{% elif not current_user.can_edit_plan() and current_user.can_request() %}<th></th>{% endif %}</tr></thead>
+{% set why = rows|selectattr('reasons')|list|length %}<thead><tr><th>Kişi</th><th>Unvan</th><th>{{ unit_label }}</th><th>Uygunluk</th>{% if why %}<th>Neden</th>{% endif %}<th>Ort. boş</th><th>Haftalar <small>(boş saat)</small></th>{% if target and current_user.can_edit_plan() %}<th></th>{% elif not current_user.can_edit_plan() and current_user.can_request() %}<th></th>{% endif %}</tr></thead>
 <tbody>{% for r in rows %}<tr data-person="{{ r.person.id }}">
   <td><a class="person-link" href="{{ url_for('person_detail', person_id=r.person.id) }}">{{ r.person.name }}</a></td>
   <td>{{ r.person.title }}</td>
   <td>{{ r.person.get_departments()|join(', ') or '—' }}</td>
-  <td>{% if r.fit == weeks|length %}<span class="badge badge-success">Tam uygun</span>{% elif r.fit %}<span class="badge badge-warning">{{ r.fit }}/{{ weeks|length }} hafta</span>{% else %}<span class="badge badge-default">Yer yok</span>{% endif %}</td>
+  <td>{% if r.fit == weeks|length %}<span class="badge badge-success">Tam uygun</span>{% elif r.fit %}<span class="badge badge-warning">{{ r.fit }}/{{ weeks|length }} hafta</span>{% else %}<span class="badge badge-default">Yer yok</span>{% endif %}{% if target and loop.index <= 3 and r.fit and not r.assigned and r.score %}<span class="badge badge-info staff-pick"><i class="fas fa-star" aria-hidden="true"></i> Öneri</span>{% endif %}</td>
+  {% if why %}<td class="staff-why">{% for reason in r.reasons %}<span>{{ reason }}</span>{% endfor %}</td>{% endif %}
   <td>{{ '%g'|format(r.free) }} sa</td>
-  <td><span class="staff-slots">{% for s in r.slots %}<span class="staff-slot load-{{ s.state }}" title="{{ get_week_label(s.week) }}: {{ '%g'|format(s.load) }} / {{ '%g'|format(s.cap) }} sa dolu · {{ '%g'|format(s.free) }} sa boş">{{ '%g'|format(s.free) }}</span>{% endfor %}</span></td>
+  <td><span class="staff-slots">{% for s in r.slots %}<span class="staff-slot load-{{ s.state }}" title="{{ get_week_label(s.week) }}: {{ '%g'|format(s.load) }} / {{ '%g'|format(s.cap) }} sa dolu · {{ '%g'|format(s.free) }} sa boş{% if s.off %} · {{ s.off }}{% endif %}">{{ '%g'|format(s.free) }}</span>{% endfor %}</span></td>
   {% if target and current_user.can_edit_plan() %}<td class="staff-action">{% if r.assigned %}<span class="text-muted">Zaten bu işte</span>{% else %}<button type="button" class="btn btn-outline btn-sm" data-assign>Ata</button>{% endif %}</td>{% elif not current_user.can_edit_plan() and current_user.can_request() %}<td class="staff-action"><a class="btn btn-outline btn-sm" href="{{ url_for('my_requests', person=r.person.id, start=weeks[0], weeks=weeks|length, hours=form.hours) }}">Talep et</a></td>{% endif %}
 </tr>{% endfor %}</tbody></table></div></div>
-{% if total > rows|length %}<p class="staff-more">En uygun {{ rows|length }} kişi gösteriliyor.{% if not request.args.get('all') %} <a href="{{ url_for('search', all=1, **request.args.to_dict()) }}">İlk 200 kişiyi göster</a>{% else %} Listeyi daraltmak için unvan veya {{ unit_label|lower }} seç.{% endif %}</p>{% endif %}
+{% if total > rows|length %}<p class="staff-more">En uygun {{ rows|length }} kişi gösteriliyor.{% if not request.args.get('all') %} <a href="{{ url_for('search', all=1, **request.args.to_dict(flat=False)) }}">İlk 200 kişiyi göster</a>{% else %} Listeyi daraltmak için unvan veya {{ unit_label|lower }} seç.{% endif %}</p>{% endif %}
 {% endif %}

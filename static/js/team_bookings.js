@@ -5,7 +5,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     const weeks=[...grid.querySelectorAll('.week-header-row th[data-week]')].map(th=>th.dataset.week);
     const free=document.querySelector('[data-grid-scale]').value==='free', scale=free?'week':document.querySelector('[data-grid-scale]').value;
     const add=(parent,tag,cls,text)=>{const el=document.createElement(tag);if(cls)el.className=cls;if(text!==undefined)el.textContent=text;parent.append(el);return el;};
-    const collapsed=new Set(), personRow=new Map(people.map(p=>[p.dataset.teamPersonId,p])), loaded=new Map();
+    const collapsed=new Set(), openDays=new Set(), drawn=new Set(), personRow=new Map(people.map(p=>[p.dataset.teamPersonId,p])), loaded=new Map();
     // Each person's weeks are read when first needed; read() forgets them so the next use is current.
     const records={get(pid){
         if(!loaded.has(pid)&&personRow.has(pid))loaded.set(pid,[...personRow.get(pid).querySelectorAll('.gantt-cell')].map(cell=>availabilityDetails.jobs(cell.dataset.avKey)));
@@ -33,16 +33,27 @@ document.addEventListener('DOMContentLoaded',()=>{
         const monthLabel=new Intl.DateTimeFormat('tr-TR',{month:'long',year:'numeric',timeZone:'UTC'});
         const capacityRow=compact?null:add(thead,'tr','totals-row'), head=compact?topRow:add(thead,'tr','week-header-row');
         for(let i=0;!compact&&i<weeks.length;){const key=weeks[i].slice(0,7);let end=i+1;while(end<weeks.length&&weeks[end].startsWith(key))end++;add(topRow,'th','month-cell',monthLabel.format(new Date(key+'-01T00:00:00Z'))).colSpan=end-i;i=end;}
+        const daysOpen=i=>!compact&&(scale==='day'||openDays.has(weeks[i]));
+        const heads=[...grid.querySelectorAll('.week-header-row [data-week]')], dayNotes=heads.map(th=>JSON.parse(th.dataset.off||'[]'));
         const caps=[...grid.querySelectorAll('.week-total-cell')].map(h=>Number(h.textContent.trim().split(' ')[0])||0);
         const current=byId('team-filters').dataset.currentWeek;
         groups.forEach(({key,indices})=>{
             const i=indices[0], h=add(head,'th',compact?'month-cell':'week-cell',scale==='month'?monthLabel.format(new Date(key+'-01T00:00:00Z')):scale==='year'?key:gridDay(key));
-            if(capacityRow)add(capacityRow,'th','week-total-cell',format(caps[i])+' sa');
-            if(scale==='day'){h.classList.add('week-expanded-parent');h.textContent='';const strip=add(h,'span','day-header-row'); const dates=JSON.parse(grid.querySelector(`.week-header-row [data-week="${weeks[i]}"]`).dataset.days);['Pzt','Sal','Çar','Per','Cum'].forEach((d,j)=>{const item=add(strip,'span','day-header-item');add(item,'span','day-name',d);add(item,'span','day-date',dates[j]);});}
-            if(indices.some(i=>weeks[i]===current)){h.classList.add('planner-current-week');h.setAttribute('aria-current','date');}if(free)h.dataset.week=weeks[i];h.dataset.detailWeek=weeks[i];h.dataset.detailLast=weeks[indices.at(-1)];
+            if(capacityRow)add(capacityRow,'th','week-total-cell'+(daysOpen(i)?' week-expanded-total':''),format(caps[i])+' sa');
+            let face=h;
+            if(!compact&&scale!=='day'){
+                h.textContent='';face=add(h,'button','grid-week-face',gridDay(key));face.type='button';face.title='Günleri aç veya kapat';face.setAttribute('aria-expanded',String(daysOpen(i)));
+                face.addEventListener('click',()=>{if(!openDays.delete(key))openDays.add(key);drawDetail();[...detail.querySelectorAll('[data-detail-week] .grid-week-face')].find(b=>b.closest('th').dataset.detailWeek===key)?.focus({preventScroll:true});});
+            }
+            if(daysOpen(i)){h.classList.add('week-expanded-parent');face.textContent='';const strip=add(face,'span','day-header-row'); const dates=JSON.parse(heads[i].dataset.days);['Pzt','Sal','Çar','Per','Cum'].forEach((d,j)=>{const item=add(strip,'span','day-header-item');add(item,'span','day-name',d);add(item,'span','day-date',dates[j]);item.classList.toggle('day-holiday',Boolean(dayNotes[i][j]));if(dayNotes[i][j])item.title=dayNotes[i][j];});}
+            if(indices.some(i=>weeks[i]===current)){h.classList.add('planner-current-week');h.setAttribute('aria-current','date');}const off=heads[i];if(!compact&&off.title&&off.querySelector('.has-holiday')){h.classList.toggle('has-holiday',!daysOpen(i));h.title=off.title;}if(free)h.dataset.week=weeks[i];h.dataset.detailWeek=weeks[i];h.dataset.detailLast=weeks[indices.at(-1)];
         });
+        drawn.clear();
+        // Only the people the filters show; the others are drawn when a filter lets them in.
         for(const p of people){
-            const pid=p.dataset.teamPersonId, slots=records.get(pid);
+            if(p.hidden)continue;
+            drawn.add(p.dataset.teamPersonId);
+            const pid=p.dataset.teamPersonId, slots=records.get(pid), source=[...p.querySelectorAll('.gantt-cell')], own=source.map(cell=>Number(cell.dataset.scaleCap));
             const body=add(table,'tbody','team-detail-group');body.dataset.detailPid=pid;body.dataset.planChunk='';
             const summary=add(body,'tr','gantt-row team-person-start');const cell=add(summary,'td','sticky-col col-person-single');
             add(summary,'td','sticky-col col-title-single',p.dataset.teamTitle);
@@ -53,25 +64,32 @@ document.addEventListener('DOMContentLoaded',()=>{
             function drawCells(row,eid){
                 for(const {indices,key} of groups){
                     const jobs=indices.flatMap(i=>slots[i]).filter(j=>eid===null||j.id===eid), h=jobs.reduce((s,j)=>s+j.hours,0);
-                    const td=add(row,'td','gantt-cell team-detail-cell');const i=indices[0];if(free){td.dataset.week=weeks[i];td.dataset.scaleHours=h;if(eid===null)td.dataset.scaleCap=caps[i];}
+                    const td=add(row,'td','gantt-cell team-detail-cell');const i=indices[0];if(free){td.dataset.week=weeks[i];td.dataset.scaleHours=h;if(eid===null)td.dataset.scaleCap=own[i];}
+                    if(eid!==null&&!compact)Object.assign(td.dataset,{personId:pid,engagementId:eid,week:weeks[i],hours:h});
+                    if(!compact&&eid===null)td.classList.add(...[...source[i].classList].filter(name=>name.startsWith('away-')));
                     const kinds=new Set(jobs.map(job=>job.type));if(h&&kinds.size===1){td.classList.add('booked','booking-type-'+[...kinds][0]);}
-                    if(eid===null&&scale==='week'&&h){
+                    if(eid===null&&!daysOpen(i)&&!compact&&h){
                         const cell=p.querySelector(`.gantt-cell[data-week="${weeks[i]}"]`);
                         const missing=Number(cell?.dataset.avUnallocated||0);
                         markBookingMissing(td,missing);
                     }
-                    if(scale==='day'){
+                    if(daysOpen(i)){
                         td.classList.add('expanded-week-cell');const strip=add(td,'div','day-cells-container');
+                        const colors=eid===null?JSON.parse(source[i].dataset.avColors):null, away=JSON.parse(source[i].dataset.away||'[]'), edit=eid!==null&&IS_ADMIN;
                         for(let day=0;day<5;day++){
-                            const hours=jobs.reduce((s,j)=>s+(j.daily[day]||0),0);
-                            const tile=add(strip,'span','day-cell grid-day-read'+(hours?' day-has-hours':''),hours?format(hours):'');
-                            if(hours)tile.title=['Pzt','Sal','Çar','Per','Cum'][day]+' · '+format(hours)+' sa';
+                            const hours=jobs.reduce((s,j)=>s+(j.daily[day]||0),0), off=[dayNotes[i][day],away[day]].filter(Boolean).join(' · '), name=['Pzt','Sal','Çar','Per','Cum'][day];
+                            const tile=add(strip,edit?'button':'span','day-cell'+(edit?'':' grid-day-read')+(hours?' day-has-hours'+(colors?' day-'+colors[day]:''):'')+(off?' day-away':''),hours?format(hours):'');
+                            tile.title=[off,hours?name+' · '+format(hours)+' sa':''].filter(Boolean).join(' · ');
+                            if(!edit)continue;
+                            // A booked week opens its days; an empty one opens the hours of the week.
+                            tile.type='button';tile.dataset.label=name+' '+weeks[i];tile.setAttribute('aria-label',(identities.get(eid)||'Booking')+' · '+name+' · '+key+' · '+format(hours)+' saat');
+                            if(h)tile.dataset.detail=pid+'-'+i;else tile.addEventListener('click',()=>openWeek(tile,pid,eid,i));
                         }
                         const missing=h-jobs.reduce((s,j)=>s+j.daily.reduce((u,d)=>u+d,0),0);
                         markBookingMissing(td,missing);
                     } else if(eid===null){
                         td.textContent=h?format(h):'';
-                        const capacity=indices.reduce((s,j)=>s+caps[j],0);
+                        const capacity=indices.reduce((s,j)=>s+own[j],0);
                         if(h)td.classList.add('booked',h>capacity?'cell-red':h>=capacity*.85?'cell-yellow':'cell-green');
                     } else if(IS_ADMIN&&scale==='week'){
                         markBookingMissing(td,h-jobs.reduce((s,j)=>s+j.daily.reduce((u,d)=>u+d,0),0));
@@ -84,16 +102,16 @@ document.addEventListener('DOMContentLoaded',()=>{
             for(const [id,name] of [...identities].sort((a,b)=>a[1].localeCompare(b[1],'tr'))){
                 const line=add(body,'tr','team-detail-job');line.hidden=collapsed.has(pid); const label=add(line,'td','sticky-col col-person-single hourly-detail-engagement',name);label.title=name;add(line,'td','sticky-col col-title-single');drawCells(line,id);
             }
-            if(IS_ADMIN&&scale==='week'){
-                const line=add(body,'tr','team-detail-job');line.hidden=collapsed.has(pid);add(line,'td','sticky-col col-person-single hourly-detail-engagement','Booking oluştur');add(line,'td','sticky-col col-title-single');
-                weeks.forEach((w,i)=>{const slot=add(line,'td','gantt-cell team-detail-cell');if(free)slot.dataset.week=w;const b=add(slot,'button','team-detail-edit','+');b.type='button';b.setAttribute('aria-label',w+' haftasına booking ekle');b.addEventListener('click',()=>openMenu(b,pid,i,null));});
+            if(IS_ADMIN&&!compact){
+                const line=add(body,'tr','team-detail-job team-detail-add');line.hidden=collapsed.has(pid);add(line,'td','sticky-col col-person-single hourly-detail-engagement','Booking oluştur');add(line,'td','sticky-col col-title-single');
+                weeks.forEach((w,i)=>{const slot=add(line,'td','gantt-cell team-detail-cell'+(daysOpen(i)?' expanded-week-cell':''));if(free)slot.dataset.week=w;const b=add(slot,'button','team-detail-edit','+');b.type='button';b.setAttribute('aria-label',w+' haftasına booking ekle');b.addEventListener('click',()=>openMenu(b,pid,i,null));});
             }
         }
         for(const chunk of table.tBodies)chunk.style.setProperty('--plan-rows',[...chunk.rows].filter(row=>!row.hidden).length);
         table.classList.toggle('plan-days-open',!compact&&Boolean(table.querySelector('.expanded-week-cell')));
-        detail.replaceChildren(table);if(!compact)alignPlanChunks(table);window.addColumnTools?.(table);if(free)window.freeColumns?.(table);window.refreshHourlyDetailVisibility();detail.scrollLeft=left;detail.scrollTop=top;
+        detail.replaceChildren(table);if(!compact)alignPlanChunks(table);window.addColumnTools?.(table);if(free)window.freeColumns?.(table);window.refreshHourlyDetailVisibility();detail.scrollLeft=left;detail.scrollTop=top;window.restoreGridCopyHighlight?.();
     }
-    window.refreshHourlyDetailVisibility=()=>{for(const body of detail.querySelectorAll('[data-detail-pid]'))body.hidden=personRow.get(body.dataset.detailPid)?.hidden||false;};
+    window.refreshHourlyDetailVisibility=()=>{if(mode.value==='detail'&&people.some(p=>!p.hidden&&!drawn.has(p.dataset.teamPersonId))){drawDetail();return;}for(const body of detail.querySelectorAll('[data-detail-pid]'))body.hidden=personRow.get(body.dataset.detailPid)?.hidden||false;};
     window.refreshHourlyDetail=drawDetail;
     window.jumpHourlyDetail=week=>{const head=[...detail.querySelectorAll('[data-detail-week]')].find(h=>h.dataset.detailWeek<=week&&h.dataset.detailLast>=week);if(head)detail.scrollLeft+=head.getBoundingClientRect().left-detail.getBoundingClientRect().left-[...detail.querySelectorAll('thead .sticky-col')].reduce((sum,cell)=>sum+cell.offsetWidth,0);};
     const popup=byId('team-booking-menu');if(!popup)return;

@@ -9,7 +9,7 @@ from flask_login import current_user
 
 from database import db
 from models import ENGAGEMENT_ROLES, AppSettings, Booking, Engagement, EngagementUnit, HubMonthHours, HubPlanner, MonthlyCapacity, Person, PersonDepartment, Title, Unit
-from space import OTHER_UNIT, space_id, space_subs
+from space import OTHER_UNIT, group_space, space_id, space_subs
 
 SubUnit = namedtuple('SubUnit', 'short_name long_name color icon', defaults=('fas fa-sitemap',))
 
@@ -74,8 +74,8 @@ def month_limits():
 def hours_per_month():
     """Working hours per person as {(year, month): hours}, used by Utilization. A group's own months replace those of the plan."""
     found = {(c.year, c.month): c.hours for c in MonthlyCapacity.query.filter_by(workspace_id=ws_id())}
-    if space_id():
-        found.update({(row.year, row.month): row.hours for row in HubMonthHours.query.filter_by(group_id=space_id())})
+    if group_space():
+        found.update({(row.year, row.month): row.hours for row in HubMonthHours.query.filter_by(group_id=group_space())})
     return found
 
 
@@ -97,7 +97,7 @@ def get_active_units():
     if subs := space_subs():
         return [SubUnit(s.name, s.name, s.color, s.icon) for s in subs['subs']] + ([SubUnit(OTHER_UNIT, 'Subhub’ı olmayanlar', '#8a8a8a')] if subs['loose'] and OTHER_UNIT not in {s.name for s in subs['subs']} else [])
     units = Unit.query.filter_by(workspace_id=ws_id(), is_active=True).order_by(Unit.sort_order, Unit.short_name)
-    if space_id():
+    if group_space():
         # A group without subhubs shows the units of its own engagements and members.
         units = units.filter(db.or_(Unit.short_name.in_(db.select(EngagementUnit.unit).where(EngagementUnit.engagement_id.in_(db.select(Engagement.id)))),
                                     Unit.short_name.in_(db.select(PersonDepartment.department).where(PersonDepartment.person_id.in_(db.select(Person.id))))))
@@ -146,20 +146,20 @@ def visible_work():
     booked = Engagement.id.in_(db.select(Booking.engagement_id).where(Booking.person_id == current_user.person_id, Booking.space_id == space_id(), Booking.hours > 0))
     if current_user.current_role != 'planner':
         return booked
-    if space_id():
+    if group_space():
         return db.or_(booked, planned_here())
     return db.or_(*(getattr(Engagement, column) == current_user.person_id for column in ENGAGEMENT_ROLES))
 
 
 def planned_here():
     # In a group, planners are chosen per engagement in its setup.
-    return Engagement.id.in_(db.select(HubPlanner.engagement_id).where(HubPlanner.group_id == space_id(), HubPlanner.person_id == current_user.person_id))
+    return Engagement.id.in_(db.select(HubPlanner.engagement_id).where(HubPlanner.group_id == group_space(), HubPlanner.person_id == current_user.person_id))
 
 
 def requestable_engagements():
     """Engagements this account may open requests for. In a group, a planner's own bookings elsewhere do not count."""
     query = visible_engagements()
-    return query.filter(planned_here()) if space_id() and not current_user.can_edit_plan() else query
+    return query.filter(planned_here()) if group_space() and not current_user.can_edit_plan() else query
 
 
 def visible_engagements():

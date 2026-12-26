@@ -68,7 +68,7 @@
                 </tr>
                 <tr class="week-header-row">
                     {% for w in weeks %}
-                    <th class="week-cell" data-week="{{ w.strftime('%Y-%m-%d') }}" data-col-index="{{ loop.index0 }}" title="{{ get_week_label(w) }}"><button class="grid-week-toggle" type="button" aria-expanded="false" title="Günleri aç veya kapat">{{ w|grid_day }}</button></th>
+                    <th class="week-cell" data-week="{{ w.strftime('%Y-%m-%d') }}" data-col-index="{{ loop.index0 }}" title="{{ get_week_label(w) }}{% if grid_caps.holiday_note(w) %} · {{ grid_caps.holiday_note(w) }}{% endif %}"><button class="grid-week-toggle{% if grid_caps.holiday_note(w) %} has-holiday{% endif %}" type="button" aria-expanded="false" title="Günleri aç veya kapat">{{ w|grid_day }}</button></th>
                     {% endfor %}
                 </tr>
             </thead>
@@ -85,12 +85,12 @@
                     </td>
                     <td class="sticky-col col-title-single">{{ pb_data.person.title }}</td>
                     {% for w in weeks %}
-                        {% set b = pb_data.bookings.get(w) %}
-                        <td class="gantt-cell {% if b and b.hours > 0 %}booked cell-{{ grid_colors.get((pb_data.person.id, w), 'green') }} booking-type-{{ b.booking_type }}{% if b.note %} booking-has-note{% endif %}{% endif %}"
+                        {% set b = pb_data.bookings.get(w) %}{% set mark = grid_away.get((pb_data.person.id, w)) %}
+                        <td class="gantt-cell {{ mark[0] if mark }} {% if b and b.hours > 0 %}booked cell-{{ grid_colors.get((pb_data.person.id, w), 'green') }} booking-type-{{ b.booking_type }}{% if b.note %} booking-has-note{% endif %}{% endif %}"
                             data-person-id="{{ pb_data.person.id }}"
                             data-engagement-id="{{ engagement.id }}"
                             data-week="{{ w.strftime('%Y-%m-%d') }}"
-                            data-hours="{{ b.hours if b else 0 }}" data-booking-type="{{ b.booking_type if b else 'final' }}" data-booking-note="{{ b.note or '' if b else '' }}"{% if b and b.hours > 0 and (b.note or b.booking_type != 'final') %} title="{{ booking_type_labels[b.booking_type] }}{% if b.note %} · Booking notu var{% endif %}"{% endif %}
+                            data-hours="{{ b.hours if b else 0 }}" data-booking-type="{{ b.booking_type if b else 'final' }}" data-booking-note="{{ b.note or '' if b else '' }}"{% if mark %} data-away='{{ grid_caps.away(pb_data.person.id, w)|tojson }}'{% endif %}{% set shown = b and b.hours > 0 and (b.note or b.booking_type != 'final') %}{% if mark or shown %} title="{{ mark[1] if mark }}{% if mark and shown %} · {% endif %}{% if shown %}{{ booking_type_labels[b.booking_type] }}{% if b.note %} · Booking notu var{% endif %}{% endif %}"{% endif %}
                             {% if current_user.can_edit_plan() %}onclick="openCellEdit(this)"{% endif %}>
                             {% if b and b.hours > 0 %}{{ ("%g"|format(b.hours))|replace(".", ",") }}{% endif %}
                         </td>

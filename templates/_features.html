@@ -1,0 +1,16 @@
+<div class="settings-section" id="features"><div class="settings-card">
+ <div class="settings-card-header"><i class="fas fa-toggle-on"></i> Ek özellikler</div><div class="settings-card-body">
+ <p class="settings-note">Kapattığın özellik menüden ve sayfalardan kalkar; kayıtları silinmez, açınca geri gelir.</p>
+ <form id="feature-form">{% for key, (name, about) in all_features.items() %}<label class="planner-toggle planner-switch"><input type="checkbox" role="switch" name="on" value="{{ key }}"{% if feature_on(key) %} checked{% endif %}><span class="switch-track" aria-hidden="true"></span><span>{{ name }} <small>{{ about }}</small></span></label>{% endfor %}<p role="status" class="planner-msg"></p></form>
+ </div></div></div>
+<div class="settings-section" id="warnings"><div class="settings-card">
+ <div class="settings-card-header"><i class="fas fa-triangle-exclamation"></i> Uyarı eşikleri</div><div class="settings-card-body">
+ <form id="warning-form" class="warning-rules">{% set now = warning_rules() %}{% for key, (usual, low, high, label) in warning_limits.items() %}<label>{{ label }} <input class="setting-input" type="number" name="{{ key }}" min="{{ low }}" max="{{ high }}" value="{{ now[key] }}" required></label>{% endfor %}<div class="month-actions"><button class="btn btn-primary btn-sm" type="submit">Eşikleri kaydet</button><span role="status"></span></div></form>
+ </div></div></div>
+{% if feature_on('skills') %}<div class="settings-section" id="skills"><div class="settings-card">
+ <div class="settings-card-header"><i class="fas fa-award"></i> Yetkinlikler</div><div class="settings-card-body">
+ <p class="settings-note">Örneğin “IFRS 16”, “Almanca” veya “SAP”. Kişilere, kişi sayfasındaki <strong>Düzenle</strong>’den veya kişi CSV’sindeki <strong>Skills</strong> sütunundan verilir (birden fazlaysa araya | konur).</p>
+ <form id="skill-form" class="skill-add"><input class="setting-input" name="name" maxlength="60" required placeholder="Yeni yetkinlik" aria-label="Yeni yetkinlik"><button class="btn btn-primary btn-sm" type="submit"><i class="fas fa-plus" aria-hidden="true"></i> Ekle</button><span role="status"></span></form>
+ <div class="unit-list" data-sort-list="skills">{% for s in skills %}<div class="unit-row" data-sort-id="{{ s.id }}"><button type="button" class="sort-grip" aria-label="{{ s.name }}: sırasını değiştir" title="Sürükle veya ↑ ↓ tuşlarını kullan"><i class="fas fa-grip-vertical" aria-hidden="true"></i></button><div class="unit-row-info" style="flex:1"><input class="setting-input skill-name" value="{{ s.name }}" maxlength="60" aria-label="Yetkinliğin adı"></div><span class="text-muted">{{ skill_counts.get(s.id, 0) }} kişi</span><button type="button" class="action-btn action-delete" data-skill-delete="{{ s.id }}" aria-label="Sil" data-hold="Yetkinlik, verildiği kişilerden de kalkar." data-hold-ms="1100"><i class="fas fa-trash-alt" aria-hidden="true"></i></button></div>{% else %}<div class="manage-empty"><i class="fas fa-award"></i><p>Henüz yetkinlik eklenmedi.</p></div>{% endfor %}</div>
+ </div></div></div>{% endif %}
+<script src="{{ url_for('static', filename='js/features.js') }}" defer></script>

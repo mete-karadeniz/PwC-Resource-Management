@@ -1,8 +1,6 @@
 // Split in hundredths so the saved daily figures sum to the weekly booking.
-function splitBookingHours(cents, days) {
-    if (!Number.isSafeInteger(cents) || cents < 0 || !Number.isSafeInteger(days) || days < 1) return null;
-    const base = Math.floor(cents / days), remainder = cents % days;
-    return Array.from({length:days}, (_, i) => base + (i < remainder ? 1 : 0));
+function splitBookingHours(cents, limits) {
+    return Number.isSafeInteger(cents) && cents >= 0 && limits.length ? splitOverWorkdays(cents, limits) : null;
 }
 
 function splitBookingSequentially(cents, limits) {
@@ -28,9 +26,9 @@ const availabilityDetails = (() => {
         return (current().cells?.[key]?.[2] || []).map(([eid,hours,type,note,split,daily]) =>
             ({id:String(eid), name:nameOf(eid), hours:Number(hours), type, note, split:split === 1, daily:daily.map(Number)}));
     }
-    function form(pid, week, [eid,hours,type,note,split,daily,left]) {
+    function form(pid, week, capacities, [eid,hours,type,note,split,daily,left]) {
         return `
-  <form class="daily-form av-daily-form" data-pid="${pid}" data-eid="${eid}" data-week="${week.week}" data-weekly-hours="${hours}" data-booking-type="${type}" data-booking-note="${esc(note)}" data-block-start="${split}" data-day-capacities='${week.capacities}' onsubmit="saveDaily(event)">
+  <form class="daily-form av-daily-form" data-pid="${pid}" data-eid="${eid}" data-week="${week.week}" data-weekly-hours="${hours}" data-booking-type="${type}" data-booking-note="${esc(note)}" data-block-start="${split}" data-day-capacities='${capacities}' onsubmit="saveDaily(event)">
     <div><strong data-job-name>${esc(nameOf(eid))}</strong>${type !== 'final' ? ` <span class="booking-kind-label">${esc(data.types[type])}</span>` : ''} · ${Number(hours)} sa haftalık · ${left} sa dağıtılmamış</div>
     ${note ? `<p class="av-booking-note">${esc(note)}</p>` : ''}
     <div class="av-inputs">${week.days.map((day,i) => `<label>${day} <input type="number" min="0" max="24" step="0.01" value="${daily[i]}" ${IS_ADMIN ? '' : 'readonly'} required></label>`).join('')}</div>
@@ -52,7 +50,7 @@ const availabilityDetails = (() => {
         const [pid,index] = key.split('-'), week = data.weeks[index], el = document.createElement('template');
         el.innerHTML = `
   <p><strong>${esc(data.people[pid])}</strong> · ${esc(week.label)} · ${cell[0]} sa booking · ${cell[1]} sa dağıtılmamış</p>
-  ${cell[2].map(job => form(pid,week,job)).join('')}
+  ${cell[2].map(job => form(pid,week,data.caps?.[key] ? JSON.stringify(data.caps[key]) : week.capacities,job)).join('')}
 `;
         return el;
     }
@@ -97,7 +95,7 @@ document.addEventListener('DOMContentLoaded', () => {
     window.availabilityDetailAnchor = () => anchorCell;
     close.addEventListener('click', () => closeDetail(true));
     document.addEventListener('pointerdown', event => {
-        if (activeDetail && !event.target.closest('#av-popup, #av-table [data-detail]')) closeDetail();
+        if (activeDetail && !event.target.closest('#av-popup, .confirm-dialog, #av-table [data-detail], #team-detail-scroll [data-detail]')) closeDetail();
     });
     document.addEventListener('keydown', event => {
         if (event.key === 'Escape' && activeDetail) closeDetail(true);
@@ -247,7 +245,7 @@ document.addEventListener('DOMContentLoaded', () => {
         scrollbox.scrollLeft+=focusHeader.getBoundingClientRect().left-scrollbox.getBoundingClientRect().left-sticky;
         focusHeader.classList.add('plan-focus');setTimeout(()=>focusHeader.classList.remove('plan-focus'),900);
     });
-    table.addEventListener('click', e => {
+    for (const place of [table, byId('team-detail-scroll')]) place.addEventListener('click', e => {
         const btn = e.target.closest('[data-detail]');
         const tpl = btn && availabilityDetails.template(btn.dataset.detail);
         if (!tpl) return;
@@ -259,7 +257,7 @@ document.addEventListener('DOMContentLoaded', () => {
         positionCellPopup(popup, btn);
         close.focus({preventScroll:true});
     });
-    content.addEventListener('click', event => {
+    content.addEventListener('click', async event => {
         const trash = event.target.closest('[data-delete-booking]');
         if (trash && !trash.disabled) {
             const {pid, eid, week, weeklyHours, bookingType, bookingNote} = trash.closest('form').dataset;
@@ -275,11 +273,18 @@ document.addEventListener('DOMContentLoaded', () => {
         const status = form.querySelector('[role=status]');
         const cents = Math.round(Number(form.dataset.weeklyHours) * 100);
         const sequential = split.dataset.split === 'sequential';
-        const limits = JSON.parse(form.dataset.dayCapacities).map((cap, i) =>
+        let limits = JSON.parse(form.dataset.dayCapacities).map((cap, i) =>
             Math.min(Math.round(cap * 100), Math.round(Number(inputs[i].max) * 100)));
-        const portions = sequential ? splitBookingSequentially(cents, limits) : splitBookingHours(cents, inputs.length);
+        if (sequential) {
+            split.disabled = true;
+            try { limits = await freeDayCents(form.dataset.pid, form.dataset.eid, form.dataset.week); }
+            catch (err) { status.textContent = err.message; return; }
+            finally { split.disabled = false; }
+            if (!form.isConnected) return;
+        }
+        const portions = sequential ? splitBookingSequentially(cents, limits) : splitBookingHours(cents, limits);
         if (!portions || portions.some((part, i) => part > Math.round(Number(inputs[i].max) * 100))) {
-            status.textContent = sequential ? 'Booking bu haftanın günlük kapasitelerine sığmıyor. Eşit böl veya elle dağıt.' :
+            status.textContent = sequential ? overbookedText :
                 'Haftalık saat, günlük sınır aşılmadan eşit bölünemiyor.';
             repositionDetail();
             return;

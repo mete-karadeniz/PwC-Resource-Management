@@ -1,6 +1,6 @@
-"""A Hub group that works like the plan opens the plan's own pages under /g/<group id>/, on its own bookings.
+"""A Hub group that works like the plan opens the plan's own pages under /g/<group id>/, on its own bookings. A scenario does so under /s/<id>/.
 
-The address decides which bookings a request works with: 0 is the plan, any other number is a Hub group. Every row of a spaced
+The address decides which bookings a request works with: 0 is the plan, a positive number a Hub group, a negative one a scenario. Every row of a spaced
 table remembers its space, and the listener below adds the matching filter to every query, so the pages need no copies.
 """
 import re
@@ -9,19 +9,19 @@ from flask import has_request_context, request
 from sqlalchemy import event
 from sqlalchemy.orm import with_loader_criteria
 
-PREFIX = re.compile(r'/g/([1-9]\d{0,8})(?=/|$)')
+PREFIX = re.compile(r'/([gs])/([1-9]\d{0,8})(?=/|$)')
 OTHER_UNIT = 'Diğer'
 
 
 class SpacePrefix:
-    """Moves /g/<id> from the path to the script name, so routes stay the same and url_for keeps the prefix."""
+    """Moves /g/<id> or /s/<id> from the path to the script name, so routes stay the same and url_for keeps the prefix."""
     def __init__(self, wsgi_app):
         self.wsgi_app = wsgi_app
 
     def __call__(self, environ, start_response):
         path = environ.get('PATH_INFO', '')
         if match := PREFIX.match(path):
-            environ['rp.space'] = int(match[1])
+            environ['rp.space'] = int(match[2]) * (1 if match[1] == 'g' else -1)
             environ['SCRIPT_NAME'] = environ.get('SCRIPT_NAME', '') + match[0]
             environ['PATH_INFO'] = path[match.end():] or '/'
         return self.wsgi_app(environ, start_response)
@@ -29,6 +29,26 @@ class SpacePrefix:
 
 def space_id():
     return request.environ.get('rp.space', 0) if has_request_context() else 0
+
+
+def group_space():
+    """The open Hub group, or 0. A scenario keeps its own bookings but has the people, engagements and units of the plan."""
+    return max(0, space_id())
+
+
+class inside_space:
+    """Runs a block of a plan page on the bookings of another space, such as a scenario."""
+    def __init__(self, space):
+        self.space = space
+
+    def __enter__(self):
+        self.kept = {key: request.environ.pop(key) for key in ('rp.space', 'rp.subs') if key in request.environ}
+        request.environ['rp.space'] = self.space
+
+    def __exit__(self, *_):
+        for key in ('rp.space', 'rp.subs'):
+            request.environ.pop(key, None)
+        request.environ.update(self.kept)
 
 
 def space_role():
@@ -49,7 +69,7 @@ class outside_space:
 
 def space_subs():
     """Subhubs take the place of units inside a group: names per person and engagement. None if the group has no subhubs."""
-    gid = space_id()
+    gid = group_space()
     if not gid:
         return None
     if 'rp.subs' not in request.environ:
@@ -78,7 +98,7 @@ def watch(db):
         gid = space_id()
         rules = [with_loader_criteria(model, model.space_id == gid, include_aliases=True, propagate_to_loaders=False) for model in (Booking, StaffingDemand, BookingAudit)]
         # Links such as the leader of an engagement may point outside the group; lists and searches may not.
-        if gid and not state.is_relationship_load:
+        if gid > 0 and not state.is_relationship_load:
             for model, link, column in ((Person, HubMember, HubMember.person_id), (Engagement, HubEngagement, HubEngagement.engagement_id)):
                 rules.append(with_loader_criteria(model, model.id.in_(db.select(column).where(link.group_id == gid)), include_aliases=True, propagate_to_loaders=False))
         state.statement = state.statement.options(*rules)

@@ -57,7 +57,7 @@
             if(totals[i]?.classList.contains('has-hours'))sum.classList.add('has-hours');
             const heading=band(days,1,'','week-cell daily-window-week '+(week===document.querySelector('[data-grid-scale]')?.dataset.currentWeek?'planner-current-week':'')); heading.dataset.dailyWeek=week;
             const strip=make('span','day-header-row');heading.append(strip);
-            dayNames.forEach((name,j)=>{const group=make('span','day-header-item');group.append(make('span','day-name',name),make('span','day-date',snapshot.days[j]));group.title=formatHours(snapshot.capacities[j])+' saat kapasite';strip.append(group);});
+            dayNames.forEach((name,j)=>{const group=make('span','day-header-item');group.append(make('span','day-name',name),make('span','day-date',snapshot.days[j]));group.title=formatHours(snapshot.capacities[j])+' saat kapasite'+(snapshot.off[j]?' · '+snapshot.off[j]:'');group.classList.toggle('day-holiday',Boolean(snapshot.off[j]));strip.append(group);});
         }
         if(b<weeks.length){band(months,1,'','daily-window-spacer');band(total,1,'','daily-window-spacer');band(days,1,'','daily-window-spacer');}
         const tbody=make('tbody');table.append(tbody);

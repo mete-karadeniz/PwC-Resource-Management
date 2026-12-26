@@ -16,7 +16,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             const done = document.createElement('span'); done.className = 'badge badge-success'; done.textContent = 'Atandı';
             button.replaceWith(done);
-            showBookingUndo(result.undo_token, `${result.name}, ${result.engagement} işine atandı.`);
+            showBookingUndo(result.undo_token, `${result.name}, ${result.engagement} işine atandı.${result.shortened ? ' Resmi tatil olan haftalara kapasite kadar saat yazıldı.' : ''}`);
             if (result.remaining !== null) {
                 byId('find-remaining').textContent = result.remaining;
                 if (!result.remaining) table.querySelectorAll('[data-assign]').forEach(other => { other.disabled = true; other.title = 'Talep doldu'; });

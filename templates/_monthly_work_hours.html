@@ -5,7 +5,7 @@
    <input name="capacity_year" type="number" min="1900" max="2200" value="{{ capacity_year }}" required aria-label="Yıl" onchange="if(this.checkValidity())this.form.submit()">
    <a class="action-btn" href="{{ url_for('admin_settings',capacity_year=capacity_year+1,_anchor='monthly-work-hours') }}" aria-label="Sonraki yıl"><i class="fas fa-chevron-right" aria-hidden="true"></i></a>
   </form></div><div class="settings-card-body">
- <p class="settings-note">Kişi başına aylık kapasite. Yalnızca Utilization’ı etkiler; boş bırakılan ay için kapasite tanımlanmaz.</p>
+ <p class="settings-note">Kişi başına aylık kapasite. Yalnızca Utilization’ı etkiler; boş bırakılan ay için kapasite tanımlanmaz. Resmi tatilleri bu saatlere sen yansıtırsın; izinler ve kişiye özel haftalık saat kendiliğinden hesaba girer.</p>
  <form id="monthly-work-form" data-month-form="total" data-year="{{ capacity_year }}" data-url="{{ url_for('save_monthly_work_hours') }}">
   {% import '_month_tiles.html' as months %}{% set saved = namespace(hours=[]) %}{% for m in range(1,13) %}{% set saved.hours = saved.hours + [month_capacities.get(m)] %}{% endfor %}{{ months.tiles(saved.hours, 744, 'sa', false, today_month if capacity_year == this_year else 0) }}
   <div class="month-actions"><output class="month-summary"></output><span role="status"></span><button class="btn btn-primary btn-sm" type="submit" disabled>{{ capacity_year }} saatlerini kaydet</button></div>

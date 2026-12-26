@@ -1,11 +1,11 @@
 <div id="personal-settings-popup" class="cell-popup planner-settings-popup personal-settings" role="dialog" aria-labelledby="personal-settings-title">
  <div class="cell-popup-header"><span id="personal-settings-title">Kişisel ayarlar</span><button type="button" class="cell-popup-close" data-popover-close aria-label="Kapat">&times;</button></div>
  <div class="cell-popup-body">
-  <span class="setting-label" id="side-label">Çalışma alanı</span>
-  <nav class="side-switch" aria-labelledby="side-label"><a href="{{ main_url('hub.switch_side', side='plan') }}"{% if not in_hub %} aria-current="true"{% endif %}><i class="fas fa-calendar-days" aria-hidden="true"></i> Plan</a><a href="{{ main_url('hub.switch_side', side='hub') }}"{% if in_hub %} aria-current="true"{% endif %}><i class="fas fa-users-rectangle" aria-hidden="true"></i> Hub</a></nav>
   <p>Yalnızca bu tarayıcıda geçerlidir, başka kimseyi etkilemez.</p>
   <label class="planner-toggle planner-switch"><input type="checkbox" id="remember-team-format" role="switch" aria-describedby="remember-team-format-desc"><span class="switch-track" aria-hidden="true"></span><span>Format seçimimi hatırla</span></label>
   <small id="remember-team-format-desc">Ekip Planı son kullandığın görünümle (Hourly, Hourly Detail, Jobly, Utilization) açılır.</small>
+  <label class="planner-toggle planner-switch"><input type="checkbox" id="remember-filters" role="switch" aria-describedby="remember-filters-desc"><span class="switch-track" aria-hidden="true"></span><span>Filtrelerimi hatırla</span></label>
+  <small id="remember-filters-desc">Plan ve Hub tabloları, sayfadan çıkarken açık bıraktığın filtrelerle açılır.</small>
   <span class="setting-label" id="dates-label">Tablolarda tarih</span>
   <div class="side-switch" id="date-style" role="group" aria-labelledby="dates-label"><button type="button" data-dates="dmy" aria-pressed="{{ 'true' if date_style() == 'dmy' else 'false' }}">28/12</button><button type="button" data-dates="mon" aria-pressed="{{ 'true' if date_style() == 'mon' else 'false' }}">Ara 28</button></div>
   <label class="setting-label" for="interface-scale">Arayüz ölçeği</label>

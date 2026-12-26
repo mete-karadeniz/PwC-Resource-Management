@@ -78,6 +78,11 @@ with app.app_context(): assert Booking.query.filter_by(**dict(cell,week_start=da
 ok(boss,'/api/booking',dict(cell,hours=20,expected=dict(seen,hours=16)));ok(boss,'/api/booking',dict(cell,hours=20))
 ok(boss,'/api/booking/daily',dict(cell,hours=[8,8,0,0,0],expected=dict(weekly=20,daily=[0]*5)))
 assert bad(second,'/api/booking/daily',dict(cell,hours=[4,4,0,0,0],expected=dict(weekly=20,daily=[0]*5)),409)['stale']
+# Days above the booking of the week are refused, unless the person agreed to raise the week.
+over=dict(cell,hours=[8,8,8,0,0],expected=dict(weekly=20,daily=[8,8,0,0,0]))
+for extra in ({},{'raise_weekly':False},{'raise_weekly':'evet'}): assert 'aşamaz' in bad(boss,'/api/booking/daily',dict(over,**extra),400)['error']
+raised=ok(boss,'/api/booking/daily',dict(over,raise_weekly=True)); bad(boss,'/api/booking/daily',dict(cell,hours=[8,8,4,0,0],expected=dict(weekly=20,daily=[8,8,8,0,0])),409)
+ok(boss,'/api/booking/undo',dict(token=raised['undo_token'])); assert bad(boss,'/api/booking/daily',over,400)
 bad(boss,'/api/booking',dict(cell,hours=1,expected='x'),400)
 print('PASS: an edit based on an outdated cell is refused and names who changed it; nothing is half-saved.')
 

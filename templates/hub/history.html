@@ -1,0 +1,16 @@
+{% extends 'base.html' %}
+{% block title %}{{ group.name }} - Görev geçmişi{% endblock %}
+{% block page_title %}Görev Geçmişi{% endblock %}
+{% block content %}
+<form class="staff-form" method="get">
+  <label class="staff-wide">Görev, engagement veya değişiklik <input class="planner-field" type="search" name="q" value="{{ q }}" placeholder="Ara…"></label>
+  <label>Kullanıcı <select class="planner-field" name="user"><option value="">Tümü</option>{% for uid, name in users %}<option value="{{ uid }}"{% if uid == user %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+  <label>Başlangıç <input class="planner-field" type="date" name="from" value="{{ span['from'] or '' }}"></label>
+  <label>Bitiş <input class="planner-field" type="date" name="to" value="{{ span['to'] or '' }}"></label>
+  <button class="btn btn-primary" type="submit">Filtrele</button>{% if keep %}<a class="btn btn-outline" href="{{ url_for('hub.history_page', gid=group.id) }}">Temizle</a>{% endif %}
+</form>
+{% if rows %}<div class="util-table-card"><div class="staff-table-wrap"><table class="util-table staff-table"><thead><tr><th>Zaman</th><th>Kullanıcı</th><th>Görev</th><th>İşlem</th><th>Değişiklik</th></tr></thead><tbody>
+{% for r in rows %}<tr><td>{{ r.when }}</td><td>{{ r.user }}</td><td>{{ r.task }}<small>{{ r.engagement }}</small></td><td>{{ r.action }}</td><td class="log-text">{{ r.text or '—' }}</td></tr>{% endfor %}</tbody></table></div></div>
+{% if page > 1 or more %}<nav class="staff-pages" aria-label="Sayfalar">{% if page > 1 %}<a class="btn btn-outline btn-sm" href="{{ url_for('hub.history_page', gid=group.id, page=page-1, **keep) }}">Daha yeni</a>{% endif %}<span>Sayfa {{ page }}</span>{% if more %}<a class="btn btn-outline btn-sm" href="{{ url_for('hub.history_page', gid=group.id, page=page+1, **keep) }}">Daha eski</a>{% endif %}</nav>{% endif %}
+{% else %}<p class="staff-empty">{{ 'Bu filtreye uyan değişiklik yok.' if keep else 'Henüz kayıt yok. Görevlerde yapılan değişiklikler bundan sonra burada görünür.' }}</p>{% endif %}
+{% endblock %}

@@ -110,9 +110,10 @@ document.addEventListener('DOMContentLoaded', () => {
         setPlannerReadonly(!showPeople.checked); refreshTotals();
     }
     showPeople.addEventListener('change',()=>{
-        if (dailyDirty.size || dailySaving || saving || assignSaving) {
+        if (saving || assignSaving) {
             showPeople.checked=!showPeople.checked; showToast('Önce açık booking değişikliklerini bitir.'); return;
         }
+        if (afterDays(() => showPeople.dispatchEvent(new Event('change')))) return;
         closeCellPopup(); closeAssign();
         try { localStorage.setItem(preference,String(showPeople.checked)); } catch (_) {}
         applyPeople();

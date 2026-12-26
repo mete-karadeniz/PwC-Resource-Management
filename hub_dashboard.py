@@ -4,7 +4,8 @@ from datetime import date, timedelta
 from flask import redirect, render_template, request
 from flask_login import login_required
 
-from access import DASHBOARD_RANGES, get_ws_weeks, month_limits, turkish_sort_key, weekly_limit
+from access import DASHBOARD_RANGES, get_ws_weeks, turkish_sort_key
+from capacity import Capacity
 from database import db
 from hub import can_manage, group_or_404, group_url, hub
 from hub_tasks import hub_hours, monday
@@ -46,8 +47,7 @@ def dashboard(gid):
 
     # Hours of this group's tasks per week and role; the capacity line is that of the people shown.
     people = [p for p in names.values() if p.is_active and (not sub or any(link.person_id == p.id for link in sub.people) or any(p.id in (t.preparer_id, t.reviewer_id) for t in tasks))]
-    limits = month_limits()
-    caps = {w: weekly_limit(w, limits) for w in weeks}
+    caps = Capacity(weeks)
     chart = {w: dict.fromkeys(HUB_ROLES, 0) for w in weeks}
     for task in tasks:
         for row in task.hours:
@@ -56,20 +56,19 @@ def dashboard(gid):
         for row in task.loose:
             if row.week in chart:
                 chart[row.week][row.role] += row.budget
-    weekly = [dict(week=w.isoformat(), label=f'{w.day} {MONTHS[w.month - 1]}', full=f'{w:%d/%m/%Y} haftası', cap=round(caps[w] * len(people)), **{role: round(h, 1) for role, h in chart[w].items()}) for w in weeks]
+    weekly = [dict(week=w.isoformat(), label=f'{w.day} {MONTHS[w.month - 1]}', full=f'{w:%d/%m/%Y} haftası', cap=round(sum(caps.week(p.id, w) for p in people)), **{role: round(h, 1) for role, h in chart[w].items()}) for w in weeks]
 
     # How busy people are counts all their Hub groups, as in the task table.
     load = {}
     for pid, _, day, hours in hub_hours({p.id for p in people}, weeks[0], weeks[-1] + timedelta(days=6)):
         load[(pid, monday(day))] = load.get((pid, monday(day)), 0) + hours
-    full = sum(caps.values())
     busy = []
     for p in people:
-        values = [(load.get((p.id, w), 0), caps[w]) for w in weeks]
-        busy.append(dict(id=p.id, name=p.name, title=p.title, hours=sum(h for h, _ in values), over=round(sum(max(0, h - c) for h, c in values)),
+        values = [(load.get((p.id, w), 0), caps.week(p.id, w)) for w in weeks]
+        busy.append(dict(id=p.id, name=p.name, title=p.title, hours=sum(h for h, _ in values), cap=caps.total(p.id), over=round(sum(max(0, h - c) for h, c in values)),
                          weeks=sum(round(h - c, 2) > 0 for h, c in values), free=round(sum(max(0, c - h) for h, c in values))))
     bands = [('Boşta', lambda r: r == 0), ('%50’nin altında', lambda r: 0 < r < .5), ('%50–85', lambda r: .5 <= r < .85), ('%85–100', lambda r: .85 <= r <= 1.00001), ('%100’ün üstünde', lambda r: r > 1.00001)]
-    spread = [dict(name=name, value=sum(test(b['hours'] / full if full else 0) for b in busy)) for name, test in bands]
+    spread = [dict(name=name, value=sum(test(b['hours'] / b['cap'] if b['cap'] else 2 * bool(b['hours'])) for b in busy)) for name, test in bands]
     by = lambda key: [dict(b, value=b[key]) for b in sorted(busy, key=lambda b: (-b[key], turkish_sort_key(b['name'])))[:6] if b[key] > 0]
 
     statuses = [dict(name=s.name, color=s.color, value=sum(t.status_id == s.id for t in tasks)) for s in group.statuses if s.outcome != 'cancelled']

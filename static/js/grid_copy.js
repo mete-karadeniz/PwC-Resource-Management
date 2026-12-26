@@ -1,11 +1,11 @@
 document.addEventListener('DOMContentLoaded', () => {
-    const editable = '.gantt-table:not([data-read-only]) .gantt-row .gantt-cell[data-person-id][data-engagement-id][data-week]';
-    if (!document.querySelector(editable)) return;
+    const editable = '.gantt-table:not([data-read-only]) :is(.gantt-row,.team-detail-job) .gantt-cell[data-person-id][data-engagement-id][data-week]';
+    if (!document.querySelector(editable) && !byId('team-detail-scroll')) return; // Hourly Detail is drawn later.
     let source = null, gesture = null, marked = [], busy = false;
     const ctrl = e => e.ctrlKey || e.metaKey;
     const cellAt = e => e.target.closest(editable);
     const intercept = e => { e.preventDefault(); e.stopImmediatePropagation(); };
-    const sameRow = (a,b) => a?.closest('tr') === b?.closest('tr');
+    const sameRow = (a,b) => Boolean(a && b) && ['personId','engagementId'].every(key => a.dataset[key] === b.dataset[key]);
     const dates = cells => cells.map(cell => cell.dataset.week);
     function mark(cells) {
         marked.forEach(cell => cell.classList.remove('grid-copy-target'));
@@ -16,7 +16,12 @@ document.addEventListener('DOMContentLoaded', () => {
         mark([]); source?.cell.classList.remove('grid-copy-source');
         source = null; gesture = null;
     }
-    window.restoreGridCopyHighlight = () => { if (source?.cell.isConnected) source.cell.classList.add('grid-copy-source'); };
+    window.restoreGridCopyHighlight = () => {
+        if (!source) return;
+        // Hourly Detail draws its rows again after a change.
+        if (!source.cell.isConnected) source.cell = document.querySelector(`.gantt-cell[data-person-id="${source.person}"][data-engagement-id="${source.engagement}"][data-week="${source.week}"]`) || source.cell;
+        source.cell.classList.add('grid-copy-source');
+    };
     function blocked() { return busy || saving || dailySaving || assignSaving || dailyDirty.size > 0; }
     function pick(cell) {
         if (blocked()) { showToast('Önce açık booking değişikliklerini bitir.'); return; }

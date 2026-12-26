@@ -1,16 +1,20 @@
 // Page-wide touches: the wait between pages, our own confirmation window and the Ctrl+K search.
 (() => {
-    let card = null, timer = 0;
-    window.hidePageWait = () => { clearTimeout(timer); document.body.classList.remove('page-leaving'); card?.remove(); card = null; };
-    window.showPageWait = (label = 'Sayfa açılıyor…') => {
+    let card = null, outline = null, timer = 0;
+    const forget = () => { try { sessionStorage.removeItem('planner.pageWait'); } catch (_) {} };
+    forget();
+    window.hidePageWait = () => { clearTimeout(timer); document.body.classList.remove('page-leaving'); card?.remove(); card = null; outline?.remove(); outline = null; };
+    window.showPageWait = (label = 'Sayfa açılıyor…', kind = '') => {
         if (dailyDirty.size) return; // The browser is about to ask about unsaved hours.
         hidePageWait();
         card = document.createElement('div'); card.className = 'wait-card'; card.setAttribute('role','status');
-        const ring = document.createElement('i'); ring.setAttribute('aria-hidden','true'); card.append(ring, label);
+        try { sessionStorage.setItem('planner.pageWait', JSON.stringify({label, at:Date.now()})); } catch (_) {} // The next page goes on with it.
+        const ring = document.createElement('i'); ring.setAttribute('aria-hidden','true'); ring.style.animationDelay = -(Date.now() % 800) + 'ms'; card.append(ring, label);
         document.body.append(card); document.body.classList.add('page-leaving');
+        if (kind) { outline = pageSkeleton.make(kind); outline.classList.add('sk-entering'); document.body.append(outline); }
         timer = setTimeout(hidePageWait, 30000);
     };
-    window.addEventListener('pageshow', event => { if (event.persisted) hidePageWait(); });
+    window.addEventListener('pageshow', event => { if (event.persisted) { forget(); hidePageWait(); } });
     document.addEventListener('click', event => {
         const link = event.target.closest?.('a[href]');
         if (!link || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || link.target || link.hasAttribute('download')) return;
@@ -18,18 +22,20 @@
         if (url.origin !== location.origin || !/^http/.test(url.protocol) || /^\/static\/|\/template$/.test(url.pathname) || (url.pathname === location.pathname && url.search === location.search && url.hash)) return;
         const name = (link.querySelector('span')?.textContent || link.textContent).replace(/\s+/g,' ').trim();
         // Other handlers may still turn this click into something else.
-        setTimeout(() => { if (!event.defaultPrevented) showPageWait(link.matches('.sidebar-logout') ? 'Çıkış yapılıyor…' : name && name.length <= 45 ? `${name} açılıyor…` : undefined); });
+        setTimeout(() => { if (!event.defaultPrevented) { const leaving = link.matches('.sidebar-logout'); showPageWait(leaving ? 'Çıkış yapılıyor…' : name && name.length <= 45 ? `${name} açılıyor…` : undefined, leaving ? '' : pageSkeleton.kind(url.pathname)); } });
     });
     document.addEventListener('submit', event => { const form = event.target; setTimeout(() => { if (!event.defaultPrevented && !form.target && form.method !== 'dialog') showPageWait('Yükleniyor…'); }); });
 
     window.askConfirm = (message, {ok = 'Devam et', cancel = 'Vazgeç', danger = false} = {}) => new Promise(resolve => {
         const dialog = document.createElement('dialog'), text = document.createElement('p'), actions = document.createElement('div');
         dialog.className = 'confirm-dialog'; text.textContent = message; text.id = 'confirm-text'; dialog.setAttribute('aria-labelledby','confirm-text'); actions.className = 'cell-popup-actions';
-        const button = (label, value, cls) => { const node = document.createElement('button'); node.type = 'button'; node.className = 'btn ' + cls; node.textContent = label; node.addEventListener('click', () => dialog.close(value)); actions.append(node); return node; };
+        const button = (label, value, cls) => { const node = document.createElement('button'); node.type = 'button'; node.className = 'btn ' + cls; node.textContent = label; node.addEventListener('click', () => finish(value)); actions.append(node); return node; };
+        // Answers at once; the close event is only for Escape, because browsers hold it back while the page is not drawn.
+        const finish = value => { if (dialog.open) dialog.close(); dialog.remove(); resolve(value === 'yes'); };
         const no = button(cancel,'','btn-outline'), yes = button(ok,'yes',danger ? 'btn-danger' : 'btn-primary');
         dialog.append(text, actions); document.body.append(dialog);
-        dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(''); });
-        dialog.addEventListener('close', () => { dialog.remove(); resolve(dialog.returnValue === 'yes'); });
+        dialog.addEventListener('click', event => { if (event.target === dialog) finish(''); });
+        dialog.addEventListener('close', () => finish(''));
         dialog.showModal(); (danger ? no : yes).focus();
     });
 

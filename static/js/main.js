@@ -1,13 +1,25 @@
 // ============ THEME ============
 function getTheme(){return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'}
-function setTheme(t){document.documentElement.dataset.theme=t;try{localStorage.setItem('theme',t)}catch(_){}var i=document.getElementById('theme-icon'),tx=document.getElementById('theme-text');if(i)i.className=t==='dark'?'fas fa-sun':'fas fa-moon';if(tx)tx.textContent=t==='dark'?'Aydınlık Mod':'Gece Modu'}
-function toggleTheme(){setTheme(getTheme()==='light'?'dark':'light')}
+function setTheme(t){document.documentElement.dataset.theme=t;try{localStorage.setItem('theme',t)}catch(_){}}
 (function(){document.documentElement.setAttribute('data-theme',getTheme())})();
 document.addEventListener('DOMContentLoaded',function(){setTheme(getTheme())});
 
 // ============ SIDEBAR ============
 function toggleSidebar(){var sb=document.getElementById('sidebar');if(!sb)return;if(window.innerWidth<=768)sb.classList.toggle('mobile-open');else{const closed=sb.classList.toggle('collapsed');try{localStorage.setItem('planner.sidebar',closed?'collapsed':'open')}catch(_){}}}
 document.addEventListener('click',function(e){var sb=document.getElementById('sidebar');if(sb&&window.innerWidth<=768&&sb.classList.contains('mobile-open')&&!sb.contains(e.target)&&!e.target.closest('.mobile-menu-btn'))sb.classList.remove('mobile-open')});
+
+// The pill glides to the other side at once; the page follows as soon as it is loaded.
+document.addEventListener('DOMContentLoaded', () => {
+    const nav = byId('side-switch'); if (!nav) return;
+    const side = nav.dataset.side;
+    nav.addEventListener('click', event => {
+        const link = event.target.closest('a');
+        if (!link || event.button || event.ctrlKey || event.metaKey || event.shiftKey || dailyDirty.size) return;
+        if (link.hasAttribute('aria-current') && !nav.dataset.moving) { event.preventDefault(); return; }
+        nav.dataset.moving = 'true'; nav.dataset.side = link === nav.firstElementChild ? 'plan' : 'hub';
+    });
+    window.addEventListener('pageshow', event => { if (event.persisted) { delete nav.dataset.moving; nav.dataset.side = side; } });
+});
 
 // ============ FILTER ============
 function filterManageList(q, listId) {
@@ -116,12 +128,20 @@ function restoreGridScroll() {
         });
     } catch (_) {}
 }
+// The page is ready: the outline fades into it and the waiting card goes with it.
+function revealPage() {
+    document.body.classList.remove('scale-preparing'); document.documentElement.classList.remove('view-pending');
+    document.querySelector('.view-wait')?.remove();
+    for (const outline of document.querySelectorAll('.page-skeleton:not(.sk-leaving)')) {
+        if (Number(getComputedStyle(outline).opacity) < .5) { outline.remove(); continue; }
+        outline.classList.add('sk-leaving'); setTimeout(() => outline.remove(), 220); }
+}
 function refreshGrid(anchor = null) {
     try { sessionStorage.setItem('grid-scroll:' + location.pathname + location.search, JSON.stringify({
         left:Array.from(document.querySelectorAll('.gantt-table-container'), el => el.scrollLeft), vertical:Array.from(document.querySelectorAll('.gantt-table-container'), el => el.scrollTop), top:window.scrollY,
         engagement:anchor?.dataset.engagement, anchorY:anchor?.getBoundingClientRect().top
     })); } catch (_) {}
-    planFilters.carry(); window.showPageWait?.('Güncelleniyor…'); location.reload();
+    planFilters.carry(); window.showPageWait?.('Güncelleniyor…', pageSkeleton.kind(location.pathname)); location.reload();
 }
 async function fetchCurrentPage(url = location.href) {
     const response = await fetch(url, {cache:'no-store'});
@@ -341,6 +361,7 @@ function renderWorkload() {
         title.textContent = row.label + ': ' + formatHours(total) + ' / ' + formatHours(row.capacity) + ' sa · ' + formatHours(Math.abs(gap)) + (gap < 0 ? ' sa aşım' : ' sa boş');
         detail.textContent = 'Mevcut bu iş: ' + formatHours(row.own) + ' sa. Diğer işler: ' + (row.others.map(b => b.name + ' (' + formatHours(b.hours) + ' sa)').join(', ') || 'yok');
         box.append(title, detail);
+        if (row.off) { const off = document.createElement('p'); off.className = 'load-off'; off.textContent = row.off; box.append(off); }
         if (row.unallocated > 0) {
             const note = document.createElement('p');
             note.textContent = 'Bu hafta ' + formatHours(row.unallocated) + ' sa henüz günlere dağıtılmadı; görünen günlük boşluk kesin değil.';
@@ -359,7 +380,7 @@ function closeCellPopup() {
 }
 async function saveCellEdit() {
     const field = byId('cell-hours');
-    if (saving || dailySaving || !workload.length) return;
+    if (saving || !workload.length) return;
     if (editingDay) {
         if (!field.value || !field.checkValidity()) { field.reportValidity(); return; }
         const tile = editingDay;
@@ -368,7 +389,7 @@ async function saveCellEdit() {
         return;
     }
     if (!selectedCells.length) return;
-    if (dailyDirty.size || dailySaving) { showToast('Önce günlük değişiklikleri kaydet veya geri al.'); return; }
+    if (afterDays(saveCellEdit)) return;
     if (!field.value || !field.checkValidity()) { field.reportValidity(); return; }
     saving = true; byId('cell-save').disabled = byId('cell-clear').disabled = true;
     try {
@@ -408,12 +429,11 @@ async function runBookingAction(action, rows) {
     const text = action === 'delete' ? (result.done > 1 ? `${result.done} haftalık booking silindi.` : 'Booking silindi.') :
         result.done > 1 ? `${result.done} hafta günlere dağıtıldı.` : 'Saatler günlere dağıtıldı.';
     if (result.undo_token) showBookingUndo(result.undo_token, text); else showToast('Saatler zaten bu şekilde dağıtılmış.');
-    if (result.skipped.length) showToast(`Günlük kapasiteye sığmayan hafta atlandı: ${result.skipped.join(', ')}`, 7000);
+    if (result.skipped.length) showToast(action === 'sequential' ? `Overbooking olan hafta atlandı: ${result.skipped.join(', ')}. Bu haftaların dağılımını elle ayarlaman önerilir.` : `Dağıtılamayan hafta atlandı: ${result.skipped.join(', ')}`, 9000);
 }
 async function runCellAction(action) {
     const field = byId('cell-hours'), cells = bookedCells();
-    if (saving || dailySaving || !workload.length || !cells.length) return;
-    if (dailyDirty.size) { showToast('Önce günlük değişiklikleri kaydet veya geri al.'); return; }
+    if (saving || !workload.length || !cells.length || afterDays(() => runCellAction(action))) return;
     const spread = action !== 'delete', changed = spread && field.value !== field.dataset.initial;
     if (changed && (!field.value || !field.checkValidity())) { field.reportValidity(); return; }
     saving = true; byId('cell-save').disabled = true; syncBookingTools(true);
@@ -442,7 +462,7 @@ function closeAssign(restoreFocus = false) {
 }
 async function openAssign(button) {
     if (assignSaving || saving) return;
-    if (dailyDirty.size || dailySaving) { showToast('Önce günlük değişiklikleri kaydet veya geri al.'); return; }
+    if (afterDays(() => openAssign(button))) return;
     if (assignAnchor === button) { closeAssign(true); return; }
     closeAssign(); closeCellPopup();
     const popup = byId('assign-popup'), form = byId('assign-form');
@@ -485,19 +505,26 @@ function syncAssignSelection() {
     byId('assign-status').textContent = count > 100 ? 'En fazla 100 kişi seçebilirsin.' : count ? count + ' kişi seçildi' : 'Henüz kişi seçilmedi.';
 }
 
+// Days may not hold more than the booking of their week, unless the week is raised on purpose. rows: [{name, weekly, total}]
+function askWeekRaise(rows) {
+    const [first] = rows, one = rows.length === 1;
+    return askConfirm(one ? `${first.name ? first.name + ': ' : ''}Günlere yazılan toplam ${formatHours(first.total)} saat, ama bu haftanın booking’i ${formatHours(first.weekly)} saat. Haftalık booking ${formatHours(first.total)} saate çıkarılsın mı?`
+        : `${rows.length} haftada günlere yazılan toplam, o haftanın booking saatini aşıyor. Bu haftaların booking’i günlerin toplamına çıkarılsın mı?`, {ok:one ? `${formatHours(first.total)} saate çıkar` : 'Hepsini artır'});
+}
 async function saveDaily(event) {
     event.preventDefault();
     const form = event.currentTarget, button = form.querySelector('button[type=submit]'), status = form.querySelector('[role=status]');
     if (!button || button.disabled) return;
     const inputs = [...form.querySelectorAll('.av-inputs input')];
     const controls = [button, ...inputs, ...form.querySelectorAll('[data-split]')];
-    const hours = inputs.map(input => Number(input.value));
+    const hours = inputs.map(input => Number(input.value)), total = daySum(hours), weekly = Number(form.dataset.weeklyHours), raise = total > weekly;
+    if (raise && !await askWeekRaise([{name:form.querySelector('[data-job-name]')?.textContent, weekly, total}])) { status.textContent = `Kaydedilmedi: günlerin toplamı ${formatHours(weekly)} saati aşamaz.`; return; }
     controls.forEach(control => { control.disabled = true; });
     status.textContent = 'Kaydediliyor…';
     try {
         const result = await api('/api/booking/daily', {person_id:Number(form.dataset.pid), engagement_id:Number(form.dataset.eid),
-            week_start:form.dataset.week, hours, expected:{weekly:Number(form.dataset.weeklyHours), daily:inputs.map(input => Number(input.defaultValue))}});
-        status.textContent = 'Kaydedildi.';
+            week_start:form.dataset.week, hours, raise_weekly:raise, expected:{weekly:Number(form.dataset.weeklyHours), daily:inputs.map(input => Number(input.defaultValue))}});
+        status.textContent = 'Kaydedildi.'; if (raise) form.dataset.weeklyHours = String(total);
         inputs.forEach((input,i) => { input.defaultValue = String(hours[i]); });
         showBookingUndo(result.undo_token);
         try { await syncAfterSave([form.dataset.pid]); }
@@ -593,11 +620,65 @@ const dayNames = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum'];
 const dayKey = (pid, eid, week) => pid + ':' + eid + ':' + week;
 const daySum = hours => Math.round(hours.reduce((a,b) => a+b, 0) * 100) / 100;
 function dailyStatus(text) { const status = byId('grid-day-status'); if (status) status.textContent = text; if (text && !['Kaydedildi.', 'Kaydediliyor…'].includes(text) && !text.endsWith('satır kaydedilmeyi bekliyor.')) showToast(text, 4500); }
-function syncDailyControls() {
-    if (!byId('grid-save-days')) return;
-    byId('grid-save-days').disabled = dailySaving || !dailyDirty.size;
-    byId('grid-reset-days').disabled = dailySaving || !dailyDirty.size;
+// Hours typed or painted on days are saved by themselves, like weekly hours; "Geri al" in the message takes the last save back.
+let dayTimer = 0, daySave = null;
+// Weeks that were empty and got their hours from the days: there the days are the booking, so growing needs no question.
+const weeksFromDays = new Set();
+const daysPending = () => dailyDirty.size > 0 || dailySaving;
+function queueDaySave() { clearTimeout(dayTimer); if (!dailyPainting && dailyDirty.size) dayTimer = setTimeout(saveDays, 120); }
+function saveDays() {
+    clearTimeout(dayTimer);
+    return daySave ||= (async () => {
+        dailySaving = true; dailyStatus('Kaydediliyor…');
+        const people = new Set(); let token = null, refused = false;
+        try {
+            // Typing goes on during a save, so what changed meanwhile is sent in the next round.
+            while (dailyDirty.size) {
+                const large = [...dailyDirty].filter(([key, row]) => row.original.weekly && !weeksFromDays.has(key) && daySum(row.daily) > row.original.weekly);
+                if (large.length && !await askWeekRaise(large.map(([, row]) => ({weekly:row.original.weekly, total:daySum(row.daily)})))) {
+                    for (const [key, row] of large) { dailyDirty.delete(key); for (const table of dailyExpanded.keys()) refreshDailyRow(table, row.week_start, key, row.original.daily); }
+                    dailyStatus('Kaydedilmedi: günlerin toplamı haftalık booking’i aşamaz.');
+                    if (!dailyDirty.size) { refused = true; break; }
+                }
+                const sent = [...dailyDirty].slice(0, 100);
+                for (const [key, row] of sent) if (!row.original.weekly) weeksFromDays.add(key);
+                const result = await api('/api/booking/grid-days', {rows:sent.map(([, row]) => ({...row, ...bookingViewScope()}))});
+                token = result.undo_token;
+                for (const saved of result.saved) {
+                    const key = dayKey(saved.person_id, saved.engagement_id, saved.week_start), before = sent.find(([k]) => k === key)[1], now = dailyDirty.get(key), record = {weekly:saved.weekly, daily:saved.daily};
+                    people.add(saved.person_id);
+                    if (now === before || !now || now.daily.every((h, k) => h === saved.daily[k]) && now.booking_type === saved.booking_type && now.note === saved.note) dailyDirty.delete(key);
+                    else Object.assign(now, {original:record, original_meta:{booking_type:saved.booking_type, note:saved.note}});
+                    for (const [table, weeks] of dailyExpanded) {
+                        const view = weeks.get(saved.week_start);
+                        if (!view?.data.rows) continue;
+                        view.data.rows[saved.person_id + ':' + saved.engagement_id] = record;
+                        refreshDailyRow(table, saved.week_start, key, dailyDirty.get(key)?.daily || saved.daily);
+                    }
+                }
+            }
+            if (!refused) dailyStatus('Kaydedildi.');
+        } catch (err) {
+            for (const [key, row] of dailyDirty) for (const table of dailyExpanded.keys()) { const daily = row.original.daily; dailyDirty.delete(key); refreshDailyRow(table, row.week_start, key, daily); }
+            dailyDirty.clear(); dailyStatus('Kaydedilmedi.'); showToast(err.message, 9000);
+        } finally { dailySaving = false; }
+        if (people.size) {
+            if (token) showBookingUndo(token, 'Günlük saatler kaydedildi.');
+            try { await syncAfterSave([...people]); } catch (_) { showToast('Kaydedildi. Güncel tablo için sayfayı yenile.', 5000); }
+        }
+    })().finally(() => { daySave = null; queueDaySave(); });
 }
+// For steps that need every hour saved first: true means "wait", and the step runs again by itself.
+function afterDays(again) {
+    if (!daysPending() && !daySave) return false;
+    saveDays().then(() => { if (!daysPending()) again(); });
+    return true;
+}
+document.addEventListener('click', event => {
+    const link = daysPending() && event.target.closest?.('a[href]');
+    if (!link || event.button || event.ctrlKey || event.metaKey || event.shiftKey || link.target) return;
+    event.preventDefault(); event.stopImmediatePropagation(); saveDays().then(() => link.click());
+}, true);
 function refreshDailyRow(table, week, key, values) {
     const view = dailyExpanded.get(table)?.get(week);
     const cell = view?.rows.get(key);
@@ -606,7 +687,7 @@ function refreshDailyRow(table, week, key, values) {
     cell.querySelectorAll('.day-cell[data-index]').forEach((tile, i) => renderDayTile(tile, values[i], meta));
 }
 function updateDay(cell, i, value, edits = {}, allDays = null) {
-    if (dailySaving || saving || !Number.isFinite(value) || value < 0 || value > 24) return;
+    if (saving || !Number.isFinite(value) || value < 0 || value > 24) return;
     const {personId, engagementId, week} = cell.dataset;
     const key = dayKey(personId, engagementId, week);
     const rows = dailyExpanded.get(cell.closest('table')).get(week).data.rows;
@@ -617,14 +698,15 @@ function updateDay(cell, i, value, edits = {}, allDays = null) {
     const note = Object.hasOwn(edits,'note') ? edits.note.trim() || null : pending ? pending.note : original_meta.note;
     if (allDays) current.splice(0,5,...allDays);
     else current[i] = Math.round(value * 100) / 100;
-    if (current.every((h,k) => h === original.daily[k]) && (!original.weekly || (booking_type === original_meta.booking_type && note === original_meta.note))) dailyDirty.delete(key);
+    if (current.every((h,k) => h === original.daily[k]) && (!original.weekly || (booking_type === original_meta.booking_type && note === original_meta.note)) && !dailySaving) dailyDirty.delete(key);
     else dailyDirty.set(key, {person_id:Number(personId), engagement_id:Number(engagementId), week_start:week, daily:current, original, original_meta, booking_type, note});
     for (const table of dailyExpanded.keys()) {
         refreshDailyRow(table, week, key, current);
     }
-    syncDailyControls(); dailyStatus(dailyDirty.size ? dailyDirty.size + ' satır kaydedilmeyi bekliyor.' : '');
+    queueDaySave();
 }
 function renderDayTile(tile, value, meta = null) {
+    const off = tile.dataset.off || ''; tile.classList.toggle('day-away', Boolean(off));
     tile.dataset.hours = String(value);
     tile.textContent = value ? formatHours(value) : '';
     tile.classList.toggle('day-has-hours', value > 0);
@@ -634,8 +716,8 @@ function renderDayTile(tile, value, meta = null) {
     tile.classList.toggle('booking-has-note', Boolean(value && meta?.note));
     const typeLabel = value && kind !== 'final' ? ' · '+bookingTypeNames[kind] : '';
     const noteLabel = value && meta?.note ? ' · Booking notu var' : '';
-    tile.setAttribute('aria-label', tile.dataset.label + ': ' + formatHours(value) + ' saat' + typeLabel + noteLabel);
-    if (meta) tile.title = formatHours(value) + ' saat' + typeLabel + noteLabel;
+    tile.setAttribute('aria-label', tile.dataset.label + ': ' + formatHours(value) + ' saat' + typeLabel + noteLabel + (off ? ' · '+off : ''));
+    if (meta || off) tile.title = [off, formatHours(value) + ' saat' + typeLabel + noteLabel].filter(Boolean).join(' · ');
 }
 function applyDay(tile, value, meta) {
     updateDay(tile.closest('.grid-expanded-cell'), Number(tile.dataset.index), value, meta);
@@ -645,30 +727,49 @@ function paintDay(tile) {
     if (!standard.value || !standard.checkValidity()) { standard.reportValidity(); return; }
     applyDay(tile, Number(standard.value));
 }
+const overbookedText = 'Burada overbooking var: saatler, kişinin o haftaki diğer işleriyle birlikte günlük kapasiteye sığmıyor. Dağılımı elle ayarlaman önerilir.';
+// Hundredths per day that the other work of this person leaves free, with day changes that are not saved yet.
+async function freeDayCents(personId, engagementId, week) {
+    const {free} = await api('/api/booking/day-workload?' + new URLSearchParams({person_id:personId, engagement_id:engagementId, week_start:week, day:0}));
+    for (const row of dailyDirty.values()) if (row.person_id === Number(personId) && row.week_start === week && row.engagement_id !== Number(engagementId))
+        free.forEach((hours,i) => { free[i] = hours + row.original.daily[i] - row.daily[i]; });
+    return free.map(hours => Math.max(0, Math.min(2400, Math.round(hours*100))));
+}
+// Equal shares in hundredths; holidays and days of leave stay empty unless there is no other day.
+function splitOverWorkdays(cents, limits) {
+    const work = limits.flatMap((limit,i) => limit > 0 ? [i] : []), used = work.length ? work : limits.map((_,i) => i), parts = limits.map(() => 0);
+    used.forEach((day,n) => { parts[day] = Math.floor(cents/used.length) + (n < cents%used.length ? 1 : 0); });
+    return parts;
+}
+// What an opened week says about one day: the holiday, or the leave of this person.
+const dayOff = (cell, data, i) => [data.off?.[i], cell.dataset.away && JSON.parse(cell.dataset.away)[i]].filter(Boolean).join(' · ');
 function splitGridWeeklyHours(cents, limits, sequential) {
     if (!Number.isSafeInteger(cents) || cents<=0 || limits.length!==5) return null;
-    if (!sequential) return limits.map((_,i)=>Math.floor(cents/5)+(i<cents%5?1:0));
+    if (!sequential) return splitOverWorkdays(cents, limits);
     if (limits.some(h=>!Number.isSafeInteger(h)||h<0) || limits.reduce((a,b)=>a+b,0)<cents) return null;
     return limits.map(limit=>{const hours=Math.min(cents,limit);cents-=hours;return hours;});
 }
 document.addEventListener('DOMContentLoaded',()=>{
-    byId('grid-split-actions')?.addEventListener('click',event=>{
+    byId('grid-split-actions')?.addEventListener('click',async event=>{
         const button=event.target.closest('[data-grid-split]'), tile=editingDay;
-        if(!button||!tile||dailySaving||saving)return;
+        if(!button||!tile||saving)return;
         const cell=tile.closest('.grid-expanded-cell'), {personId,engagementId,week}=cell.dataset;
         const view=dailyExpanded.get(cell.closest('table'))?.get(week);
         const original=view?.data.rows?.[personId+':'+engagementId];
         if(!original?.weekly){showToast('Önce bu haftanın booking saatini gir.');return;}
         const sequential=button.dataset.gridSplit==='sequential';
-        const limits=view.data.capacities.map(h=>Math.min(2400,Math.round(h*100)));
+        let limits=(view.data.own?.[personId]||view.data.capacities).map(h=>Math.min(2400,Math.round(h*100)));
+        if(sequential){
+            try{limits=await freeDayCents(personId,engagementId,week);}catch(err){showToast(err.message,5000);return;}
+            if(editingDay!==tile||saving)return;
+        }
         const split=splitGridWeeklyHours(Math.round(original.weekly*100),limits,sequential);
         if(!split||split.some(h=>h>2400)){
-            showToast(sequential?'Saatler günlük kapasitelere sığmıyor. Dağılım değiştirilmedi.':'Saatler günlük giriş limitini aşıyor. Dağılım değiştirilmedi.');return;
+            showToast(sequential?overbookedText:'Saatler günlük giriş limitini aşıyor. Dağılım değiştirilmedi.',7000);return;
         }
         // Spread only after validating every day, preserving staged type and note.
         updateDay(cell,0,split[0]/100,bookingMetaEdits(),split.map(h=>h/100));
         closeCellPopup(); tile.focus({preventScroll:true});
-        showToast('Dağılım hazır. Günlük saatleri kaydet’e bas.');
     });
 });
 function setBookingEditorMode(daily) {
@@ -676,7 +777,7 @@ function setBookingEditorMode(daily) {
     byId('cell-clear').hidden = !daily; if (daily) byId('cell-booking-tools').hidden = true;
     byId('cell-hours').max = daily ? '24' : '168';
     byId('cell-hours-label').textContent = daily ? 'Günlük booking saati' : 'Haftalık booking saati';
-    byId('cell-save').textContent = daily ? 'Uygula' : 'Kaydet';
+    byId('cell-save').textContent = 'Kaydet';
 }
 function positionCellPopup(popup, anchor) {
     const rect=anchor.getBoundingClientRect(), margin=8;
@@ -701,7 +802,7 @@ function showBookingEditor(anchor) {
     byId('cell-hours').select();
 }
 async function openDayEditor(tile) {
-    if (dailySaving || saving) return;
+    if (saving) return;
     closeCellPopup();
     editingDay = tile;
     setBookingEditorMode(true);
@@ -732,7 +833,7 @@ async function openDayEditor(tile) {
             entries.set(row.engagement_id, {name, hours:row.daily[day], unallocated});
         }
         const others = [...entries].filter(([id,row]) => id !== ownId && row.hours > 0).map(([,row]) => row);
-        workload = [{label:tile.dataset.label, capacity:data.capacity, own:Number(tile.dataset.hours), others,
+        workload = [{label:tile.dataset.label, capacity:data.capacity, off:data.off, own:Number(tile.dataset.hours), others,
                      total:daySum(others.map(row => row.hours)), unallocated:daySum([...entries.values()].map(row => row.unallocated))}];
         byId('cell-popup-title').textContent = data.person + ' · ' + data.engagement;
         byId('cell-save').disabled = byId('cell-clear').disabled = false;
@@ -754,12 +855,13 @@ function viewDayCell(cell, week, data) {
         const detail = cell.dataset.avKey;
         markBookingMissing(cell,unallocated);
         for (let i=0; i<5; i++) {
-            const tile = document.createElement(detail && hours[i] ? 'button' : 'div');
-            tile.className = 'day-cell'; tile.dataset.label = dayNames[i] + ' ' + data.days[i];
+            // Any day of a booked week opens its bookings, also one without hours: that is where they get divided.
+            const tile = document.createElement(detail ? 'button' : 'div');
+            tile.className = 'day-cell'; tile.dataset.label = dayNames[i] + ' ' + data.days[i]; tile.dataset.off = dayOff(cell, data, i);
             renderDayTile(tile, hours[i]);
             if (hours[i]) { tile.classList.remove('day-green'); tile.classList.add('day-' + colors[i]); }
             if (unallocated > 0) tile.title = formatHours(unallocated) + ' saat henüz günlere dağıtılmadı';
-            if (tile.tagName === 'BUTTON') { tile.type = 'button'; tile.dataset.detail = detail; }
+            if (tile.tagName === 'BUTTON') { tile.type = 'button'; tile.dataset.detail = detail; if (!hours[i]) tile.setAttribute('aria-label', tile.dataset.label + ' · saat yok, booking detayını aç'); }
             else tile.classList.add('grid-day-read');
             wrapper.append(tile);
         }
@@ -776,7 +878,7 @@ function viewDayCell(cell, week, data) {
         const editable = Boolean(personId && IS_ADMIN && !cell.closest('[data-read-only]'));
         const tile = document.createElement(editable ? 'button' : 'div');
         tile.className = 'day-cell'; tile.dataset.index = i;
-        tile.dataset.label = dayNames[i] + ' ' + data.days[i];
+        tile.dataset.label = dayNames[i] + ' ' + data.days[i]; tile.dataset.off = dayOff(cell, data, i);
         renderDayTile(tile, values[i], dailyDirty.get(key) || cellBookingMeta(cell));
         if (editable) {
             tile.type = 'button';
@@ -808,7 +910,7 @@ document.addEventListener('contentvisibilityautostatechange', event => {
     chunk.style.height = event.skipped ? 'var(--plan-chunk-height)' : '';
     if (event.skipped || chunk.closest('.daily-viewport-grid') || !chunk.querySelector('.day-cells-container')) return;
     // Animations pause in skipped chunks. Finish them, so the week-opening effect never replays while scrolling.
-    for (const animation of chunk.getAnimations({subtree:true})) if (animation.animationName === 'expandIn') animation.finish();
+    for (const animation of chunk.getAnimations({subtree:true})) if (['expandIn','day-cells-in'].includes(animation.animationName)) animation.finish();
 }, true);
 // Chunks size their columns independently. Repeat any width the header had to stretch, e.g. for a one-week month label.
 let planChunkTables = 0;
@@ -909,7 +1011,8 @@ function lazyGridObserver(table) {
 }
 async function toggleGridWeek(button, preloaded = null, lazy = false) {
     const head = button.closest('th'), table = head.closest('table'), week = head.dataset.week;
-    if (!week || dailySaving || saving || openingWeeks.has(button)) return;
+    if (!week || saving || openingWeeks.has(button)) return;
+    if (daysPending() || daySave) { await saveDays(); if (saving || !button.isConnected) return; }
     closeCellPopup();
     if (!dailyExpanded.has(table)) dailyExpanded.set(table, new Map());
     const tableWeeks = dailyExpanded.get(table), existing = tableWeeks.get(week);
@@ -927,7 +1030,7 @@ async function toggleGridWeek(button, preloaded = null, lazy = false) {
     }
     openingWeeks.add(button); button.disabled = true;
     try {
-        const data = preloaded ?? (head.dataset.days ? {days:JSON.parse(head.dataset.days), capacities:JSON.parse(head.dataset.capacities)} : await api('/api/booking/grid-days?' + new URLSearchParams({week,...(new URLSearchParams(location.search).has('types') && document.querySelector('[data-plan-type-switches]') ? {display:'1',types:new URLSearchParams(location.search).get('types')} : {})})));
+        const data = preloaded ?? (head.dataset.days ? {days:JSON.parse(head.dataset.days), capacities:JSON.parse(head.dataset.capacities), off:JSON.parse(head.dataset.off)} : await api('/api/booking/grid-days?' + new URLSearchParams({week,...(new URLSearchParams(location.search).has('types') && document.querySelector('[data-plan-type-switches]') ? {display:'1',types:new URLSearchParams(location.search).get('types')} : {})})));
         const column = gridColumns(table).get(head);
         if (!column?.month) throw new Error('Hafta sütunu bulunamadı.');
         const {month, total} = column;
@@ -955,7 +1058,7 @@ async function toggleGridWeek(button, preloaded = null, lazy = false) {
             const item = document.createElement('span'); item.className = 'day-header-item';
             const day = document.createElement('span'); day.className = 'day-name'; day.textContent = name;
             const date = document.createElement('span'); date.className = 'day-date'; date.textContent = data.days[i];
-            item.title = formatHours(data.capacities[i]) + ' saat kapasite';
+            item.title = formatHours(data.capacities[i]) + ' saat kapasite' + (data.off?.[i] ? ' · ' + data.off[i] : ''); item.classList.toggle('day-holiday', Boolean(data.off?.[i]));
             item.append(day,date); labels.append(item);
         });
         month.colSpan += 4; head.colSpan = 5; head.classList.add('week-expanded-parent');
@@ -999,7 +1102,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     document.addEventListener('mousedown', e => {
         const tile = e.target.closest('.grid-editable-day');
-        if (!tile || e.button !== 0 || dailySaving || saving || !byId('grid-standard')?.checked) return;
+        if (!tile || e.button !== 0 || saving || !byId('grid-standard')?.checked) return;
         e.preventDefault(); dailyPainting = tile.closest('tr'); paintDay(tile);
     });
     document.addEventListener('mouseover', e => {
@@ -1013,46 +1116,15 @@ document.addEventListener('DOMContentLoaded', () => {
         if (byId('grid-standard')?.checked) paintDay(tile);
         else openDayEditor(tile);
     });
-    window.addEventListener('mouseup', () => { dailyPainting = null; });
-    window.addEventListener('blur', () => { dailyPainting = null; });
+    window.addEventListener('mouseup', () => { dailyPainting = null; queueDaySave(); });
+    window.addEventListener('blur', () => { dailyPainting = null; queueDaySave(); });
     byId('grid-standard')?.addEventListener('change', event => {
         dailyPainting = null;
         byId('grid-standard-hours').disabled = !event.target.checked;
     });
-    byId('grid-save-days')?.addEventListener('click', async () => {
-        if (dailySaving || saving || !dailyDirty.size) return;
-        dailySaving = true; syncDailyControls(); dailyStatus('Kaydediliyor…');
-        const button = byId('grid-save-days');
-        clearTimeout(button.confirmTimer); button.classList.remove('save-confirm'); button.textContent = 'Kaydediliyor…';
-        try {
-            const result = await api('/api/booking/grid-days', {rows:[...dailyDirty.values()].map(row=>({...row,...bookingViewScope()}))});
-            for (const row of result.saved) {
-                for (const [table, weeks] of dailyExpanded) {
-                    const view = weeks.get(row.week_start);
-                    if (!view || !view.data.rows) continue;
-                    view.data.rows[row.person_id + ':' + row.engagement_id] = {weekly:row.weekly, daily:row.daily};
-                    refreshDailyRow(table, row.week_start, dayKey(row.person_id,row.engagement_id,row.week_start), row.daily);
-                }
-            }
-            dailyDirty.clear(); dailyStatus('Kaydedildi.');
-            button.textContent = 'Kaydedildi ✓'; button.classList.add('save-confirm');
-            showBookingUndo(result.undo_token);
-            button.confirmTimer = setTimeout(() => { button.textContent = 'Günlük saatleri kaydet'; button.classList.remove('save-confirm'); }, 1500);
-            try { await syncAfterSave(result.saved.map(row => row.person_id)); }
-            catch (_) { dailyStatus('Kaydedildi. Güncel tablo için sayfayı yenile.'); }
-        } catch (err) { button.textContent = 'Günlük saatleri kaydet'; dailyStatus(err.message); }
-        finally { dailySaving = false; syncDailyControls(); }
-    });
-    byId('grid-reset-days')?.addEventListener('click', () => {
-        if (dailySaving) return;
-        const changes = [...dailyDirty]; dailyDirty.clear();
-        for (const [key, row] of changes) {
-            for (const table of dailyExpanded.keys()) refreshDailyRow(table, row.week_start, key, row.original.daily);
-        } syncDailyControls(); dailyStatus('Değişiklikler geri alındı.');
-    });
     window.addEventListener('beforeunload', e => { if (dailyDirty.size) { e.preventDefault(); e.returnValue = ''; } });
     // The page arrives as the weekly grid. Show the chosen scale only once every script has finished building it.
-    const reveal = () => document.body.classList.remove('scale-preparing');
+    const reveal = () => { if (!window.pageFetchesTable) revealPage(); };
     restoreExpandedDays().finally(() => {
         restoreGridScroll();
         setTimeout(() => { requestAnimationFrame(() => requestAnimationFrame(reveal)); setTimeout(reveal, 400); });

@@ -74,10 +74,13 @@ for bad in (1, 2, 9, 'x', None): call(bora, api + '/engagements', dict(engagemen
 call(boss, api + '/engagements', dict(engagement_id=2)); call(bora, api + '/engagement/2', method='delete'); call(bora, api + '/engagement/2', status=404, method='delete')
 print('PASS: managers offer only engagements they may see themselves.')
 
+assert can.get('/').headers['Location'] == '/hub/' and can.get('/merge').status_code == 200 and can.get('/').headers['Location'] == '/merge' == can.get('/login', follow_redirects=False).headers['Location'].replace('/', '/merge')
+assert can.get('/hub/').status_code == 200 and can.get('/').headers['Location'] == '/hub/' and can.get('/hub/api/people').status_code != 500 and can.get('/hub/side/plan')
 assert can.get('/').headers['Location'] == '/merge' and can.get('/hub/side/hub').headers['Location'] == '/hub/' and can.get('/').headers['Location'] == '/hub/'
 nav = doc(can, page); assert nav.select_one('.side-switch [aria-current]').text.strip() == 'Hub' and not nav.select('.sidebar-nav a[href="/merge"]') and [a.text.strip() for a in nav.select('.sidebar-nav > a')] == ['Gruplarım', 'kankiler', 'Spirit']
 can.get('/logout'); assert can.post('/login', data={'username': 'can', 'password': 'test-only'}).headers['Location'] == '/' and can.get('/').headers['Location'] == '/hub/'
-can.get('/hub/side/plan'); assert can.get('/').headers['Location'] == '/merge' and can.get('/hub/side/x').status_code == 404 and doc(can, '/merge').select_one('.side-switch [aria-current]').text.strip() == 'Plan'
+can.get('/logout'); can.post('/login', data={'username': 'bora', 'password': 'test-only'}); assert can.get('/').headers['Location'] == '/merge'
+can.get('/logout'); can.post('/login', data={'username': 'can', 'password': 'test-only'}); can.get('/hub/side/plan'); assert can.get('/').headers['Location'] == '/merge' and can.get('/hub/side/x').status_code == 404 and doc(can, '/merge').select_one('.side-switch [aria-current]').text.strip() == 'Plan'
 print('PASS: Plan and Hub have their own menu, and the side used last opens after signing in.')
 
 call(bora, api, dict(layout='split')); call(bora, api, dict(layout='x'), 400); assert doc(bora, page).select_one('[name=layout][checked]')['value'] == 'split'

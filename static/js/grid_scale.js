@@ -105,10 +105,13 @@
         window.addEventListener('pageshow', e => { if (e.persisted) { select.value=initial; setPending(false); document.body.classList.remove('scale-preparing'); } });
         select.addEventListener('change',()=>{
             const next=select.value;
-            if (dailyDirty.size || dailySaving || saving || assignSaving) { select.value=initial; showToast('Önce açık booking değişikliklerini bitir.'); return; }
+            if (afterDays(() => { select.value=next; select.dispatchEvent(new Event('change')); })) return;
+            if (saving || assignSaving) { select.value=initial; showToast('Önce açık booking değişikliklerini bitir.'); return; }
             const url=new URL(location.href);
             if (next==='week') url.searchParams.delete('scale'); else url.searchParams.set('scale',next);
             url.searchParams.delete('period'); url.searchParams.delete('on');
+            const format=byId('team-view-mode');
+            if (format) try { sessionStorage.setItem('planner.typeFilterTeamView',JSON.stringify({path:url.pathname+url.search,value:format.value})); } catch (_) {}
             setPending(true); planFilters.carry();
             document.body.style.setProperty('--scale-label', `'${select.selectedOptions[0].textContent} görünüm hazırlanıyor…'`); document.body.classList.add('scale-preparing');
             requestAnimationFrame(() => requestAnimationFrame(() => location.assign(url.href)));

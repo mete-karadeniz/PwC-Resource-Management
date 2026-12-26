@@ -7,13 +7,17 @@
 {% if profile_kind == 'person' %}
 <label>Unvan <select class="planner-field" name="title">{% if record.title not in active_titles|map(attribute='name')|list %}<option selected>{{ record.title }}</option>{% endif %}{% for title in active_titles %}<option {% if title.name == record.title %}selected{% endif %}>{{ title.name }}</option>{% endfor %}</select></label>
 {% for key,label,limit in [('title_short','Title Short',50),('title_2','Title 2',100),('email','Mail',150),('guid','Guid',64),('city','City',100)] %}<label>{{ label }} <input class="planner-field" name="{{ key }}" value="{{ record[key] or '' }}" maxlength="{{ limit }}"></label>
-{% endfor %}{% else %}
+{% endfor %}<fieldset class="own-limits"><legend>Kişisel haftalık kapasite <small>(isteğe bağlı)</small></legend><p class="settings-note">Haftalık saati farklı olan ayları yaz; boş ayda sistemin saati geçerli. Her yıl tekrarlanır.</p>
+<label class="own-limits-all">Bütün aylar <input class="planner-field" type="number" id="own-limits-all" min="0" max="120" step="0.5" aria-label="Bütün aylara yaz"></label><button type="button" class="btn btn-outline btn-sm" id="own-limits-clear">Temizle</button>
+<div class="own-limits-grid">{% for hours in record.get_own_limits() %}<label>{{ ['Oca','Şub','Mar','Nis','May','Haz','Tem','Ağu','Eyl','Eki','Kas','Ara'][loop.index0] }} <input class="planner-field" type="number" data-own-limit min="0" max="120" step="0.01" value="{{ '%g'|format(hours) if hours is not none else '' }}" placeholder="{{ '%g'|format(grid_caps.limits[loop.index0]) }}"></label>{% endfor %}</div></fieldset>
+{% else %}
 <label>Müşteri <input class="planner-field" name="client" value="{{ record.client or '' }}" maxlength="200"></label>
 <label>iPower Code <input class="planner-field" name="ipower_code" value="{{ record.ipower_code or '' }}" maxlength="50"></label>
 {% for column,label,person in record.get_roles() %}<div class="profile-person"><label for="profile-{{ column }}">{{ label }}</label><div class="person-picker" data-person-picker data-name="{{ column }}" data-id="profile-{{ column }}"{% if person %} data-value="{{ person.id }}" data-text="{{ person.name }}"{% endif %}></div></div>
 {% endfor %}
 <label>Durum <select class="planner-field" name="status">{% for status in ['Active','Pipeline','Completed'] %}<option {% if status == record.status %}selected{% endif %}>{{ status }}</option>{% endfor %}</select></label>
 {% endif %}
+{% if profile_kind == 'person' and skills %}{% set has = record.skills|map(attribute='skill_id')|list %}<fieldset data-skills><legend>Yetkinlikler</legend>{% for s in skills %}<label class="planner-toggle"><input type="checkbox" name="skills" value="{{ s.name }}" {% if s.id in has %}checked{% endif %}> {{ s.name }}</label>{% endfor %}</fieldset>{% endif %}
 {% set chosen = record.get_departments() if profile_kind == 'person' else record.get_units() %}<fieldset><legend>{{ unit_label }} <small>(birden fazla olabilir)</small></legend>{% for unit in active_units %}<label class="planner-toggle"><input type="checkbox" name="units" value="{{ unit.short_name }}" {% if unit.short_name in chosen %}checked{% endif %}> {{ unit.short_name }}</label>{% endfor %}</fieldset>
 <div class="cell-popup-actions"><button class="btn btn-primary btn-sm" type="submit">Kaydet</button></div><p class="planner-msg" role="status"></p>
 </form></div>
