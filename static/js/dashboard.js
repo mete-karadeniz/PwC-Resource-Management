@@ -22,7 +22,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.querySelector('.exec-filters')?.addEventListener('change', event => event.currentTarget.requestSubmit());
     const source = byId('exec-data');
     if (!source) return;
-    const data = JSON.parse(source.textContent), kinds = ['final','ghost','stock'];
+    const data = JSON.parse(source.textContent), kinds = data.kinds || ['final','ghost','stock'], paint = kind => ['final','ghost','stock'][kinds.indexOf(kind)];
     const number = value => formatHours(Math.round(value)), compact = value => value >= 10000 ? formatHours(value / 1000) + ' bin' : number(value);
     const svgNode = (tag, attributes = {}, text) => {
         const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
@@ -55,7 +55,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function weekly(host) {
         const rows = data.weekly, width = host.clientWidth, height = 290, left = 52, right = 14, top = 30, bottom = 28;
-        const max = Math.max(...rows.map(r => Math.max(r.cap, r.final + r.ghost + r.stock)), 1), step = niceStep(max, 4), limit = Math.ceil(max / step) * step;
+        const max = Math.max(...rows.map(r => Math.max(r.cap, kinds.reduce((sum, kind) => sum + r[kind], 0))), 1), step = niceStep(max, 4), limit = Math.ceil(max / step) * step;
         const y = value => top + (height - top - bottom) * (1 - value / limit), slot = (width - left - right) / rows.length, bar = Math.min(24, slot * .68);
         const svg = svgNode('svg', {width, height, viewBox:`0 0 ${width} ${height}`});
         for (let value = 0; value <= limit; value += step) svg.append(svgNode('line', {x1:left, x2:width - right, y1:y(value), y2:y(value), class:value ? 'grid' : 'base'}), svgNode('text', {x:left - 8, y:y(value) + 4, 'text-anchor':'end'}, compact(value)));
@@ -65,12 +65,12 @@ document.addEventListener('DOMContentLoaded', () => {
             const total = kinds.reduce((sum, kind) => sum + row[kind], 0); let level = 0;
             present.forEach((kind, k) => {
                 const y0 = y(level), y1 = y(level + row[kind]), gap = k ? 2 : 0; level += row[kind];
-                if (y0 - y1 - gap > .5) group.append(svgNode('path', {d:column(center - bar / 2, y1, bar, y0 - y1 - gap, k === present.length - 1 ? 4 : 0), class:'f-' + kind}));
+                if (y0 - y1 - gap > .5) group.append(svgNode('path', {d:column(center - bar / 2, y1, bar, y0 - y1 - gap, k === present.length - 1 ? 4 : 0), class:'f-' + paint(kind)}));
             });
             group.append(svgNode('rect', {x:left + slot * i, y:top, width:slot, height:height - top - bottom, class:'hit'}));
             const share = row.cap ? Math.round(100 * total / row.cap) : 0;
             group.setAttribute('aria-label', `${row.full}: ${number(total)} saat, kapasitenin yüzde ${share}`);
-            interactive(group, row.full, [['%' + share, 'doluluk'], ...present.map(kind => [number(row[kind]) + ' sa', data.types[kind], kind]), [number(row.cap) + ' sa', 'Kapasite', 'cap']]);
+            interactive(group, row.full, [['%' + share, 'doluluk'], ...present.map(kind => [number(row[kind]) + ' sa', data.types[kind], paint(kind)]), [number(row.cap) + ' sa', 'Kapasite', 'cap']]);
             svg.append(group);
             if (i % every === 0) svg.append(svgNode('text', {x:center, y:height - 8, 'text-anchor':'middle'}, row.label));
         });

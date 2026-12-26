@@ -402,6 +402,10 @@ HUB_LAYOUTS = {'rows': 'Kişi başına satır', 'split': 'Bölünmüş hücre', 
 HUB_OUTCOMES = {'done': 'Bitti', 'cancelled': 'İptal'}
 
 
+# What a member may be chosen for. Managers set up the group; the rest says who can plan an engagement, prepare or review a task.
+HUB_MEMBER_ROLES = {'manager': 'Yönetici', 'planner': 'Planner', 'reviewer': 'Reviewer', 'preparer': 'Preparer'}
+
+
 class HubGroup(db.Model):
     __tablename__ = 'hub_groups'
     id = db.Column(db.Integer, primary_key=True)
@@ -426,6 +430,11 @@ class HubGroup(db.Model):
 
     def get_fields(self):
         return [key for key in (self.fields or '').split(',') if key in self.field_options()]
+
+    def role_options(self):
+        # Groups that work like the plan have no tasks to prepare or review.
+        hidden = {'reviewer', 'preparer'} if self.kind != 'tasks' else set() if 'reviewer' in self.get_fields() else {'reviewer'}
+        return {key: label for key, label in HUB_MEMBER_ROLES.items() if key not in hidden}
 
     def field_options(self):
         return {key: label for key, label in HUB_FIELDS.items() if self.kind == 'tasks'}
@@ -455,9 +464,20 @@ class HubMember(db.Model):
     group_id = db.Column(db.Integer, db.ForeignKey('hub_groups.id'), primary_key=True)
     person_id = db.Column(db.Integer, db.ForeignKey('persons.id'), primary_key=True, index=True)
     is_manager = db.Column(db.Boolean, nullable=False, default=False)
+    roles = db.Column(db.String(60), nullable=False, default='')  # The other roles, separated by commas.
     added_at = db.Column(db.DateTime, default=datetime.utcnow)
 
     person = db.relationship('Person')
+
+    def get_roles(self):
+        return (['manager'] if self.is_manager else []) + [key for key in HUB_MEMBER_ROLES if key in self.roles.split(',')]
+
+    def set_role(self, role, on):
+        if role == 'manager':
+            self.is_manager = on
+            return
+        kept = set(self.roles.split(',')) - {''} - {role} | ({role} if on else set())
+        self.roles = ','.join(key for key in HUB_MEMBER_ROLES if key in kept)
 
 
 class HubEngagement(db.Model):
@@ -528,26 +548,47 @@ class HubTask(db.Model):
     status_id = db.Column(db.Integer, db.ForeignKey('hub_statuses.id'), nullable=True)
     preparer_id = db.Column(db.Integer, db.ForeignKey('persons.id'), nullable=True, index=True)
     reviewer_id = db.Column(db.Integer, db.ForeignKey('persons.id'), nullable=True, index=True)
-    # Planned totals. The hours written on days may still be less or more; the table shows both.
-    preparer_budget = db.Column(db.Float, nullable=False, default=0)
-    reviewer_budget = db.Column(db.Float, nullable=False, default=0)
+    # One budget for everyone on the task. The hours written on days count against it, and may be less or more.
+    budget = db.Column(db.Float, nullable=False, default=0)
     start = db.Column(db.Date, nullable=True)
     end = db.Column(db.Date, nullable=True)
     priority = db.Column(db.String(10), nullable=False, default='')
-    note = db.Column(db.String(1000), nullable=False, default='')
     created_by = db.Column(db.String(100), nullable=False, default='')
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
+    notes = db.relationship('HubNote', cascade='all, delete-orphan', order_by='HubNote.id')
     hours = db.relationship('HubHours', cascade='all, delete-orphan')
+    loose = db.relationship('HubWeekHours', cascade='all, delete-orphan')
     tags = db.relationship('HubTaskTag', cascade='all, delete-orphan')
 
 
+class HubNote(db.Model):
+    # Notes under a task, oldest first. The name is copied so a note stays readable after its writer is gone.
+    __tablename__ = 'hub_notes'
+    id = db.Column(db.Integer, primary_key=True)
+    task_id = db.Column(db.Integer, db.ForeignKey('hub_tasks.id'), nullable=False, index=True)
+    text = db.Column(db.String(1000), nullable=False)
+    user_id = db.Column(db.Integer, nullable=True)
+    author = db.Column(db.String(100), nullable=False, default='')
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
 class HubHours(db.Model):
-    # Hours of one role on one day. A week in the table is the sum of its days.
+    # Hours of one role on one day.
     __tablename__ = 'hub_hours'
     task_id = db.Column(db.Integer, db.ForeignKey('hub_tasks.id'), primary_key=True)
     role = db.Column(db.String(10), primary_key=True)
     day = db.Column(db.Date, primary_key=True, index=True)
+    budget = db.Column(db.Float, nullable=False, default=0)
+    actual = db.Column(db.Float, nullable=False, default=0)
+
+
+class HubWeekHours(db.Model):
+    # Hours written on a week that are not on a day. The week in the table is this plus its days, like a booking and its daily split.
+    __tablename__ = 'hub_week_hours'
+    task_id = db.Column(db.Integer, db.ForeignKey('hub_tasks.id'), primary_key=True)
+    role = db.Column(db.String(10), primary_key=True)
+    week = db.Column(db.Date, primary_key=True, index=True)
     budget = db.Column(db.Float, nullable=False, default=0)
     actual = db.Column(db.Float, nullable=False, default=0)
 

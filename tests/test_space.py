@@ -23,7 +23,14 @@ with app.app_context():
         con.execute(text('ALTER TABLE hub_subs DROP COLUMN icon')); con.execute(text("INSERT INTO hub_subs VALUES (9,9,'Eski','#145ba1',0)"))
         con.execute(text("INSERT INTO bookings (id, person_id, engagement_id, week_start, hours, note) VALUES (7, 2, 1, :w, 30, 'plan notu')"), dict(w=iso[1]))
         con.execute(text('INSERT INTO daily_allocations VALUES (7, :d, 8)'), dict(d=iso[1]))
+    with db.engine.begin() as con:
+        con.execute(text('ALTER TABLE hub_tasks DROP COLUMN budget')); [con.execute(text(f'ALTER TABLE hub_tasks ADD COLUMN {c} FLOAT NOT NULL DEFAULT 0')) for c in ('preparer_budget', 'reviewer_budget')]
+        con.execute(text('ALTER TABLE hub_members DROP COLUMN roles')); con.execute(text("INSERT INTO hub_groups (id, workspace_id, name, description, color, kind, layout, fields, created_by) VALUES (8,1,'Eski','','#145ba1','tasks','rows','reviewer','x')")); con.execute(text('INSERT INTO hub_members (group_id, person_id, is_manager) VALUES (8,1,1),(8,2,0)')); con.execute(text('INSERT INTO hub_planners VALUES (8,1,2)'))
+        con.execute(text("ALTER TABLE hub_tasks ADD COLUMN note VARCHAR(1000) NOT NULL DEFAULT ''")); con.execute(text("INSERT INTO hub_tasks (id, group_id, engagement_id, name, preparer_budget, reviewer_budget, priority, note, created_by) VALUES (90,9,1,'x',6,1.5,'','eski not','Ada'),(91,9,1,'y',0,0,'','','Ada')"))
     init_planner_schema(); init_planner_schema()
+    from models import HubNote, HubTask
+    assert [m.get_roles() for m in HubMember.query.order_by(HubMember.person_id)] == [['manager', 'reviewer', 'preparer'], ['planner', 'reviewer', 'preparer']]; db.session.delete(db.session.get(HubGroup, 8)); db.session.commit()
+    assert [(n.task_id, n.text, n.author) for n in HubNote.query] == [(90, 'eski not', 'Ada')] and [t.budget for t in HubTask.query.order_by(HubTask.id)] == [7.5, 0] and 'note' not in {c['name'] for c in inspect(db.engine).get_columns('hub_tasks')}; [db.session.delete(t) for t in HubTask.query]; db.session.commit()
     rows = lambda space: sorted((b.person_id, b.engagement_id, b.week_start, b.hours, len(b.daily_allocations)) for b in Booking.query.filter_by(space_id=space))
     assert rows(0) == [(2, 1, W[1], 30, 1)] and HubSub.query.one().icon == 'fas fa-sitemap'; db.session.delete(HubSub.query.one())
     assert {'ix_bookings_engagement', 'ix_bookings_week'} <= {i['name'] for i in inspect(db.engine).get_indexes('bookings')} and 'bookings_new' not in inspect(db.engine).get_table_names()
@@ -37,7 +44,7 @@ with app.app_context():
         db.session.add(User(id=uid, username=name, password=generate_password_hash('test-only'), display_name=name.title(), role=role, person_id=pid, workspace_id=ws))
     # Ada manages the group, Bora plans Audit, Can and Derya are members; the account roles do not matter here.
     db.session.add_all([HubGroup(id=1, workspace_id=1, name='CA', kind='plan'), HubGroup(id=2, workspace_id=1, name='Gorevli', kind='tasks')])
-    db.session.add_all([HubMember(group_id=1, person_id=p, is_manager=p == 1) for p in (1, 2, 3, 4)] + [HubMember(group_id=2, person_id=1, is_manager=True), HubMember(group_id=2, person_id=2)])
+    db.session.add_all([HubMember(group_id=1, person_id=p, is_manager=p == 1, roles='planner' if p == 2 else '') for p in (1, 2, 3, 4)] + [HubMember(group_id=2, person_id=1, is_manager=True), HubMember(group_id=2, person_id=2)])
     db.session.add_all([HubEngagement(group_id=1, engagement_id=1, status_id=5), HubEngagement(group_id=1, engagement_id=2), HubEngagement(group_id=2, engagement_id=1), HubPlanner(group_id=1, engagement_id=1, person_id=2), HubStatus(id=5, group_id=1, name='Yolda', color='#145ba1'), HubStatus(id=6, group_id=2, name='Baska', color='#145ba1')] + [Booking(space_id=1, person_id=p, engagement_id=e, week_start=w, hours=h, daily_allocations=[DailyAllocation(day=w + timedelta(days=d), hours=x) for d, x in enumerate(days)]) for p, e, w, h, days in ((2, 1, W[0], 7, (3, 4)), (2, 1, W[2], 5, (5,)), (3, 2, W[0], 0, ()))]); db.session.commit()
     AppSettings.set(1, 'week_start', iso[0]); AppSettings.set(1, 'week_end', iso[-1])
 
@@ -140,7 +147,7 @@ call(can, '/g/1/api/month-hours', dict(year=year, hours=blank), 403); assert not
 call(ada, '/g/1/api/month-hours', dict(year=year, hours=blank)); assert '123' not in util(ada, '/g/1/availability'); call(ada, '/g/1/api/month-hours', hours(m1=100))
 print('PASS: a group may have its own working hours per month; empty months follow the plan.')
 
-load = ada.get(f'/hub/api/group/2/table?start={iso[1]}').json['load']['2'][0]; assert load[1:] == [12, 30], load
+load = ada.get(f'/hub/api/group/2/load?from={iso[1]}&to={(W[1] + timedelta(days=6)).isoformat()}').json['load']['2']; assert load == [0, 12, 30], load; days = ada.get('/hub/api/group/2/table').json['load']['2']; assert sum(h for d, h in days.items() if iso[1] <= d < iso[2]) == 12
 call(ada, '/hub/api/group/1/member/3', method='delete'); assert 'Can' not in names(doc(ada, '/g/1/merge')) and can.get('/g/1/merge').status_code == 404; call(ada, '/hub/api/group/1/members', dict(person_ids=[3])); assert 'Can' in names(doc(ada, '/g/1/merge'))
 call(boss, '/api/person/3', method='delete'); call(boss, '/api/engagement/2', method='delete')
 with app.app_context(): assert not Booking.query.filter(db.or_(Booking.person_id == 3, Booking.engagement_id == 2)).count() and DailyAllocation.query.filter(~DailyAllocation.booking_id.in_(db.select(Booking.id))).count() == 0 and Booking.query.filter_by(space_id=1).count()

@@ -1,37 +1,48 @@
 {% extends 'base.html' %}
 {% block title %}{{ group.name }} - Hub{% endblock %}
-{% block page_title %}{{ group.name }}{% endblock %}
+{% block page_title %}{{ 'Görevlerim' if my_page else sub.name if sub else 'Görev Tablosu' }}{% endblock %}
 {% block content %}
-<div id="ht-page" data-api="{{ url_for('hub.update_group', gid=group.id) }}" data-settings="{{ url_for('hub.settings', gid=group.id) }}" style="--group:{{ group.color }}">
-<div class="ht-bar">
-  <button type="button" class="btn btn-primary btn-sm" id="ht-new" hidden><i class="fas fa-plus" aria-hidden="true"></i> Görev ekle</button>
-  <div class="ht-seg" role="group" aria-label="Zaman ölçeği"><button type="button" data-scale="week">Haftalık</button><button type="button" data-scale="day">Günlük</button></div>
-  <div class="ht-step"><button type="button" class="action-btn" id="ht-prev" aria-label="Önceki dönem"><i class="fas fa-chevron-left" aria-hidden="true"></i></button><button type="button" class="btn btn-outline btn-sm" id="ht-today">Bugün</button><button type="button" class="action-btn" id="ht-next" aria-label="Sonraki dönem"><i class="fas fa-chevron-right" aria-hidden="true"></i></button></div>
-  <div class="ht-seg" id="ht-measure" role="group" aria-label="Gösterilen saat" hidden><button type="button" data-measure="budget">Budget</button><button type="button" data-measure="actual">Actual</button><button type="button" data-measure="compare">Karşılaştır</button></div>
-  <input type="search" class="planner-field" id="ht-search" placeholder="Görev, engagement veya kişi ara…" aria-label="Tabloda ara">
-  <select class="planner-field" id="ht-sub" aria-label="Subhub" hidden></select>
-  <label class="planner-switch"><input type="checkbox" role="switch" id="ht-mine"><span class="switch-track" aria-hidden="true"></span><span>Benimkiler</span></label>
+<div id="ht-page" data-api="{{ url_for('hub.update_group', gid=group.id) }}" data-settings="{{ url_for('hub.settings', gid=group.id) }}" data-sub="{{ sub.id if sub else '' }}"{% if my_page %} data-mine{% endif %} style="--group:{{ group.color }}">
+<div class="gantt-controls ht-bar">
+ <div class="gantt-controls-left">
+  <button type="button" class="btn btn-primary btn-sm" id="ht-new" hidden>Görev ekle</button>
+  {% set on = group.get_fields() %}{% set task_filters = [('name','Engagement'),('client','Müşteri')] + ([] if my_page else [('person','Kişi'),('title','Unvan')]) + [('status','Status')] + ([('priority','Öncelik')] if 'priority' in on else []) + ([('tag','Etiket')] if 'tags' in on and group.tags else []) + ([('sub','Subhub')] if group.subs and not sub else []) %}{% include '_engagement_filters.html' %}
   <label class="planner-switch"><input type="checkbox" role="switch" id="ht-open"><span class="switch-track" aria-hidden="true"></span><span>Kapananları gizle</span></label>
-  <a class="btn btn-outline btn-sm ht-gear" href="{{ url_for('hub.settings', gid=group.id) }}"><i class="fas fa-gear" aria-hidden="true"></i> {{ 'Kurulum' if manage else 'Grup bilgisi' }}</a>
+  {% if my_page %}<div class="ht-seg" id="ht-due" role="group" aria-label="Bitişe göre süz"></div>{% endif %}{% include '_capacity_key.html' %}
+ </div>
+ <div class="gantt-controls-right">
+  <div class="ht-seg" id="ht-measure" role="group" aria-label="Gösterilen saat" hidden><button type="button" data-measure="budget">Budget</button><button type="button" data-measure="actual">Actual</button><button type="button" data-measure="compare">Karşılaştır</button></div>
+  <span id="ht-free" class="free-tools" hidden><button type="button" class="btn btn-outline btn-sm" data-free-all="open" title="Bütün yıl ve ayları aç">Tümünü aç</button><button type="button" class="btn btn-outline btn-sm" data-free-all="close" title="Bütün ayları kapat">Tümünü kapat</button></span>
+  <select class="planner-field grid-scale-control" id="ht-scale" aria-label="Zaman ölçeği">{% for value, label in [('year','Yıllık'),('month','Aylık'),('week','Haftalık'),('day','Günlük'),('free','Free')] %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select>
+ </div>
 </div>
-<div class="ht-wrap" id="ht" tabindex="-1" role="region" aria-label="Görev tablosu"><p class="staff-empty">Tablo yükleniyor…</p></div>
-<div class="ht-load" id="ht-load" aria-live="polite"><span class="text-muted">Bir saat hücresine tıklayınca o kişinin o dönemdeki yoğunluğu burada görünür.</span></div>
+<div id="ht" tabindex="-1" role="region" aria-label="{{ 'Görevlerim' if my_page else 'Görev tablosu' }}"><p class="staff-empty">Görevler yükleniyor…</p></div>
+<div class="ht-load" id="ht-load" aria-live="polite"><span class="text-muted">Bir saat hücresine tıklayınca {{ 'senin' if my_page else 'o kişinin' }} o dönemdeki yoğunluğu{{ 'n' if my_page }} burada görünür.</span></div>
 </div>
+<div id="status-menu" class="cell-popup status-menu" role="menu" aria-label="Status seç"></div>
+<div id="ht-notes" class="cell-popup ht-notes" role="dialog" aria-labelledby="ht-notes-title"><div class="cell-popup-header"><span id="ht-notes-title"></span><button type="button" class="cell-popup-close" data-close aria-label="Kapat">&times;</button></div><div class="cell-popup-body" id="ht-notes-body"></div></div>
+<div id="ht-hours" class="cell-popup ht-hours" role="dialog" aria-labelledby="ht-hours-title"><div class="cell-popup-header"><span id="ht-hours-title"></span><button type="button" class="cell-popup-close" data-close aria-label="Kapat">&times;</button></div>
+  <form class="cell-popup-body" novalidate><label><span></span><input class="planner-field" inputmode="decimal" autocomplete="off"></label><div id="ht-hours-rows" class="ht-hours-rows"></div><p id="ht-hours-budget"></p><p role="status" class="hub-error"></p>
+  <div class="cell-popup-actions"><button type="submit" class="btn btn-primary btn-sm">Kaydet</button><button type="button" class="btn btn-outline btn-sm" id="ht-hours-clear">Temizle</button></div></form></div>
+<div id="ht-when" class="cell-popup ht-hours" role="dialog" aria-labelledby="ht-when-title"><div class="cell-popup-header"><span id="ht-when-title"></span><button type="button" class="cell-popup-close" data-close aria-label="Kapat">&times;</button></div>
+  <form class="cell-popup-body" novalidate><div class="ht-two"><label><span>Başlangıç</span><input class="planner-field" type="date" name="start"></label><label><span>Bitiş</span><input class="planner-field" type="date" name="end"></label></div><p role="status" class="hub-error"></p>
+  <div class="cell-popup-actions"><button type="submit" class="btn btn-primary btn-sm">Kaydet</button><button type="button" class="btn btn-outline btn-sm" data-clear>Temizle</button></div></form></div>
 <div id="ht-picker" class="cell-popup ht-picker" role="dialog" aria-label="Kişi seç"><div class="cell-popup-header"><span id="ht-picker-title"></span><button type="button" class="cell-popup-close" data-close aria-label="Kapat">&times;</button></div>
   <div class="cell-popup-body"><input type="search" class="planner-field" id="ht-picker-search" placeholder="İsim ara…" aria-label="İsim ara" autocomplete="off"><label class="ht-period">Yoğunluk <select class="planner-field" id="ht-picker-period"></select></label><div id="ht-picker-list" class="ht-people"></div></div></div>
 <dialog id="ht-dialog" class="hub-dialog ht-dialog" aria-labelledby="ht-dialog-title"><form method="dialog" novalidate>
   <h2 id="ht-dialog-title"></h2>
   <label>Görev adı <input class="planner-field" name="name" maxlength="200" required></label>
   <div class="ht-two"><label>Engagement <select class="planner-field" name="engagement_id"></select></label><label>Durum <select class="planner-field" name="status_id"></select></label></div>
-  <div class="ht-two" data-role-row="preparer"><div><span class="ht-label">Preparer</span><button type="button" class="planner-field ht-person" data-pick="preparer"></button></div><label>Budget time <small>(sa)</small> <input class="planner-field" name="preparer_budget" type="number" min="0" max="10000" step="0.25"></label></div>
-  <div class="ht-two" data-role-row="reviewer"><div><span class="ht-label">Reviewer</span><button type="button" class="planner-field ht-person" data-pick="reviewer"></button></div><label>Budget time <small>(sa)</small> <input class="planner-field" name="reviewer_budget" type="number" min="0" max="10000" step="0.25"></label></div>
+  <div class="ht-two"><div><span class="ht-label">Preparer</span><button type="button" class="planner-field ht-person" data-pick="preparer"></button></div><div data-role-row="reviewer"><span class="ht-label">Reviewer</span><button type="button" class="planner-field ht-person" data-pick="reviewer"></button></div></div>
+  <label>Budget time <small>(görevin toplam saati; haftalara planner dağıtır)</small> <input class="planner-field" name="budget" type="number" min="0" max="10000" step="0.25"></label>
   <div class="ht-two"><label>Başlangıç <input class="planner-field" type="date" name="start"></label><label>Bitiş <input class="planner-field" type="date" name="end"></label></div>
   <label class="planner-switch ht-spread"><input type="checkbox" role="switch" name="spread"><span class="switch-track" aria-hidden="true"></span><span></span></label>
   <div class="ht-two" data-extra="priority"><label>Öncelik <select class="planner-field" name="priority"><option value="high">Yüksek</option><option value="">Normal</option><option value="low">Düşük</option></select></label></div>
   <fieldset data-extra="tags"><legend>Etiketler</legend><div class="hub-chips" id="ht-tags"></div></fieldset>
-  <label>Not <textarea class="planner-field" name="note" rows="2" maxlength="1000"></textarea></label>
+  <label data-new-note>Not <small>(isteğe bağlı)</small> <textarea class="planner-field" name="note" rows="2" maxlength="1000" placeholder="Bu görevle ilgili bilinmesi gerekenler…"></textarea></label>
+  <div id="ht-form-notes"></div>
   <p role="status" class="hub-error"></p>
   <div class="hub-dialog-actions"><button type="button" class="btn btn-outline booking-delete" id="ht-delete" data-hold="Görev, bütün saatleriyle birlikte silinir. Geri alınamaz."><i class="fas fa-trash-alt" aria-hidden="true"></i> Sil</button><button type="button" class="btn btn-outline" data-close>Kapat</button><button type="submit" class="btn btn-primary">Kaydet</button></div>
 </form></dialog>
 {% endblock %}
-{% block extra_js %}<script src="{{ url_for('static', filename='js/hub_table.js') }}"></script>{% endblock %}
+{% block extra_js %}{# base.html loads page_layout.js only where the plan is shown #}<script src="{{ url_for('static', filename='js/page_layout.js') }}"></script><script src="{{ url_for('static', filename='js/hub_table.js') }}"></script>{% endblock %}

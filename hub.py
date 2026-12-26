@@ -118,7 +118,18 @@ def group_page(gid):
     group = group_or_404(gid)
     if group.kind != 'tasks':
         return redirect(group_url(group))
-    return render_template('hub/table.html', group=group, manage=can_manage(group), mine=membership(group))
+    sub = next((s for s in group.subs if s.id == request.args.get('sub', type=int)), None)
+    return render_template('hub/table.html', group=group, manage=can_manage(group), sub=sub, my_page=False)
+
+
+@hub.get('/group/<int:gid>/mine')
+@login_required
+def my_tasks(gid):
+    """The same data as the task table: only this person's tasks, sorted by when they are due."""
+    group = group_or_404(gid)
+    if group.kind != 'tasks':
+        return redirect(group_url(group))
+    return render_template('hub/table.html', group=group, manage=can_manage(group), sub=None, my_page=True)
 
 
 @hub.get('/group/<int:gid>/settings')
@@ -233,7 +244,7 @@ def create_group(data):
         raise ValueError('Grup kurmak için hesabın bir kişi kaydına bağlı olmalı.')
     group = HubGroup(workspace_id=ws_id(), name=short_text(data['name'], 'Grup adı', 80), color=color_code(data['color']), kind=group_kind(data.get('kind', 'tasks')),
                      description=short_text(data.get('description', ''), 'Açıklama', 300, required=False), created_by=current_user.display_name)
-    group.members.append(HubMember(person_id=current_user.person_id, is_manager=True))
+    group.members.append(HubMember(person_id=current_user.person_id, is_manager=True, roles='planner,preparer' if group.kind == 'tasks' else 'planner'))
     db.session.add(group)
     db.session.flush()
     return dict(id=group.id, url=url_for('hub.settings', gid=group.id))
@@ -338,11 +349,18 @@ def add_members(data, gid):
         found = query.filter(Person.id.in_(ids)).all()
         if len(found) != len(set(ids)):
             raise ValueError('Seçilen kişi bulunamadı.')
+    roles = data.get('roles', ['preparer'] if group.kind == 'tasks' else [])
+    if not isinstance(roles, list) or any(role not in group.role_options() for role in roles):
+        raise ValueError('Geçerli roller seç.')
     known = {m.person_id for m in group.members}
     new = [p for p in found if p.id not in known]
     if not new:
         raise ValueError('Eklenecek yeni kişi yok.')
-    group.members.extend(HubMember(person_id=p.id) for p in new)
+    for person in new:
+        member = HubMember(person_id=person.id, roles='')
+        for role in roles:
+            member.set_role(role, True)
+        group.members.append(member)
     for person in new if data.get('sub_ids') else ():
         set_subs(group, HubSubPerson, 'person_id', person.id, data['sub_ids'])
     return dict(added=len(new))
@@ -361,11 +379,14 @@ def change_member(data, gid, pid):
     if 'sub_ids' in data:
         set_subs(group, HubSubPerson, 'person_id', pid, data['sub_ids'])
         return
-    if type(data['is_manager']) is not bool:
+    role, on = one_of(group.role_options(), data['role'], 'Geçerli bir rol seç.'), data['on']
+    if type(on) is not bool:
         raise ValueError('Geçersiz istek.')
-    if not data['is_manager']:
+    if role == 'manager' and not on:
         keep_a_manager(group, member)
-    member.is_manager = data['is_manager']
+    if role == 'planner' and not on and (count := sum(row.person_id == pid for row in group.planners)):
+        raise ValueError(f'{member.person.name} {count} engagement’ın planner’ı. Önce Engagement’lar bölümünde oradan çıkar.')
+    member.set_role(role, on)
 
 
 @hub.delete('/api/group/<int:gid>/member/<int:pid>')
@@ -407,7 +428,7 @@ def linked_or_404(group, eid):
 @hub.post('/api/group/<int:gid>/engagement/<int:eid>')
 @hub_api
 def change_engagement(data, gid, eid):
-    """Sets the subhubs or the planners of an engagement; planners are members of the group."""
+    """Sets the subhubs or the planners of an engagement; planners are members with the Planner role."""
     group = group_or_404(gid, manage=True)
     linked_or_404(group, eid)
     if 'sub_ids' in data:
@@ -418,13 +439,16 @@ def change_engagement(data, gid, eid):
         raise ValueError('Planner olarak grubun üyelerinden en fazla 20 kişi seç.')
     kept = [row for row in group.planners if row.engagement_id != eid or row.person_id in ids]
     known = {row.person_id for row in kept if row.engagement_id == eid}
+    if other := next((m for m in group.members if m.person_id in ids and m.person_id not in known and 'planner' not in m.get_roles()), None):
+        raise ValueError(f'{other.person.name} planner olarak seçilmemiş. Önce Üyeler bölümünde Planner rolünü ver.')
     group.planners = kept + [HubPlanner(engagement_id=eid, person_id=pid) for pid in dict.fromkeys(ids) if pid not in known]
 
 
 @hub.get('/api/group/<int:gid>/people')
 @login_required
 def group_people(gid):
-    rows = by_name(m.person for m in group_or_404(gid).members)
+    role = request.args.get('role')
+    rows = by_name(m.person for m in group_or_404(gid).members if not role or role in m.get_roles())
     return jsonify(success=True, people=[dict(id=p.id, name=p.name, title=p.title, units=p.get_departments()) for p in rows])
 
 

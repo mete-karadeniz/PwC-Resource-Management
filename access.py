@@ -2,7 +2,7 @@
 import json
 import unicodedata
 from collections import namedtuple
-from datetime import timedelta
+from datetime import date, datetime, timedelta
 
 from flask_login import current_user
 
@@ -13,8 +13,42 @@ from space import OTHER_UNIT, space_id, space_subs
 SubUnit = namedtuple('SubUnit', 'short_name long_name color icon', defaults=('fas fa-sitemap',))
 
 
+DASHBOARD_RANGES = {'4': 'Önümüzdeki 4 hafta', '13': 'Önümüzdeki 13 hafta', '26': 'Önümüzdeki 26 hafta', 'all': 'Tüm plan'}
+
+
 def ws_id():
     return current_user.workspace_id
+
+
+def get_ws_weeks():
+    wid = ws_id()
+    start_str = AppSettings.get(wid, 'week_start', '')
+    end_str = AppSettings.get(wid, 'week_end', '')
+    start_date = None
+    end_date = None
+    if start_str:
+        try:
+            start_date = datetime.strptime(start_str, '%Y-%m-%d').date()
+        except ValueError:
+            pass
+    if end_str:
+        try:
+            end_date = datetime.strptime(end_str, '%Y-%m-%d').date()
+        except ValueError:
+            pass
+    if not start_date:
+        today = date.today()
+        start_date = today - timedelta(days=today.weekday())
+    if not end_date:
+        end_date = start_date + timedelta(weeks=52)
+    start_date = start_date - timedelta(days=start_date.weekday())
+    end_date = end_date - timedelta(days=end_date.weekday())
+    weeks = []
+    current = start_date
+    while current <= end_date:
+        weeks.append(current)
+        current += timedelta(weeks=1)
+    return weeks
 
 
 def month_limits():

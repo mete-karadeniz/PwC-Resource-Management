@@ -2,10 +2,10 @@
                 <i class="fas fa-users-rectangle"></i>
                 <span>Gruplarım</span>
             </a>
-            {% set groups = my_groups if not space_group or space_group in my_groups else my_groups + [space_group] %}{% if groups %}<div class="nav-divider">Gruplar</div>
-            {% for g in groups %}{% set open = space_group and g.id == space_group.id %}<a href="{{ group_url(g) }}" class="nav-item {% if request.view_args and request.view_args.gid == g.id %}active{% endif %}{% if open %} nav-open{% endif %}" title="{{ g.name }}">
+            {% set here = space_group or (group if group is defined else none) %}{% set groups = my_groups if not here or here in my_groups else my_groups + [here] %}{% if groups %}<div class="nav-divider">Gruplar</div>
+            {% for g in groups %}{% set open = here and g.id == here.id %}<a href="{{ group_url(g) }}" class="nav-item{% if open %} nav-open{% endif %}" title="{{ g.name }}">
                 <i class="fas fa-circle" style="color:{{ g.color }}"></i>
                 <span>{{ g.name }}</span>
             </a>
-            {% if open %}{% include 'hub/_group_nav.html' %}{% endif %}
+            {% if open %}{% include 'hub/_group_nav.html' if space_group else 'hub/_task_nav.html' %}{% endif %}
             {% endfor %}{% endif %}

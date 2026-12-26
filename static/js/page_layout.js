@@ -2,7 +2,7 @@
 (() => {
     const COLUMNS = {
         'col-engagement-single':['--col-engagement-solo',220], 'col-person-single':['--col-person-solo',150], 'col-title-single':['--col-title-solo',132],
-        'col-engagement':['--sticky-eng-w',180], 'col-person':['--sticky-person-w',130], 'col-title':['--sticky-title-w',128], 'col-status':['--sticky-status-w',118], 'jobly-person':['--col-jobly-person',170]};
+        'col-engagement':['--sticky-eng-w',180], 'col-person':['--sticky-person-w',130], 'col-title':['--sticky-title-w',128], 'col-status':['--sticky-status-w',118], 'col-task':['--col-task-w',190], 'col-people':['--col-people-w',150], 'col-budget':['--col-budget-w',84,56], 'col-note':['--col-note-w',48,40], 'jobly-person':['--col-jobly-person',170]};
     const MIN = 80, MAX = 600, KEY = 'planner.columns', root = document.documentElement;
     const zoomOf = el => el.offsetWidth ? el.getBoundingClientRect().width / el.offsetWidth : 1;
     const columnOf = th => COLUMNS[Object.keys(COLUMNS).find(name => th.classList.contains(name))];
@@ -19,7 +19,7 @@
         requestAnimationFrame(fit);
     }
     function setWidth(th, width) {
-        const value = Math.round(Math.max(MIN, Math.min(MAX, width)));
+        const value = Math.round(Math.max(columnOf(th)[2] || MIN, Math.min(MAX, width)));
         save({[columnOf(th)[0]]:value});
         th.querySelector('.col-resizer')?.setAttribute('aria-valuenow', value);
     }
@@ -33,7 +33,7 @@
                 const grip = document.createElement('span'); grip.className = 'col-resizer'; grip.tabIndex = 0;
                 grip.setAttribute('role','separator'); grip.setAttribute('aria-orientation','vertical');
                 grip.setAttribute('aria-label', label + ' sütununun genişliği'); grip.title = 'Genişletmek için sürükle · çift tıkla sıfırla';
-                grip.setAttribute('aria-valuemin', MIN); grip.setAttribute('aria-valuemax', MAX); grip.setAttribute('aria-valuenow', th.offsetWidth || column[1]);
+                grip.setAttribute('aria-valuemin', column[2] || MIN); grip.setAttribute('aria-valuemax', MAX); grip.setAttribute('aria-valuenow', th.offsetWidth || column[1]);
                 th.append(grip);
             }
             if (/^col-title/m.test([...th.classList].find(name => name.startsWith('col-title')) || '') && !th.querySelector('.col-add')) {
@@ -55,7 +55,7 @@
         line.className = 'col-guide'; line.style.top = box.top / zoom + 'px'; line.style.height = box.height / zoom + 'px';
         const place = () => { line.style.left = left / zoom + width + 'px'; };
         place(); document.body.append(line); document.body.classList.add('col-resizing'); grip.setPointerCapture(event.pointerId);
-        const move = e => { width = Math.max(MIN, Math.min(MAX, start + (e.clientX - event.clientX) / zoom)); place(); };
+        const least = columnOf(th)[2] || MIN, move = e => { width = Math.max(least, Math.min(MAX, start + (e.clientX - event.clientX) / zoom)); place(); };
         const stop = e => {
             grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', stop); grip.removeEventListener('pointercancel', stop);
             line.remove(); document.body.classList.remove('col-resizing');
@@ -108,6 +108,7 @@
             const head = box.querySelector('thead'); if (head) box.style.setProperty('--thead-h', head.offsetHeight + 'px'); // Engagement names stop below the headings.
         });
     }
+    window.fitPlanTables = fit;
     document.addEventListener('DOMContentLoaded', () => {
         document.querySelectorAll('.gantt-table').forEach(window.addColumnTools);
         markNarrow(); fit(); window.addEventListener('resize', fit);

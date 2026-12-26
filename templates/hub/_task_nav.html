@@ -1,0 +1,12 @@
+{% macro item(endpoint, icon, label, active, color='') %}<a href="{{ url_for(endpoint, gid=g.id, **kwargs) }}" class="nav-item {% if active %}active{% endif %}" title="{{ label }}"><i class="{{ icon }}"{% if color %} style="color:{{ color }}"{% endif %}></i><span>{{ label }}</span></a>{% endmacro %}
+{% set page = request.endpoint %}{% set chosen = sub.id if sub is defined and sub else 0 %}
+<div class="nav-group" style="--group:{{ g.color }}">
+{{ item('hub.dashboard', 'fas fa-th-large', 'Dashboard', page == 'hub.dashboard') }}
+{{ item('hub.group_page', 'fas fa-table-list', 'Görev Tablosu', page == 'hub.group_page' and not chosen) }}
+{{ item('hub.my_tasks', 'fas fa-list-check', 'Görevlerim', page == 'hub.my_tasks') }}
+{% if g.subs %}<div class="nav-divider">Subhub’lar</div>
+{% for s in g.subs %}{{ item('hub.group_page', s.icon, s.name, page == 'hub.group_page' and chosen == s.id, s.color, sub=s.id) }}
+{% endfor %}{% endif %}
+{% if manage %}<div class="nav-divider">Yönetim</div>{% endif %}
+{{ item('hub.settings', 'fas ' ~ ('fa-gear' if manage else 'fa-circle-info'), 'Kurulum' if manage else 'Grup bilgisi', page == 'hub.settings') }}
+</div>
