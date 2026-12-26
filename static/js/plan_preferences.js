@@ -19,6 +19,7 @@ function bindPlanPopover(button, popup) {
     document.addEventListener('pointerdown', e => { if (open() && !popup.contains(e.target) && !button.contains(e.target)) close(); });
     document.addEventListener('keydown', e => { if (open() && e.key === 'Escape') close(true); });
     window.addEventListener('resize',adjust);
+    popup.addEventListener('toggle',adjust,true);  // A section that opens makes the window taller.
     return {close,adjust};
 }
 

@@ -4,6 +4,7 @@ from datetime import datetime
 from flask_login import UserMixin
 import secrets
 
+from security import session_mark
 from space import space_id as current_space, space_role, space_subs
 import string
 
@@ -111,6 +112,9 @@ class User(UserMixin, db.Model):
     __table_args__ = (
         db.Index('unique_user_person', 'person_id', unique=True),
     )
+
+    def get_id(self):
+        return f'{self.id}.{session_mark(self)}'
 
     @property
     def current_role(self):

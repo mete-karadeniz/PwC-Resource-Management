@@ -11,5 +11,10 @@
   <label class="setting-label" for="interface-scale">Arayüz ölçeği</label>
   <div class="interface-scale-control"><input type="range" id="interface-scale" min="50" max="150" step="1" value="100"><output for="interface-scale" id="interface-scale-value">%100</output><button type="button" class="btn btn-outline btn-sm" id="interface-scale-reset">Sıfırla</button><button type="button" class="setting-save-btn" id="interface-scale-apply" title="Ölçeği uygula" aria-label="Ölçeği uygula" disabled><i class="fas fa-check" aria-hidden="true"></i></button></div>
   {% include "_palette_settings.html" %}
+  <details class="password-box"><summary>Şifre değiştir</summary><form id="password-form"><input type="text" name="username" value="{{ current_user.username }}" autocomplete="username" hidden>
+   <label>Şu anki şifren <input class="planner-field" type="password" name="old" required autocomplete="current-password"></label>
+   <label>Yeni şifre <input class="planner-field" type="password" name="new" required minlength="{{ min_password }}" maxlength="200" autocomplete="new-password"></label>
+   <label>Yeni şifre (tekrar) <input class="planner-field" type="password" name="again" required autocomplete="new-password"></label>
+   <button class="btn btn-primary btn-sm" type="submit">Şifreyi değiştir</button><small>Hesabın için geçerlidir; diğer tarayıcılardaki oturumların kapanır.</small><span role="status"></span></form></details>
  </div>
 </div>

@@ -91,6 +91,16 @@ document.addEventListener('DOMContentLoaded',()=>{
         const pairs=rows.flatMap(row=>{const cell=row.querySelector('[data-person-id][data-engagement-id]');return cell?[[Number(cell.dataset.personId),Number(cell.dataset.engagementId)]]:[];});
         return {pairs};
     }
+    // The button turns and a card counts the seconds until the file is there: big plans take a while.
+    function showWork(){
+        const icon=trigger.querySelector('i'), face=icon.className, card=document.createElement('div'), ring=document.createElement('i'), text=document.createElement('span'), more=document.createElement('small'), time=document.createElement('b');
+        const rows=trigger.dataset.plan==='availability'?selection().people.length:selection().pairs.length, start=performance.now();
+        icon.className='export-ring';trigger.setAttribute('aria-busy','true');trigger.title='Excel hazırlanıyor…';
+        card.className='export-card';ring.className='export-ring';text.textContent='Excel hazırlanıyor…';more.textContent=rows.toLocaleString('tr-TR')+(trigger.dataset.plan==='availability'?' kişi':' satır')+' · Bitince kendiliğinden iner, bu sayfada kal.';time.setAttribute('aria-hidden','true');
+        text.append(more);card.append(ring,text,time);const toast=toastStack.add(card,600000);
+        const clock=setInterval(()=>{time.textContent=Math.round((performance.now()-start)/1000)+' sn';},1000);
+        return()=>{clearInterval(clock);icon.className=face;trigger.removeAttribute('aria-busy');trigger.title='Excel’e aktar';toast.remove();};
+    }
     trigger.addEventListener('click',async()=>{
         if(trigger.disabled)return;
         if(afterDays(()=>trigger.click()))return;
@@ -99,13 +109,15 @@ document.addEventListener('DOMContentLoaded',()=>{
         const scale=document.querySelector('[data-grid-scale]')?.value||'week';
         const tables=[...document.querySelectorAll('.gantt-table,.jobly-grid,.planner-util-grid')].filter(visible);
         if(!tables.length){showToast('Aktarılacak tablo yok.');return;}
-        trigger.disabled=true;
+        trigger.disabled=true;const done=showWork();
         try{
+            await new Promise(r=>setTimeout(r,60));  // Reading a big table keeps the page busy, so the ring is drawn first.
             const sections=tables.map(t=>({title:t.closest('.category-section')?.querySelector('.category-header h2')?.textContent.trim()||'',rows:snapshot(t)}));
             const response=await fetch(trigger.dataset.url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({page:trigger.dataset.plan,unit:trigger.dataset.unit,mode,scale,sections,view:{title:pageTitle(),mode:byId('team-view-mode')?.selectedOptions[0].textContent,scale:mode==='utilization'?'Aylık':document.querySelector('[data-grid-scale]')?.selectedOptions[0].textContent},types:window.planVisibleBookingTypes?.(),...selection(mode)})});
             if(!response.ok){const err=await response.json().catch(()=>({}));throw Error(err.error||'Excel çıktısı oluşturulamadı.');}
             const url=URL.createObjectURL(await response.blob()), link=document.createElement('a');
             link.href=url;link.download=(trigger.dataset.unit||(trigger.dataset.plan==='availability'?'Ekip-Plani':'Engagement-Plani'))+'-'+new Date().toLocaleDateString('sv')+'.xlsx';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);
-        }catch(error){showToast(error.message,4500);}finally{trigger.disabled=false;}
+            done();showToast('Excel hazır, indirildi.',4000);
+        }catch(error){done();showToast(error instanceof TypeError?'Excel hazırlanamadı. Bağlantını kontrol edip tekrar dene.':error.message,6000);}finally{trigger.disabled=false;}
     });
 });

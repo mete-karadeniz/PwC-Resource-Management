@@ -17,7 +17,7 @@ from models import PersonSkill, Skill, USER_ROLES, Workspace, AppSettings, Month
 from datetime import datetime, timedelta, date, timezone
 from functools import wraps
 from secrets import token_hex
-from werkzeug.security import generate_password_hash, check_password_hash
+from werkzeug.security import generate_password_hash
 import json
 
 from bookings import (AUDIT_ACTIONS, BLOCK_ACTIONS, BOOKING_ACTIONS, BOOKING_TYPES, StaleBooking, admin_required, booking_at, booking_state, checked_hours, demand_fill, fitting_hours, lock_booking_writes, plan_booking_types, plan_display_bookings, plan_editor_required, rank_people, record_audit, remember_booking_change, requester_required, restore_booking_state, role_required, scoped_bookings, stale_response, state_key, time_off, totals_and_limits, workload_color)
@@ -26,6 +26,9 @@ from access import DASHBOARD_RANGES, date_style, HIDDEN_WORK, get_active_titles,
 from hub import forget_hub_links, hub, last_side
 import hub_tasks  # Adds the task routes to the hub blueprint.
 from advice import advice
+from assets import mark_assets
+from backup import back_up, database_file, keep_copies, last_copy
+from security import MIN_PASSWORD, password_fits, password_problem, protect, right_attempt, session_mark, wait_minutes, wrong_attempt
 from scenarios import scenarios
 from supply import supply
 from features import all_skills, feature_on, features, set_skills
@@ -40,10 +43,11 @@ from plan_render import booking_cells, team_cell, team_detail
 app = Flask(__name__)
 app.config['SQLALCHEMY_DATABASE_URI'] = os.environ.get('DATABASE_URL', 'sqlite:///resource_planner.db')
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
-app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY') or token_hex(32)
+protect(app)
+mark_assets(app)
 
 db.init_app(app)
-app.jinja_env.globals.update(user_roles=USER_ROLES, date_style=date_style)
+app.jinja_env.globals.update(user_roles=USER_ROLES, min_password=MIN_PASSWORD, date_style=date_style)
 app.jinja_env.filters['grid_day'] = grid_day
 app.register_blueprint(hub)
 app.register_blueprint(features)
@@ -62,7 +66,10 @@ login_manager.login_message = 'Lütfen giriş yapın.'
 
 @login_manager.user_loader
 def load_user(user_id):
-    return db.session.get(User, int(user_id))
+    number, _, mark = user_id.partition('.')
+    user = db.session.get(User, int(number)) if number.isdigit() else None
+    # The mark follows the password: changing it ends the sessions of other browsers.
+    return user if user and compare_digest(mark, session_mark(user)) else None
 
 
 def get_weeks_static(start_date=None, num_weeks=52):
@@ -143,10 +150,18 @@ def login():
         if not username or not password:
             flash('Kullanıcı adı ve şifre gerekli.', 'error')
             return render_template('login.html')
+        wait = wait_minutes(username)
+        if wait:
+            flash(f'Çok fazla yanlış deneme. {wait} dakika sonra tekrar dene.', 'error')
+            return render_template('login.html'), 429
         user = User.query.filter_by(username=username).first()
-        if not user or not check_password_hash(user.password, password):
+        if not password_fits(user, password):
+            wrong_attempt(username)
             flash('Kullanıcı adı veya şifre hatalı.', 'error')
             return render_template('login.html')
+        right_attempt(username)
+        if username == password:
+            flash('Şifren kullanıcı adınla aynı. Sol alttaki Kişisel ayarlar’dan değiştir.', 'error')
         user.last_login = datetime.utcnow()
         db.session.commit()
         login_user(user, remember=True)
@@ -170,8 +185,9 @@ def register():
         if not username or not password or not display_name:
             flash('Tüm alanları doldurun.', 'error')
             return render_template('register.html')
-        if len(password) < 4:
-            flash('Şifre en az 4 karakter olmalı.', 'error')
+        problem = password_problem(password, username)
+        if problem:
+            flash(problem, 'error')
             return render_template('register.html')
         if User.query.filter_by(username=username).first():
             flash('Bu kullanıcı adı zaten alınmış.', 'error')
@@ -196,8 +212,12 @@ def register():
             if not workspace_code:
                 flash('Workspace kodu gerekli.', 'error')
                 return render_template('register.html')
+            if wait_minutes('workspace kodu'):
+                flash('Çok fazla yanlış kod denendi. Biraz sonra tekrar dene.', 'error')
+                return render_template('register.html'), 429
             ws = Workspace.query.filter_by(code=workspace_code).first()
             if not ws:
+                wrong_attempt('workspace kodu')
                 flash('Geçersiz workspace kodu.', 'error')
                 return render_template('register.html')
             user = User(username=username, password=generate_password_hash(password),
@@ -2049,7 +2069,7 @@ def admin_settings():
     matches = account_matches()
     leave_days, leave_people = db.session.query(db.func.count(), db.func.count(db.distinct(PersonLeave.person_id))).join(Person, Person.id == PersonLeave.person_id).filter(
         Person.workspace_id == wid, PersonLeave.day >= date.today()).one()
-    return render_template('admin_settings.html', holidays=Holiday.query.filter(Holiday.workspace_id == wid, db.extract('year', Holiday.day) == capacity_year).order_by(Holiday.day).all(),
+    return render_template('admin_settings.html', backup=last_copy(app), holidays=Holiday.query.filter(Holiday.workspace_id == wid, db.extract('year', Holiday.day) == capacity_year).order_by(Holiday.day).all(),
                            suggested=[dict(day=day.isoformat(), name=name, half=half) for day, (name, half) in suggested_holidays(capacity_year).items()],
                            skills=all_skills(), skill_counts=dict(db.session.query(PersonSkill.skill_id, db.func.count()).group_by(PersonSkill.skill_id).all()), no_religious=capacity_year not in RELIGIOUS_HOLIDAYS, capacity_rules=capacity_rules(), leave_days=leave_days, leave_people=leave_people,
                            own_hours=Person.query.filter(Person.workspace_id == wid, Person.is_active.is_(True), Person.own_limits.isnot(None)).order_by(Person.name).all(),
@@ -2981,6 +3001,28 @@ def save_holidays():
     return jsonify(success=True)
 
 
+@app.cli.command('backup')
+def backup_command():
+    """Veritabanının bugünkü yedeğini şimdi alır."""
+    path = database_file(app)
+    if path is None:
+        raise click.ClickException('Bu komut yalnızca SQLite içindir.')
+    click.echo('Yedek alındı: yedekler/' + back_up(path, again=True))
+
+
+@app.cli.command('reset-password')
+@click.argument('username')
+@click.password_option('--password', prompt='Yeni şifre', confirmation_prompt='Yeni şifre (tekrar)')
+def reset_password(username, password):
+    """Şifresini unutan bir hesaba yeni şifre verir."""
+    user, problem = User.query.filter_by(username=username).first(), password_problem(password, username)
+    if user is None or problem:
+        raise click.ClickException(problem or 'Böyle bir hesap yok.')
+    user.password = generate_password_hash(password)
+    db.session.commit()
+    click.echo('Şifre değişti. Hesabın açık oturumları kapandı.')
+
+
 @app.cli.command('import-leave')
 @click.argument('path')
 @click.option('--workspace', type=int, help='Yalnızca birden fazla çalışma alanı varsa gerekir.')
@@ -3115,4 +3157,5 @@ if __name__ == '__main__':
     with app.app_context():
         init_planner_schema()
         seed_data()
+    keep_copies(app)
     app.run(host='127.0.0.1', port=5000)

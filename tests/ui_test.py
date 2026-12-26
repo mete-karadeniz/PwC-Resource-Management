@@ -1,0 +1,208 @@
+"""Clicks through the app in a real browser (the installed Edge or Chrome, without a window). It uses its own small database, never yours.
+
+    pip install -r requirements-dev.txt
+    python tests/ui_test.py            all checks
+    python tests/ui_test.py gun hafta  only checks with one of these words in their name
+    python tests/ui_test.py --goster   with a visible window
+"""
+import os
+import sys
+import tempfile
+import threading
+import time
+from datetime import date, timedelta
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+folder = tempfile.mkdtemp(prefix='planner-ui-')
+os.environ['DATABASE_URL'] = 'sqlite:///' + os.path.join(folder, 'ui.db').replace('\\', '/')
+os.environ['SECRET_KEY'] = 'only-for-the-ui-test'
+
+from playwright.sync_api import sync_playwright
+from werkzeug.security import generate_password_hash
+from werkzeug.serving import make_server
+import logging
+from app import app, db, init_planner_schema
+from models import AppSettings, Booking, DailyAllocation, Engagement, Person, PersonDepartment, Title, Unit, User, Workspace
+
+logging.getLogger('werkzeug').setLevel(logging.ERROR)
+MONDAY = date.today() - timedelta(days=date.today().weekday())
+W = [MONDAY + timedelta(weeks=i) for i in range(12)]
+
+
+def fill():
+    """The same small plan before every check."""
+    db.session.remove(); db.drop_all(); init_planner_schema()
+    db.session.add_all([Workspace(id=1, name='T', code='T'), Unit(id=1, workspace_id=1, short_name='FS', long_name='Financial', sort_order=1), Title(id=1, workspace_id=1, name='Manager', sort_order=1), Title(id=2, workspace_id=1, name='Senior', sort_order=2)]
+                       + [Person(id=i, workspace_id=1, name=n, title=t) for i, n, t in ((1, 'Ada Er', 'Manager'), (2, 'Bora Su', 'Senior'), (3, 'Can Ay', 'Senior'))] + [Engagement(id=i, workspace_id=1, name=n, client=n, category='FS') for i, n in ((1, 'Banka Denetimi'), (2, 'Vergi'))]
+                       + [User(username=r, password=PASSWORD, display_name=r, role=r, workspace_id=1) for r in ('admin', 'user')])
+    db.session.flush(); db.session.add_all([PersonDepartment(person_id=i, department='FS') for i in (1, 2, 3)])
+    User.query.filter_by(username='user').one().person_id = 1
+    AppSettings.set(1, 'week_start', W[0].isoformat()); AppSettings.set(1, 'week_end', W[-1].isoformat())
+    for pid, eid, i, hours, days in ((1, 1, 1, 32, None), (1, 1, 2, 40, [8] * 5), (2, 1, 1, 20, [4] * 5), (2, 2, 1, 30, None), (3, 2, 3, 16, None)):
+        b = Booking(person_id=pid, engagement_id=eid, week_start=W[i], hours=hours); b.daily_allocations = [DailyAllocation(day=W[i] + timedelta(days=k), hours=h) for k, h in enumerate(days or [])]; db.session.add(b)
+    db.session.commit()
+
+
+def hours(pid, eid, i):
+    with app.app_context():
+        b = Booking.query.filter_by(person_id=pid, engagement_id=eid, week_start=W[i], space_id=0).first()
+        return (b.hours, [d.hours for d in sorted(b.daily_allocations, key=lambda d: d.day)]) if b else None
+
+
+def until(test, what, seconds=8):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if test(): return
+        page.wait_for_timeout(60)
+    raise AssertionError(what)
+
+
+def go(path, ready='.gantt-table .gantt-cell'):
+    page.goto(BASE + path); page.wait_for_selector(ready); page.wait_for_function("document.readyState === 'complete'"); page.wait_for_timeout(250)
+
+
+team = lambda pid, i: page.locator(f'#av-table [data-team-person-id="{pid}"] .gantt-cell[data-week="{W[i]}"]')
+plan = lambda pid, eid, i: page.locator(f'.gantt-cell[data-person-id="{pid}"][data-engagement-id="{eid}"][data-week="{W[i]}"]').first
+open_week = lambda i, table='#av-table': (page.locator(f'{table} .week-cell[data-week="{W[i]}"] .grid-week-toggle').first.click(), page.wait_for_timeout(500))
+corner = lambda cell, x=.1, y=.2: (lambda b: page.mouse.click(b['x'] + b['width'] * x, b['y'] + b['height'] * y))(cell.bounding_box())
+dialog = lambda: page.locator('dialog.confirm-dialog')
+CHECKS = []
+check = lambda f: CHECKS.append(f) or f
+
+
+# ============ CHECKS ============
+
+@check
+def butun_sayfalar_hatasiz_acilir():
+    """No script error, nothing missing and nothing refused by the browser, in the light and the dark theme."""
+    for theme in ('light', 'dark'):
+        for path in ('/merge', '/availability', '/dashboard', '/search', '/search?tab=find', '/unit/FS', '/search/person/1', '/search/engagement/1', '/requests', '/demands', '/history', '/warnings', '/supply', '/scenarios', '/manage/people', '/manage/engagements', '/admin/settings', '/hub/',
+                     '/merge?scale=day', '/merge?scale=month', '/merge?scale=year', '/merge?scale=free', '/availability?scale=day', '/availability?scale=month', '/availability?scale=free'):
+            page.goto(BASE + path); page.evaluate(f"document.documentElement.dataset.theme = '{theme}'"); page.wait_for_timeout(120)
+            assert page.locator('.app-title, .content-area').first.is_visible(), path
+            assert not errors, (path, errors)
+
+
+@check
+def ekip_plani_hucresi_her_yerinden_tiklanir():
+    go('/availability?scale=week')
+    for x, y in ((.1, .2), (.9, .2), (.1, .8), (.9, .85), (.5, .5)):
+        corner(team(1, 1), x, y); page.wait_for_selector('#av-popup form'); assert 'Ada Er' in page.inner_text('#av-popup'); page.click('#av-popup-close'); page.wait_for_selector('#av-popup', state='hidden')
+    page.select_option('#team-view-mode', 'detail'); page.wait_for_selector('#team-detail-scroll .team-detail-edit')
+    corner(page.locator('#team-detail-scroll .team-detail-edit', has_text='32').first.locator('xpath=..'), .92, .85); page.wait_for_timeout(300); assert page.locator('.cell-popup:visible').count(), 'Hourly Detail hücresi açılmadı'
+
+
+@check
+def bos_gunden_dagitim_acilir():
+    go('/availability?scale=week'); open_week(1); tiles = team(1, 1).locator('.day-cell'); assert tiles.count() == 5 and tiles.nth(3).inner_text().strip() == ''
+    tiles.nth(3).click(); page.wait_for_selector('#av-popup form'); page.click('#av-popup [data-split=even]'); page.click('#av-popup [type=submit]')
+    until(lambda: sum(hours(1, 1, 1)[1]) == 32, 'dağıtım kaydedilmedi'); until(lambda: tiles.nth(3).inner_text().strip() != '', 'gün kutusu yenilenmedi')
+    page.click('#av-popup-close'); assert team(3, 1).locator('button').count() == 0, "Booking'i olmayan haftanın günleri düğme olmamalı"
+
+
+@check
+def haftayi_asan_dagitim_sorar():
+    go('/availability?scale=week'); corner(team(1, 1)); page.wait_for_selector('#av-popup form')
+    for box in page.locator('#av-popup .av-inputs input').all(): box.fill('8')
+    page.click('#av-popup [type=submit]'); dialog().wait_for(); assert '40 saat' in dialog().inner_text() and '32 saat' in dialog().inner_text()
+    dialog().get_by_role('button', name='Vazgeç').click(); dialog().wait_for(state='detached'); assert hours(1, 1, 1) == (32, []) and 'aşamaz' in page.inner_text('#av-popup form') and page.locator('#av-popup').is_visible()
+    page.click('#av-popup [type=submit]'); dialog().get_by_role('button', name='40 saate çıkar').click(); until(lambda: hours(1, 1, 1) == (40, [8] * 5), 'artırılan hafta kaydedilmedi')
+
+
+@check
+def gunluk_saat_kendiliginden_kaydedilir():
+    go('/merge?scale=week'); open_week(4, '.gantt-table'); open_week(2, '.gantt-table'); empty, full = plan(1, 1, 4), plan(1, 1, 2); page.locator('label:has(#grid-standard)').click(); page.fill('#standard-hours', '8') if page.locator('#standard-hours').count() else None
+    for k in range(3): empty.locator('.day-cell').nth(k).click(); page.wait_for_timeout(400)
+    until(lambda: hours(1, 1, 4) and hours(1, 1, 4)[0] == 24, 'boş haftaya yazılan günler kaydedilmedi'); assert not dialog().count(), 'boş haftada soru çıkmamalı'
+    page.evaluate("([c]) => updateDay(c, 0, 10)", [full.element_handle()]); dialog().wait_for(); dialog().get_by_role('button', name='Vazgeç').click(); page.wait_for_timeout(400); assert hours(1, 1, 2) == (40, [8] * 5) and full.locator('.day-cell').first.inner_text().strip() == '8'
+    page.evaluate("([c]) => updateDay(c, 0, 10)", [full.element_handle()]); dialog().get_by_role('button', name='42 saate çıkar').click(); until(lambda: hours(1, 1, 2) == (42, [10, 8, 8, 8, 8]), 'artış kaydedilmedi')
+
+
+@check
+def hafta_acip_kapatinca_basliklar_hizali_kalir():
+    shift = '''table => { const heads = [...table.querySelectorAll('.week-header-row .week-cell')], row = [...table.querySelectorAll('tbody tr.gantt-row')].find(r => r.getClientRects().length), cells = [...row.querySelectorAll('.gantt-cell')];
+        return Math.max(...heads.map((h, i) => Math.abs(h.getBoundingClientRect().left - cells[i].getBoundingClientRect().left))); }'''
+    for path, table in (('/availability?scale=week', '#av-table'), ('/merge?scale=week', '.gantt-table')):
+        go(path); grid = page.locator(table).first
+        for i in (1, 2, 1, 3, 2, 3): open_week(i, table); assert grid.evaluate(shift) < 1.5, (path, i)
+        assert grid.locator('.day-cell').count() == 0, 'kapanan haftada gün kutusu kaldı'
+
+
+@check
+def excel_iner():
+    for path in ('/availability?scale=week', '/merge?scale=week'):
+        go(path)
+        with page.expect_download() as got:
+            page.click('#plan-export'); page.wait_for_selector('.export-card'); assert page.locator('#plan-export .export-ring').count() and page.locator('#plan-export').is_disabled()
+        with open(got.value.path(), 'rb') as file: assert got.value.suggested_filename.endswith('.xlsx') and file.read(2) == b'PK'
+        page.get_by_text('Excel hazır, indirildi').wait_for(); page.wait_for_selector('.export-card', state='detached'); assert page.locator('#plan-export .fa-file-excel').count() and page.locator('#plan-export').is_enabled()
+    page.route('**/export/planner.xlsx', lambda r: r.fulfill(status=400, json=dict(success=False, error='Deneme hatası'))); page.click('#plan-export'); page.get_by_text('Deneme hatası').wait_for(); assert page.locator('#plan-export').is_enabled() and page.locator('#plan-export .fa-file-excel').count()
+    errors[:] = [e for e in errors if '400' not in e]
+
+
+@check
+def kisi_filtresi_ve_filtreler_calisir():
+    go('/availability?scale=week'); page.click('#team-filter-toggle'); page.wait_for_selector('#team-filter-popup', state='visible'); page.click('#team-over'); page.wait_for_timeout(300)
+    names = [n for n in page.locator('#av-table .person-link:visible').all_inner_texts()]; assert names == ['Bora Su'], names
+    page.click('#team-filter-reset'); page.wait_for_timeout(300); assert page.locator('#av-table .person-link:visible').count() == 3
+
+
+@check
+def senaryo_gercek_plani_degistirmez():
+    go('/scenarios', '#scenario-form'); page.fill('#scenario-form [name=name]', 'Deneme'); page.click('#scenario-form [type=submit]'); page.wait_for_url('**/s/*/availability'); page.wait_for_selector('.scenario-bar')
+    corner(team(1, 1)); page.wait_for_selector('#av-popup form'); page.click('#av-popup [data-split=even]'); page.click('#av-popup [type=submit]'); page.wait_for_timeout(1200); assert hours(1, 1, 1) == (32, []), 'senaryo gerçek plana yazdı'
+    page.click('.scenario-bar .btn-primary'); page.wait_for_selector('#scenario-apply'); page.click('#scenario-apply [type=submit]'); dialog().get_by_role('button', name='Plana uygula').click(); until(lambda: sum(hours(1, 1, 1)[1]) == 32, 'senaryo uygulanmadı')
+
+
+@check
+def sifre_degistirilir():
+    go('/merge'); page.locator('[aria-controls="personal-settings-popup"]').first.click(); page.click('.password-box summary'); form = page.locator('#password-form')
+    for name, value in (('old', 'test-only'), ('new', 'yepyeni-sifre'), ('again', 'baska-bir-sey')): form.locator(f'[name={name}]').fill(value)
+    form.locator('[type=submit]').click(); assert 'aynı değil' in form.inner_text(); form.locator('[name=again]').fill('yepyeni-sifre'); form.locator('[type=submit]').click(); page.get_by_text('Şifren değişti').wait_for()
+    page.reload(); page.wait_for_selector('.gantt-table'); page.goto(BASE + '/logout'); page.fill('[name=username]', 'admin'); page.fill('[name=password]', 'yepyeni-sifre'); page.click('.login-btn'); page.wait_for_url('**/merge')
+
+
+@check
+def user_rolu_yalnizca_gorur():
+    page.goto(BASE + '/logout'); sign_in('user'); go('/availability?scale=week'); corner(team(1, 1)); page.wait_for_selector('#av-popup form'); assert not page.locator('#av-popup [type=submit]').count()
+    go('/merge'); assert not page.locator('.scenario-bar, #planner-copy').count(); assert page.locator('.nav-item', has_text='Ayarlar').count() == 0
+
+
+# ============ RUN ============
+
+def sign_in(name):
+    page.goto(BASE + '/login'); page.fill('[name=username]', name); page.fill('[name=password]', 'test-only'); page.click('.login-btn'); page.wait_for_url('**/merge')
+
+
+if __name__ == '__main__':
+    PASSWORD = generate_password_hash('test-only')
+    words = [a for a in sys.argv[1:] if not a.startswith('--')]
+    server = make_server('127.0.0.1', 0, app, threaded=True); BASE = f'http://127.0.0.1:{server.server_port}'
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    failed = []
+    with sync_playwright() as p:
+        for channel in ('msedge', 'chrome', None):
+            try: browser = p.chromium.launch(channel=channel, headless='--goster' not in sys.argv); break
+            except Exception as exc: problem = exc
+        else: raise SystemExit(f'Edge ya da Chrome açılamadı: {problem}')
+        for f in CHECKS:
+            if words and not any(w in f.__name__ for w in words): continue
+            with app.app_context(): fill()
+            context = browser.new_context(viewport=dict(width=1366, height=860), locale='tr-TR'); page = context.new_page(); page.set_default_timeout(8000); errors = []
+            page.on('pageerror', lambda e: errors.append(str(e))); page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None); page.on('requestfailed', lambda r: errors.append('gelmedi: ' + r.url) if 'ERR_ABORTED' not in (r.failure or '') else None)
+            start = time.monotonic()
+            try:
+                sign_in('admin'); f()
+                assert not errors, errors
+                print(f'PASS: {f.__name__} ({time.monotonic() - start:.1f} sn)', flush=True)
+            except Exception as exc:
+                failed.append(f.__name__); shot = os.path.join(tempfile.gettempdir(), f'ui-{f.__name__}.png')
+                try: page.screenshot(path=shot)
+                except Exception: shot = '-'
+                print(f'HATA: {f.__name__}: {type(exc).__name__}: {str(exc)[:500]}\n      ekran: {shot}', flush=True)
+            context.close()
+        browser.close()
+    server.shutdown()
+    with app.app_context(): db.session.remove(); db.engine.dispose()
+    import shutil; shutil.rmtree(folder, ignore_errors=True)
+    raise SystemExit(bool(failed))

@@ -81,6 +81,7 @@
         </form>
       </div></div></div>
     {% include "_features.html" %}
+    {% if backup is not none %}<p class="availability-note" id="backup-note"><i class="fas fa-database" aria-hidden="true"></i> {% if backup[0] %}Son günlük yedek: <strong>{{ backup[0].strftime('%d/%m/%Y %H:%M') }}</strong> · {{ backup[1] }} yedek duruyor (en fazla 14).{% else %}Henüz günlük yedek yok; uygulama çalışırken kendiliğinden alınır.{% endif %} Yedekler sunucudaki <code>instance/yedekler</code> klasöründedir.</p>{% endif %}
     {% include "_holidays.html" %}
     {% include "_monthly_work_hours.html" %}
     <!-- Title Yönetimi -->

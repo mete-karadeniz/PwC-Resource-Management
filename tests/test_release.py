@@ -41,7 +41,7 @@ with app.app_context():
   if path=='/merge': assert soup.select_one('[data-plan-id="2"]') and 'hidden' not in soup.select_one('[data-plan-id="2"]').attrs; assert soup.select_one('[data-plan-id="3"][hidden]'); assert next(div for div in soup.select('nav .nav-divider') if div.get_text(strip=True)=='Araçlar').find_next_sibling('a')['href']=='/merge'
   if path=='/availability': assert soup.select_one('#team-from') and not soup.select_one('#team-week')
   if '/person/' in path: assert soup.select_one('[data-read-only]') and not soup.select_one('#grid-standard') and not soup.select_one('.gantt-cell[onclick]')
-  if '/engagement/' in path: assert not soup.select_one('#copy-week') and soup.select_one('#profile-edit') and soup.select_one('script[src$="grid_copy.js"]')
+  if '/engagement/' in path: assert not soup.select_one('#copy-week') and soup.select_one('#profile-edit') and soup.select_one('script[src*="grid_copy.js"]')
  print('PASS: copy preview and stale confirmation, skip occupied, daily/weekly undo, profile edits and updated templates.')
  for url in ['/merge','/unit/FS','/availability','/search/person/1','/search/engagement/1']:
   for scale in ('year','month','week','day','free'):
@@ -225,8 +225,8 @@ with app.app_context():
  print('PASS: role choices, correct labels, resourcer booking rights and workspace scope.')
 
  page=BeautifulSoup(c.get('/availability?scale=day').data,'html.parser')
- assert not page.select_one('script[src$="daily_window.js"]') and page.select_one('#grid-daily-data')
- assert not BeautifulSoup(c.get('/availability').data,'html.parser').select_one('script[src$="daily_window.js"]')
+ assert not page.select_one('script[src*="daily_window.js"]') and page.select_one('#grid-daily-data')
+ assert not BeautifulSoup(c.get('/availability').data,'html.parser').select_one('script[src*="daily_window.js"]')
  nav=[item.get_text(strip=True) for item in page.select('nav .nav-divider')]
  assert nav.index('Araçlar')<nav.index('Üniteler')
  slider=BeautifulSoup(c.get('/admin/settings').data,'html.parser').select_one('#interface-scale')
@@ -293,7 +293,7 @@ with app.app_context():
  assert post('/api/team-booking/block',dict(person_id=1,engagement_id=1,first=week,last=week,action='merge',target_first=other)).status_code==409
  assert row.booking_type=='stock' and row.block_start and row.note=='Keep me'
  html=BeautifulSoup(c.get('/availability?types=ghost').data,'html.parser')
- assert html.select_one('#tb-merge[disabled]') and html.select_one('script[src$="multi_filter.js"]')
+ assert html.select_one('#tb-merge[disabled]') and html.select_one('script[src*="multi_filter.js"]')
  assert html.select_one('#av-table .booking-type-ghost')
  whole=BeautifulSoup(c.get('/availability').data,'html.parser'); part=BeautifulSoup(c.get('/availability?people=1').data,'html.parser')
  assert len(whole.select('[data-team-person-id]'))>1 and len(part.select('[data-team-person-id]'))==1

@@ -39,6 +39,15 @@
         dialog.showModal(); (danger ? no : yes).focus();
     });
 
+    document.addEventListener('submit', async event => {
+        const form = event.target; if (form.id !== 'password-form') return;
+        event.preventDefault(); const {old, new:next, again} = form.elements, status = form.querySelector('[role=status]'), button = form.querySelector('[type=submit]');
+        if (next.value !== again.value) { status.textContent = 'Yeni şifreler aynı değil.'; return; }
+        button.disabled = true; status.textContent = '';
+        try { await api('/api/password', {old:old.value, new:next.value}); form.reset(); form.closest('details').open = false; showToast('Şifren değişti.'); }
+        catch (err) { status.textContent = err.message; }
+        finally { button.disabled = false; }
+    });
     document.addEventListener('DOMContentLoaded', () => {
         const palette = byId('quick-palette'), input = byId('quick-search'), results = byId('quick-results');
         if (!palette) return;

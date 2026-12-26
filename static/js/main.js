@@ -92,10 +92,18 @@ const SHORT_MONTHS = ['Oca','Şub','Mar','Nis','May','Haz','Tem','Ağu','Eyl','E
 const gridDay = day => document.documentElement.dataset.dates === 'mon' ? SHORT_MONTHS[Number(day.slice(5,7)) - 1] + ' ' + day.slice(8,10) : day.slice(8,10) + '/' + day.slice(5,7);
 // Inside a Hub group that works like the plan, the pages and their data live under /g/<group>.
 const appRoot = document.documentElement.dataset.root || '';
+// A page left open keeps running its old scripts after an update; say so once.
+let updateNoticed = false;
+function noticeUpdate(response) {
+    const now = response.headers.get('X-App-Version');
+    if (updateNoticed || !now || now === document.documentElement.dataset.version) return;
+    updateNoticed = true; setTimeout(() => showToast('Uygulama güncellendi. İşin bitince sayfayı yenile (F5).', 9000), 1500);
+}
 async function api(path, payload) {
     const response = await fetch(path.startsWith('/api/') ? appRoot + path : path, payload === undefined ? {cache:'no-store'} : {
         method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)
     });
+    noticeUpdate(response);
     const data = await response.json().catch(() => ({}));
     if (!response.ok || !data.success) throw Object.assign(new Error(data.error || 'İşlem tamamlanamadı. Tekrar deneyin.'), {stale:data.stale === true, over:data.over});
     return data;

@@ -3503,3 +3503,11 @@ button.row-status { cursor:pointer; } button.row-status:hover { border-color:var
 .supply-top { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:14px; margin-bottom:14px; } .supply-top section { padding:16px 18px; border:1px solid var(--border-color); border-radius:12px; background:var(--bg-secondary); font-size:.85rem; } .supply-top h2 { margin:0 0 10px; font-size:.9rem; } .supply-top ul { display:grid; gap:6px; margin:0; padding:0; list-style:none; } .supply-top p { margin:0; color:var(--text-secondary); }
 .supply-grid :is(.month-cell,.gantt-cell) { width:104px; min-width:104px; } .supply-grid .supply-count { width:60px; min-width:60px; text-align:center; color:var(--text-secondary); }
 .report-bar { display:inline-block; width:90px; height:7px; margin-right:6px; overflow:hidden; border-radius:4px; background:var(--bg-tertiary); vertical-align:middle; } .report-bar i { display:block; height:100%; } .bar-green { background:#3f9b63; } .bar-yellow { background:#d39a1f; } .bar-red { background:#c4413a; }
+
+/* ---- change password ---- */
+.password-box { margin-top:14px; padding-top:12px; border-top:1px solid var(--border-color); } .password-box summary { cursor:pointer; font-size:.82rem; font-weight:600; } .personal-settings .cell-popup-body .password-box label { display:grid; gap:4px; margin:10px 0 0; font-size:.78rem; } .password-box input { width:100%; } .password-box .btn { margin:12px 0 6px; } .password-box :is(small,[role=status]) { display:block; }
+
+/* ---- Excel being made ---- */
+.export-ring { flex:none; display:inline-block; width:1em; height:1em; border:2px solid color-mix(in srgb,var(--accent) 22%,transparent); border-top-color:var(--accent); border-radius:50%; animation:planner-spin .8s linear infinite; vertical-align:-.125em; } #plan-export[aria-busy] { opacity:1; cursor:progress; }
+.export-card { display:flex; align-items:center; gap:12px; } .export-card .export-ring { width:20px; height:20px; } .export-card span { flex:1; font-weight:600; } .export-card small { display:block; margin-top:2px; font-weight:400; color:var(--text-secondary); } .export-card b { font-weight:500; font-size:.78rem; color:var(--text-secondary); font-variant-numeric:tabular-nums; }
+@media (prefers-reduced-motion:reduce) { .export-ring { animation-duration:3s; } }
