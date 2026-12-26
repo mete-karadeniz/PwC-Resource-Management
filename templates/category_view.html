@@ -44,7 +44,7 @@
                     </th>{% endfor %}
                 </tr>
                 <tr class="week-header-row">
-                    {% for w in weeks %}<th class="week-cell" data-week="{{ w.strftime('%Y-%m-%d') }}" data-col-index="{{ loop.index0 }}" title="{{ get_week_label(w) }}"><button class="grid-week-toggle" type="button" aria-expanded="false" title="Günleri aç veya kapat">{{ w.strftime('%d/%m') }}</button></th>{% endfor %}
+                    {% for w in weeks %}<th class="week-cell" data-week="{{ w.strftime('%Y-%m-%d') }}" data-col-index="{{ loop.index0 }}" title="{{ get_week_label(w) }}"><button class="grid-week-toggle" type="button" aria-expanded="false" title="Günleri aç veya kapat">{{ w|grid_day }}</button></th>{% endfor %}
                 </tr>
             </thead>
             {% for ed in data %}<tbody data-plan-chunk style="--plan-rows:{{ ed.persons|length }}"{% if not ed.persons %} hidden{% endif %}>

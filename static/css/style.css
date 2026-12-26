@@ -3176,8 +3176,8 @@ a.sidebar-user-name:hover { text-decoration:underline; }
 /* ============ HUB ============ */
 .side-badge { padding:1px 7px; border-radius:99px; font-size:.68rem; font-weight:600; vertical-align:2px; background:var(--accent-bg); color:var(--accent); }
 .side-switch { display:flex; gap:2px; margin:4px 0 14px; padding:3px; border-radius:10px; background:var(--bg-tertiary); }
-.side-switch a { flex:1; display:flex; justify-content:center; align-items:center; gap:7px; padding:7px 10px; border-radius:8px; font-size:.82rem; font-weight:600; color:var(--text-secondary); text-decoration:none; }
-.side-switch a[aria-current] { background:var(--bg-secondary); color:var(--accent); box-shadow:var(--shadow-sm); }
+.side-switch :is(a,button) { flex:1; display:flex; justify-content:center; align-items:center; gap:7px; padding:7px 10px; border-radius:8px; font-size:.82rem; font-weight:600; color:var(--text-secondary); text-decoration:none; }
+.side-switch :is([aria-current],[aria-pressed=true]) { background:var(--bg-secondary); color:var(--accent); box-shadow:var(--shadow-sm); }
 .hub-cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:14px; }
 .hub-card { display:grid; grid-template-columns:auto 1fr; align-items:center; gap:4px 12px; padding:16px; border:1px solid var(--border-color); border-radius:12px; background:var(--bg-secondary); color:var(--text-primary); font:inherit; text-align:left; text-decoration:none; box-shadow:var(--shadow-sm); transition:border-color .15s, transform .15s; }
 .hub-card:hover { border-color:var(--group,var(--accent)); text-decoration:none; transform:translateY(-1px); }
@@ -3415,3 +3415,12 @@ button.row-status { cursor:pointer; } button.row-status:hover { border-color:var
 .hub-roles { display:flex; flex-wrap:wrap; gap:4px; } .hub-roles button { padding:4px 10px; border:1px solid var(--border-color); border-radius:99px; background:none; color:var(--text-muted); font:inherit; font-size:.73rem; cursor:pointer; transition:background .15s, color .15s; }
 .hub-roles button:hover { color:var(--text-primary); border-color:var(--text-muted); } .hub-roles button[aria-pressed=true] { background:var(--accent-bg); border-color:var(--accent); color:var(--accent); font-weight:600; } .hub-roles button:disabled { opacity:.6; }
 .hub-new-roles { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; margin:0 0 10px; font-size:.77rem; color:var(--text-secondary); }
+.ht-dates-ask { flex-direction:column; align-items:stretch; gap:9px; } .ht-dates-ask strong, .ht-dates-ask span { display:block; font-size:.8rem; line-height:1.45; } .ht-dates-ask strong { font-weight:600; } .ht-dates-buttons { display:flex; gap:7px; }
+.ht-dates-ask .btn-primary, .ht-dates-ask .btn-primary:hover { background:var(--accent); color:#fff; } [data-theme=dark] .ht-dates-ask .btn-primary { color:#1a1a1a; }
+.side-switch button { border:0; background:none; font:inherit; font-size:.8rem; cursor:pointer; }
+/* Ekip Tablosu of a task group: the columns of Ekip Planı, and a total. */
+.ht-as-team.ht-pin .ht-total.ht-side { left:calc(var(--col-person-solo,150px) + var(--col-title-solo,132px)); border-right:2px solid var(--border-color); }
+.ht-as-team .ht-title { flex-wrap:nowrap; } .ht-as-team .ht-person-toggle { flex:1; display:flex; align-items:center; gap:6px; width:auto; min-width:0; height:auto; margin:0; padding:3px 2px; font:inherit; color:var(--text-primary); text-align:left; } .ht-person-toggle i { flex:none; width:10px; font-size:.6rem; color:var(--text-muted); } .ht-person-toggle span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.ht-as-team [data-breakdown] { cursor:pointer; }
+.ht-as-team .ht-line-name { width:auto; max-width:none; padding:4px 8px 4px 26px; font-size:.76rem; background:var(--bg-primary); } .ht-line-name div, .ht-line-name small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .ht-line-name small { display:block; font-size:.68rem; color:var(--text-muted); }
+.planner-switch[hidden], .ht-load[hidden] { display:none; }

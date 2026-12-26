@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="tr" data-root="{{ request.script_root }}" data-theme="light" data-palette="momentum">
+<html lang="tr" data-root="{{ request.script_root }}" data-dates="{{ date_style() }}" data-theme="light" data-palette="momentum">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -118,7 +118,7 @@
                     <i class="fas fa-bars"></i>
                 </button>
                 {% set readonly_title = request.endpoint == 'person_detail' or (request.endpoint in ('merge','unit_view','availability','engagement_detail') and (not current_user.can_edit_plan() or grid_scale in ('month','year'))) %}
-                <h1 class="page-title" data-readonly-base="{{ 'true' if readonly_title else 'false' }}">{% set in_group = space_group or (group if request.endpoint in ('hub.group_page','hub.my_tasks','hub.dashboard') else none) %}{% if in_group and request.endpoint != 'space.setup' %}<small class="group-badge" style="--group:{{ in_group.color }}">{{ in_group.name }}</small>{% endif %}<span id="planner-readonly-mark" class="planner-readonly-mark" title="Salt okunur görünüm" {% if not readonly_title %}hidden{% endif %}><span aria-hidden="true">* </span><span class="planner-sr-status">Salt okunur görünüm: </span></span>{% block page_title %}Resource Planner{% endblock %}</h1>
+                <h1 class="page-title" data-readonly-base="{{ 'true' if readonly_title else 'false' }}">{% set in_group = space_group or (group if request.endpoint in ('hub.group_page','hub.my_tasks','hub.team_page','hub.dashboard') else none) %}{% if in_group and request.endpoint != 'space.setup' %}<small class="group-badge" style="--group:{{ in_group.color }}">{{ in_group.name }}</small>{% endif %}<span id="planner-readonly-mark" class="planner-readonly-mark" title="Salt okunur görünüm" {% if not readonly_title %}hidden{% endif %}><span aria-hidden="true">* </span><span class="planner-sr-status">Salt okunur görünüm: </span></span>{% block page_title %}Resource Planner{% endblock %}</h1>
             </div>
             <div class="top-bar-right">
                 <div class="topbar-icon-pair">

@@ -46,7 +46,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         for (const period of periods) {
             const k=period.key;
-            const label=scale==='year'?k:scale==='month'?names[Number(k.slice(5))-1]+' '+k.slice(0,4):k.slice(8,10)+'/'+k.slice(5,7);
+            const label=scale==='year'?k:scale==='month'?names[Number(k.slice(5))-1]+' '+k.slice(0,4):gridDay(k);
             const heading=add(dateRow,'th',showMonths?'week-cell':'month-cell',label); heading.scope='col'; if(free)heading.dataset.week=k;
             if (scale==='day') { heading.classList.add('planner-total-day'); heading.textContent=''; const strip=add(heading,'span','day-header-row'); ['Pzt','Sal','Çar','Per','Cum'].forEach((d,i)=>{const item=add(strip,'span','day-header-item');add(item,'span','day-name',d);add(item,'span','day-date',daily[k]?.days[i] || '');}); }
             if (period.indices.some(i=>weeks[i]===currentWeek)) { heading.classList.add('planner-current-week'); heading.setAttribute('aria-current','date'); heading.title='Bu haftayı içerir'; }

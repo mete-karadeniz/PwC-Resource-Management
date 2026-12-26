@@ -75,6 +75,9 @@ const byId = id => document.getElementById(id);
 const hourFormat = new Intl.NumberFormat('tr-TR', {maximumFractionDigits: 2});
 const formatHours = h => hourFormat.format(Number(h));
 
+// A day in the headings of the grids, as chosen in the personal settings; grid_day() in access.py writes the same.
+const SHORT_MONTHS = ['Oca','Şub','Mar','Nis','May','Haz','Tem','Ağu','Eyl','Eki','Kas','Ara'];
+const gridDay = day => document.documentElement.dataset.dates === 'mon' ? SHORT_MONTHS[Number(day.slice(5,7)) - 1] + ' ' + day.slice(8,10) : day.slice(8,10) + '/' + day.slice(5,7);
 // Inside a Hub group that works like the plan, the pages and their data live under /g/<group>.
 const appRoot = document.documentElement.dataset.root || '';
 async function api(path, payload) {

@@ -2,7 +2,7 @@
 {% block title %}{{ group.name }} - Dashboard{% endblock %}
 {% block page_title %}Dashboard{% endblock %}
 {% macro people(title, note, rows, empty, over) %}<section class="exec-card"><header><h2>{{ title }}</h2><p>{{ note }}</p></header>{% if rows %}<table class="exec-people"><tbody>{% for r in rows %}<tr><td>{{ r.name }}<small>{{ r.title }}</small></td><td>{{ r.value|tr_number }} sa{% if over %}<small>{{ r.weeks }} haftada</small>{% endif %}</td></tr>{% endfor %}</tbody></table>{% else %}<p class="staff-empty">{{ empty }}</p>{% endif %}</section>{% endmacro %}
-{% macro tasks(title, note, rows, empty, late) %}<section class="exec-card"><header><h2>{{ title }}</h2><p>{{ note }}</p></header>{% if rows %}<table class="exec-people"><tbody>{% for r in rows %}<tr><td>{{ r.name }}<small>{{ r.job }} · {{ r.who }}</small></td><td>{{ r.end.strftime('%d/%m') }}{% if late %}<small class="dash-late">{{ r.days }} gün geçti</small>{% endif %}</td></tr>{% endfor %}</tbody></table>{% else %}<p class="staff-empty">{{ empty }}</p>{% endif %}</section>{% endmacro %}
+{% macro tasks(title, note, rows, empty, late) %}<section class="exec-card"><header><h2>{{ title }}</h2><p>{{ note }}</p></header>{% if rows %}<table class="exec-people"><tbody>{% for r in rows %}<tr><td>{{ r.name }}<small>{{ r.job }} · {{ r.who }}</small></td><td>{{ r.end|grid_day }}{% if late %}<small class="dash-late">{{ r.days }} gün geçti</small>{% endif %}</td></tr>{% endfor %}</tbody></table>{% else %}<p class="staff-empty">{{ empty }}</p>{% endif %}</section>{% endmacro %}
 {% block content %}
 <div class="exec">
 <form class="exec-filters" method="get" aria-label="Dashboard filtreleri">

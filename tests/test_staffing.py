@@ -100,3 +100,9 @@ for path in ['/merge','/unit/FS','/availability','/dashboard','/search/person/1'
  for c in (boss,viewer):
   if path!='/demands' or c is boss: page(c,path)
 print('PASS: all pages render for admins and viewers.')
+
+from datetime import date as _date
+from access import grid_day
+for cookie, shown in ((None, '04/01'), ('mon', 'Oca 04'), ('dmy', '04/01'), ('x', '04/01')):
+    with app.test_request_context('/', headers={'Cookie': f'planner_dates={cookie}'} if cookie else {}): assert grid_day(_date(2027, 1, 4)) == shown, cookie
+print('PASS: dates in the grids follow the personal setting, and an unknown value falls back to day/month.')

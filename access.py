@@ -4,6 +4,7 @@ import unicodedata
 from collections import namedtuple
 from datetime import date, datetime, timedelta
 
+from flask import has_request_context, request
 from flask_login import current_user
 
 from database import db
@@ -14,6 +15,20 @@ SubUnit = namedtuple('SubUnit', 'short_name long_name color icon', defaults=('fa
 
 
 DASHBOARD_RANGES = {'4': 'Önümüzdeki 4 hafta', '13': 'Önümüzdeki 13 hafta', '26': 'Önümüzdeki 26 hafta', 'all': 'Tüm plan'}
+
+
+DATES_COOKIE = 'planner_dates'
+SHORT_MONTHS = ('Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara')
+
+
+def date_style():
+    # Chosen in the personal settings and kept in this browser: 28/12 (dmy) or Ara 28 (mon).
+    return 'mon' if has_request_context() and request.cookies.get(DATES_COOKIE) == 'mon' else 'dmy'
+
+
+def grid_day(day):
+    """A day in the headings of the grids. gridDay() in main.js writes the same."""
+    return f'{SHORT_MONTHS[day.month - 1]} {day.day:02d}' if date_style() == 'mon' else f'{day:%d/%m}'
 
 
 def ws_id():

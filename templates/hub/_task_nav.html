@@ -4,6 +4,7 @@
 {{ item('hub.dashboard', 'fas fa-th-large', 'Dashboard', page == 'hub.dashboard') }}
 {{ item('hub.group_page', 'fas fa-table-list', 'Görev Tablosu', page == 'hub.group_page' and not chosen) }}
 {{ item('hub.my_tasks', 'fas fa-list-check', 'Görevlerim', page == 'hub.my_tasks') }}
+{{ item('hub.team_page', 'fas fa-user-clock', 'Ekip Tablosu', page == 'hub.team_page') }}
 {% if g.subs %}<div class="nav-divider">Subhub’lar</div>
 {% for s in g.subs %}{{ item('hub.group_page', s.icon, s.name, page == 'hub.group_page' and chosen == s.id, s.color, sub=s.id) }}
 {% endfor %}{% endif %}

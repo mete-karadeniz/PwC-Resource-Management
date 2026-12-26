@@ -1,8 +1,8 @@
-// The tasks of a Hub group: the table, in the look of Engagement Planı and three layouts, and the page with one's own tasks.
+// The tasks of a Hub group: the table, in the look of Engagement Planı and three layouts, the page with one's own tasks, and the team table with one row per person.
 document.addEventListener('DOMContentLoaded', () => {
     const page = byId('ht-page'); if (!page) return;
-    const base = page.dataset.api, host = byId('ht'), myPage = 'mine' in page.dataset, store = 'hub.table:' + base + (myPage ? ':mine' : ''), ROLE = {preparer:'Preparer', reviewer:'Reviewer'}, OTHER = {preparer:'reviewer', reviewer:'preparer'}; // The two are never the same person.
-    const view = {scale:'week', measure:'budget', open:myPage, due:'', folded:[], months:null, years:[]};
+    const base = page.dataset.api, host = byId('ht'), myPage = 'mine' in page.dataset, teamPage = 'team' in page.dataset, store = 'hub.table:' + base + (myPage ? ':mine' : teamPage ? ':team' : ''), ROLE = {preparer:'Preparer', reviewer:'Reviewer'}, OTHER = {preparer:'reviewer', reviewer:'preparer'}; // The two are never the same person.
+    const view = {scale:'week', measure:teamPage ? 'hub' : 'budget', open:myPage, due:'', folded:[], months:null, years:[]};
     try { Object.assign(view, JSON.parse(localStorage.getItem(store) || '{}'), myPage ? {measure:'budget'} : {}); } catch (_) {}
     const subPage = Number(page.dataset.sub) || 0;
     let data = null;
@@ -10,7 +10,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const remember = () => { try { localStorage.setItem(store, JSON.stringify(view)); } catch (_) {} };
     const fail = err => showToast(err.message, 5000);
     const el = (tag, cls, text) => { const node = document.createElement(tag); if (cls) node.className = cls; if (text !== undefined) node.textContent = text; return node; };
-    const num = value => value ? formatHours(value) : '', short = day => day ? day.slice(8) + '/' + day.slice(5, 7) : '';
+    const num = value => value ? formatHours(value) : '', short = day => day ? gridDay(day) : '';
     const fold = text => text.toLocaleLowerCase('tr-TR');
     const person = id => data.members.find(m => m.id === id), taskOf = id => data.tasks.find(t => t.id === Number(id));
     const roles = () => data.fields.includes('reviewer') ? ['preparer','reviewer'] : ['preparer'];
@@ -21,7 +21,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const response = await fetch(base + path, {method:'DELETE'}), result = await response.json().catch(() => ({}));
         if (!response.ok || !result.success) throw new Error(result.error || 'İşlem tamamlanamadı. Tekrar deneyin.');
     }
-    const fetchTable = () => api(base + '/table');
+    const fetchTable = () => api(base + (teamPage ? '/team' : '/table'));
 
     // ============ TIME ============
     // Hours arrive per day. Columns are weeks, opened weeks with five day tiles, months or years; like the plan, a week belongs to the month of its Monday.
@@ -35,11 +35,13 @@ document.addEventListener('DOMContentLoaded', () => {
     let weeks = [], columns = [], units = [], columnAt = new Map(); // units: what is typed in, so weeks and single days
     const openWeeks = new Set();
     function prepare(fresh) {
+        // On the team table people take the place of engagements, and their tasks and jobs that of tasks.
+        if (teamPage) { Object.assign(fresh, {tasks:[], load:{}, engagements:fresh.members, statuses:[], tags:[]}); for (const p of fresh.members) for (const line of p.lines) { line.weeks = perWeek(line.days); for (const [week, h] of Object.entries(line.loose)) line.weeks[week] = (line.weeks[week] || 0) + h; } }
         for (const task of fresh.tasks) { task.raw = JSON.stringify(task); for (const role of ['preparer','reviewer']) { const hours = task.hours[role]; hours.weeks = {}; for (const key of ['budget','actual']) { hours.weeks[key] = perWeek(hours[key]); for (const [week, h] of Object.entries(hours.loose[key])) hours.weeks[key][week] = (hours.weeks[key][week] || 0) + h; } } }
         fresh.loadWeeks = Object.fromEntries(Object.entries(fresh.load).map(([id, days]) => [id, perWeek(days)]));
         data = fresh; weeks = data.weeks.map(makeWeek);
         // People who only fill in their own time start with actual hours; the choice made later is remembered.
-        if (!view.chosen && !myPage) view.measure = data.fields.includes('actual') && !data.engagements.some(e => e.plan) ? 'actual' : 'budget';
+        if (!view.chosen && !myPage && !teamPage) view.measure = data.fields.includes('actual') && !data.engagements.some(e => e.plan) ? 'actual' : 'budget';
         if (!view.months) view.months = [(weeks.find(w => w.now) || weeks[0]).month];
     }
     const column = (kind, start, list) => { const key = kind[0] + start, end = kind === 'day' ? start : list.at(-1).end; return {kind, key, start, end, weeks:list, now:kind === 'day' ? start === data.today : list.some(w => w.now)}; };
@@ -64,7 +66,8 @@ document.addEventListener('DOMContentLoaded', () => {
         shown().map(([e, tasks]) => [e.id, tasks.map(t => [t.id, t.name, t.preparer, t.reviewer, t.priority, t.tags, t.can])])]);
     let drawn = '';
     function shown() {
-        const {engagement, task, narrow} = filterTests();
+        const {engagement, task, narrow, member} = filterTests();
+        if (teamPage) return data.members.filter(member).map(p => [p, p.lines.filter(line => line.source === view.measure)]);
         return data.engagements.filter(e => (!subPage || e.subs.includes(subPage)) && engagement(e)).map(e => {
             const tasks = data.tasks.filter(t => t.engagement === e.id && task(t) && !(view.open && outcome(t)) && (!myPage || mineOf(t).length && (!view.due || dueOf(t) === view.due)));
             return [e, tasks];
@@ -77,13 +80,14 @@ document.addEventListener('DOMContentLoaded', () => {
     function filterTests() {
         const picks = Object.fromEntries([...filterFields.keys()].map(key => [key, chosen(key)])), client = fold(filterFields.has('client') ? filterInput(filterFields.get('client')).value.trim() : ''), any = (key, values) => !picks[key]?.length || values.some(value => picks[key].includes(String(value)));
         const people = t => rolesOn(t).map(role => person(t[role])).filter(Boolean);
-        return {narrow:['person','title','status','priority','tag'].some(key => picks[key]?.length),
+        return {member:p => any('person', [p.id]) && any('title', [p.title]) && any('sub', p.subs.length ? p.subs : ['none']) && any('name', p.lines.filter(line => line.source === view.measure).map(line => line.engagement)),
+            narrow:['person','title','status','priority','tag'].some(key => picks[key]?.length),
             engagement:e => any('name', [e.id]) && (!client || fold(e.client).includes(client)) && any('sub', e.subs.length ? e.subs : ['none']),
             task:t => any('person', people(t).map(p => p.id)) && any('title', people(t).map(p => p.title)) && any('status', [t.status || 'none']) && any('priority', [t.priority || 'normal']) && any('tag', t.tags)};
     }
     function fillFilters() {
-        const used = new Set(data.tasks.flatMap(t => [t.preparer, t.reviewer])), people = data.members.filter(m => used.has(m.id)), fill = (key, items) => filterChoices[key]?.splice(0, Infinity, ...items);
-        fill('name', planOptions(data.engagements.map(e => [String(e.id), e.name]))); fill('person', planOptions(people.map(m => [String(m.id), m.name]))); fill('title', planOptions(people.map(m => [m.title, m.title])));
+        const used = new Set(data.tasks.flatMap(t => [t.preparer, t.reviewer])), people = teamPage ? data.members : data.members.filter(m => used.has(m.id)), fill = (key, items) => filterChoices[key]?.splice(0, Infinity, ...items);
+        fill('name', planOptions((teamPage ? data.jobs : data.engagements).map(e => [String(e.id), e.name]))); fill('person', planOptions(people.map(m => [String(m.id), m.name]))); fill('title', planOptions(people.map(m => [m.title, m.title])));
         fill('status', [...data.statuses.map(s => [String(s.id), s.name]), ['none', 'Durum yok']]); fill('priority', [['high','Yüksek'],['normal','Normal'],['low','Düşük']]); fill('tag', data.tags.map(t => [String(t.id), t.name])); fill('sub', [...data.subs.map(s => [String(s.id), s.name]), ['none', 'Diğer']]);
     }
     function setupFilters() {
@@ -255,6 +259,30 @@ document.addEventListener('DOMContentLoaded', () => {
             hours(line, role, measure, measure === 'budget');
         }
     }
+    // ---- the team table: one row per person, and one per task or job when opened
+    const lineAt = (line, c) => c.kind === 'day' ? line.days[c.start] || 0 : c.weeks.reduce((s, w) => s + (line.weeks[w.start] || 0), 0), linesAt = (lines, c) => round(lines.reduce((s, line) => s + lineAt(line, c), 0));
+    function teamCell(lines, c, tint, id) {
+        const hours = linesAt(lines, c), loose = ['open','week'].includes(c.kind) && round(lines.reduce((s, line) => s + (line.loose[c.weeks[0].start] || 0), 0)), td = el('td', 'gantt-cell ht-cell');
+        const worst = () => { const found = c.weeks.map(w => level(linesAt(lines, {weeks:[w]}), limitOf(w.days))); return ['red','yellow'].find(l => found.includes(l)) || 'green'; };
+        if (c.kind === 'open') { td.classList.add('grid-expanded-cell', 'expanded-week-cell'); td.append(tiles(c, day => { const h = linesAt(lines, day); return el('div', 'day-cell grid-day-read' + (h ? ' day-has-hours ' + (tint ? 'day-' + level(h, capacityOf(day)) : 'ht-plain') : ''), num(h)); })); }
+        else { td.textContent = num(hours); if (hours && tint) td.classList.add('booked', 'cell-' + worst()); }
+        if (loose) td.classList.add('booking-unallocated');
+        if (hours && tint) { const free = round(capacityOf(c) - hours); td.dataset.breakdown = id; td.title = `${formatHours(hours)} sa dolu · ${free < 0 ? formatHours(-free) + ' sa fazla' : formatHours(free) + ' sa boş'}${loose ? ` · ${formatHours(loose)} sa günlere dağıtılmadı` : ''}`; }
+        return td;
+    }
+    function personBody(who, lines) {
+        const body = el('tbody'), open = expanded.has(who.id), all = list => num(round(list.reduce((s, line) => s + Object.values(line.weeks).reduce((a, b) => a + b, 0), 0)));
+        const row = body.insertRow(), name = el('td', 'sticky-col col-person-single'), title = name.appendChild(el('div', 'ht-title')), toggle = title.appendChild(el('button', 'ht-toggle ht-person-toggle')); row.className = 'gantt-row plan-block-start';
+        toggle.type = 'button'; toggle.dataset.expand = who.id; toggle.setAttribute('aria-expanded', String(open)); toggle.append(el('i', 'fas ' + (open ? 'fa-chevron-down' : 'fa-chevron-right')), el('span', '', who.name)); name.title = who.name;
+        row.append(name, el('td', 'sticky-col col-title-single', who.title), el('td', 'ht-side ht-total', all(lines) || '—')); across(row, 'td', c => teamCell(lines, c, true, who.id));
+        if (!open) return body;
+        for (const line of lines) {
+            const tr = body.insertRow(), label = el('td', 'sticky-col col-person-single ht-line-name'), about = [line.role, line.job].filter(Boolean).join(' · '); tr.className = 'gantt-row ht-detail'; label.colSpan = 2;
+            label.append(el('div', '', line.name)); if (about) label.append(el('small', '', about)); label.title = [line.name, about].filter(Boolean).join('\n'); tr.append(label, el('td', 'ht-side ht-total', all([line]))); across(tr, 'td', c => teamCell([line], c, false));
+        }
+        if (!lines.length) { const tr = body.insertRow(), label = el('td', 'sticky-col col-person-single ht-line-name text-muted', view.measure === 'hub' ? 'Hub’da saati yok' : 'Planda booking’i yok'); tr.className = 'gantt-row ht-detail'; label.colSpan = 2; tr.append(label, el('td', 'ht-side ht-total')); across(tr, 'td', () => el('td', 'gantt-cell ht-cell')); }
+        return body;
+    }
     const sums = (budget, actual) => view.measure === 'compare' ? (budget || actual ? `${formatHours(round(actual))} / ${formatHours(round(budget))}` : '') : num(round(view.measure === 'budget' ? budget : actual));
     const living = tasks => tasks.filter(t => outcome(t) !== 'cancelled');
     const totalAt = (tasks, c) => { const add = key => living(tasks).reduce((s, t) => s + rolesOn(t).reduce((u, role) => u + amount(t.hours[role], key, c), 0), 0); return sums(add('budget'), add('actual')); };
@@ -299,7 +327,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const head = table.createTHead(), free = view.scale === 'free', small = ['month','year'].includes(view.scale), rows = {}, add = (name, cls) => { rows[name] = head.insertRow(); rows[name].className = cls; };
         if (free) add('year', 'month-row free-year-row'); add('month', 'month-row'); add('sum', 'totals-row'); if (!small) add('week', 'week-header-row');
         const top = head.rows[0], count = head.rows.length, [a, b] = range;
-        for (const [text, cls] of [['Engagement','sticky-col col-engagement'],['Görev','sticky-col ht-name col-task'],['Status','ht-side col-status'],[myPage ? 'Rolüm' : data.fields.includes('reviewer') ? 'Kişiler' : 'Preparer','ht-side ht-people-cell col-people'],['Budget','ht-side ht-total col-budget'],['Not','ht-side ht-note-cell col-note']]) { const th = el('th', cls, text); th.rowSpan = count; th.scope = 'col'; top.append(th); }
+        for (const [text, cls] of teamPage ? [['Kişi','sticky-col col-person-single'],['Title','sticky-col col-title-single'],['Toplam','ht-side ht-total col-budget']] : [['Engagement','sticky-col col-engagement'],['Görev','sticky-col ht-name col-task'],['Status','ht-side col-status'],[myPage ? 'Rolüm' : data.fields.includes('reviewer') ? 'Kişiler' : 'Preparer','ht-side ht-people-cell col-people'],['Budget','ht-side ht-total col-budget'],['Not','ht-side ht-note-cell col-note']]) { const th = el('th', cls, text); th.rowSpan = count; th.scope = 'col'; top.append(th); }
         const gap = left => { for (const row of head.rows) row.append(el('th', 'ht-gap-cell')); }, seen = columns.slice(a, b); if (a) gap();
         const grouped = key => { const out = []; for (const c of seen) { const name = key(c); if (out.at(-1)?.name === name) out.at(-1).list.push(c); else out.push({name, list:[c]}); } return out; };
         const toggler = (th, name, key, open) => { th.classList.add('free-toggle'); th.dataset[name] = key; th.tabIndex = 0; th.setAttribute('role', 'button'); th.setAttribute('aria-expanded', String(open)); };
@@ -308,7 +336,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const year = name[0] === 'y', th = el('th', 'month-cell', year ? free ? '' : name.slice(1) : monthName(name)); th.colSpan = list.length; th.scope = 'colgroup';
             if (free && !year) toggler(th, 'month', name, list[0].kind !== 'month'); if (small && list[0].now) { th.classList.add('planner-current-week'); th.setAttribute('aria-current', 'date'); } rows.month.append(th);
         }
-        for (const c of seen) { const text = totalAt(tasks, c); rows.sum.append(el('th', 'week-total-cell' + (c.kind === 'open' ? ' week-expanded-total' : '') + (text ? ' has-hours' : ''), text)); }
+        for (const c of seen) { const text = teamPage ? formatHours(capacityOf(c)) + ' sa' : totalAt(tasks, c); if (teamPage) rows.sum.title = 'Kişi başına kapasite'; rows.sum.append(el('th', 'week-total-cell' + (c.kind === 'open' ? ' week-expanded-total' : '') + (text ? ' has-hours' : ''), text)); }
         if (!small) for (const c of seen) {
             const week = c.weeks[0], open = c.kind === 'open', th = el('th', 'week-cell' + (open ? ' week-expanded-parent' : '') + (['open','week'].includes(c.kind) && week.now ? ' planner-current-week' : '')); th.scope = 'col';
             if (c.kind === 'month' || c.kind === 'year') { th.className = 'free-blank'; th.textContent = c.weeks.length + ' hafta'; rows.week.append(th); continue; }
@@ -318,7 +346,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         if (b < columns.length) gap();
     }
-    const SIDE = [['--sticky-eng-w',180],['--col-task-w',190],['--sticky-status-w',118],['--col-people-w',150],['--col-budget-w',84],['--col-note-w',48]], sideSize = ([name, width]) => parseFloat(document.documentElement.style.getPropertyValue(name)) || width;
+    const SIDE = teamPage ? [['--col-person-solo',150],['--col-title-solo',132],['--col-budget-w',84]] : [['--sticky-eng-w',180],['--col-task-w',190],['--sticky-status-w',118],['--col-people-w',150],['--col-budget-w',84],['--col-note-w',48]], sideSize = ([name, width]) => parseFloat(document.documentElement.style.getPropertyValue(name)) || width;
     const sideWidth = () => SIDE.reduce((s, item) => s + sideSize(item), 0), pinned = () => host.clientWidth >= sideWidth() + 330;
     function build(list) {
         const table = el('table', `gantt-table ht-table ht-as-${data.layout}${pinned() ? ' ht-pin' : ''}`), cols = table.appendChild(el('colgroup')), [a, b] = range, col = width => cols.append(Object.assign(el('col'), {style:'width:' + width}));
@@ -326,14 +354,14 @@ document.addEventListener('DOMContentLoaded', () => {
         if (a) col(columns[a].left + 'px'); columns.slice(a, b).forEach(c => col(c.width + 'px')); const end = columns.at(-1).left + columns.at(-1).width; if (b < columns.length) col(end - columns[b].left + 'px');
         table.style.width = `calc(${SIDE.map(([name, width]) => `var(${name},${width}px)`).join(' + ')} + ${end}px)`;
         heading(table, list.flatMap(([, tasks]) => tasks));
-        for (const [engagement, tasks] of list) table.append(engagementBody(engagement, tasks));
-        if (!list.length) { const td = table.createTBody().insertRow().insertCell(); td.colSpan = 6 + b - a + (a ? 1 : 0) + (b < columns.length ? 1 : 0); td.className = 'text-muted ht-empty'; td.textContent = 'Burada engagement yok'; }
+        for (const [engagement, tasks] of list) table.append(teamPage ? personBody(engagement, tasks) : engagementBody(engagement, tasks));
+        if (!list.length) { const td = table.createTBody().insertRow().insertCell(); td.colSpan = SIDE.length + b - a + (a ? 1 : 0) + (b < columns.length ? 1 : 0); td.className = 'text-muted ht-empty'; td.textContent = teamPage ? 'Burada kişi yok' : 'Burada engagement yok'; }
         window.addColumnTools?.(table); return table;
     }
     function block(sub, count, table) {
         const outer = el('div', 'gantt-outer'), box = outer.appendChild(el('div', 'gantt-table-container')); box.append(table); if (!sub) { outer.classList.add('ht-alone'); return outer; }
         const section = el('div', 'category-section'), head = section.appendChild(el('div', 'category-header')), title = head.appendChild(el('h2')); head.style.borderLeft = '4px solid ' + sub.color;
-        title.append(el('i', sub.icon), ' ' + sub.name); head.append(el('span', 'category-count', count + ' görev')); section.append(outer); return section;
+        title.append(el('i', sub.icon), ' ' + sub.name); head.append(el('span', 'category-count', count + (teamPage ? ' kişi' : ' görev'))); section.append(outer); return section;
     }
 
     // ============ MY TASKS ============
@@ -361,8 +389,8 @@ document.addEventListener('DOMContentLoaded', () => {
     let toNow = true;
     function draw() {
         const old = boxes(), scrolled = old.map(box => [box.scrollLeft, box.scrollTop]);
-        byId('ht-new').hidden = myPage || !data.engagements.some(e => e.plan);
-        byId('ht-measure').hidden = myPage || !data.fields.includes('actual'); if (byId('ht-measure').hidden) view.measure = 'budget';
+        byId('ht-new').hidden = myPage || teamPage || !data.engagements.some(e => e.plan);
+        byId('ht-measure').hidden = !teamPage && (myPage || !data.fields.includes('actual')); if (byId('ht-measure').hidden) view.measure = 'budget';
         if (byId('ht-scale')) { byId('ht-scale').value = view.scale; byId('ht-free').hidden = view.scale !== 'free'; }
         document.querySelectorAll('#ht-measure button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.measure === view.measure)));
         byId('ht-open').checked = view.open; setColumns(); range = [0, columns.length]; parts = [];
@@ -371,9 +399,9 @@ document.addEventListener('DOMContentLoaded', () => {
         if (myPage && !data.me) { note('Hesabın bir kişi kaydına bağlı olmadığı için sana ait görev yok.'); parts = []; return; }
         parts = sections(); const start = nowLeft(), lefts = parts.map((_, i) => toNow || !scrolled[i] ? start : scrolled[i][0]);
         if (!data.engagements.length) { note('Bu grupta henüz engagement yok.', true); parts = []; }
-        else if (!parts.some(part => part.list.length) && filterCount()) { note('Filtrelerine uyan görev yok.'); parts = []; }
+        else if (!parts.some(part => part.list.length) && filterCount()) { note(teamPage ? 'Filtrelerine uyan kişi yok.' : 'Filtrelerine uyan görev yok.'); parts = []; }
         else if (myPage && !parts.some(part => part.list.length)) { note(view.due ? 'Bu süzgeçte görevin yok.' : 'Bu grupta sana atanmış açık görev yok.'); parts = []; }
-        else { windows = lefts.map(rangeFor); host.replaceChildren(...parts.map((part, i) => { range = windows[i]; return block(part.sub, part.list.reduce((n, [, tasks]) => n + tasks.length, 0), build(part.list)); })); }
+        else { windows = lefts.map(rangeFor); host.replaceChildren(...parts.map((part, i) => { range = windows[i]; return block(part.sub, teamPage ? part.list.length : part.list.reduce((n, [, tasks]) => n + tasks.length, 0), build(part.list)); })); }
         boxes().forEach((box, i) => { box.scrollLeft = lefts[i]; if (scrolled[i]) box.scrollTop = scrolled[i][1]; box.addEventListener('scroll', () => moved(box, i), {passive:true}); });
         toNow = false; drawn = shape(); contents = parts.map(part => part.list.map(contentOf)); window.fitPlanTables?.();
     }
@@ -458,15 +486,32 @@ document.addEventListener('DOMContentLoaded', () => {
         undoCard?.remove(); if (!before.length) return;
         const bar = el('div', 'booking-undo'), button = el('button', 'btn btn-outline btn-sm', 'Geri al'); button.type = 'button';
         bar.append(el('span', '', count > 1 ? `${count} hücre kaydedildi.` : 'Kaydedildi.'), button); const card = undoCard = toastStack.add(bar, 20000);
-        button.addEventListener('click', () => { card.remove(); save(() => api(`${base}/task/${task}/hours`, {role, measure, scale:'restore', cells:before})).then(() => showToast('Geri alındı.'), fail); });
+        button.addEventListener('click', () => { card.remove(); takeBack(task, role, measure, before); });
+    }
+    const takeBack = (task, role, measure, before) => save(() => api(`${base}/task/${task}/hours`, {role, measure, scale:'restore', cells:before})).then(() => showToast('Geri alındı.'), fail);
+    // Hours outside the dates of a task are saved, and whoever may plan it is asked: move the dates, or take the hours back. Returns whether it asked.
+    let datesCard = null;
+    function offerDates(id, spans, undo, done) {
+        datesCard?.remove(); const task = taskOf(id); if (!task?.can.plan || !task.start && !task.end) return false;
+        // A week that overlaps the dates is inside; one before starts on its Monday, one after ends on its Friday.
+        const early = spans.filter(([, last]) => task.start && last < task.start).map(([first]) => first).sort()[0], late = spans.filter(([first]) => task.end && first > task.end).map(([, last]) => last).sort().at(-1); if (!early && !late) return false;
+        const start = early || task.start, end = late || task.end, span = (a, b) => `${short(a) || '…'} – ${short(b) || '…'}`, card = el('div', 'booking-undo ht-dates-ask'), text = el('div'), buttons = el('div', 'ht-dates-buttons'), yes = el('button', 'btn btn-primary btn-sm', 'Güncelle'), no = el('button', 'btn btn-outline btn-sm', 'Geri al');
+        text.append(el('strong', '', `“${task.name}” ${span(task.start, task.end)} arasında, yazdığın saat bunun dışında.`), el('span', '', `Tarihler ${span(start, end)} olarak güncellensin mi?`)); yes.type = no.type = 'button'; buttons.append(yes, no); card.append(text, buttons);
+        const shown = datesCard = toastStack.add(card, 45000); no.addEventListener('click', () => { shown.remove(); undo(); });
+        yes.addEventListener('click', () => { shown.remove(); save(() => api(`${base}/task/${id}`, {start, end})).then(() => { showToast('Tarihler güncellendi.'); done(); }, fail); });
+        return true;
     }
     function write(cells) {
         // cells: [[cell, hours]] of one line; opened weeks may put days between weeks, and those are saved on their own.
         const {task, role, measure} = cells[0][0].dataset, old = cells.map(([cell]) => [cell, cell.dataset.v]), items = kind => cells.filter(([cell]) => cell.dataset.at[0] === kind).map(([cell, hours]) => ({start:cell.dataset.at.slice(1), hours}));
         const sets = [['week', items('w')], ['day', items('d')]].filter(([, list]) => list.length);
+        const spans = cells.filter(([, hours]) => hours).map(([cell]) => columnAt.get(cell.dataset.at)).map(c => c.kind === 'day' ? [c.start, c.start] : [c.start, c.weeks[0].days[4]]);
         for (const [cell, hours] of cells) { cell.dataset.v = num(hours); if (cell !== pen?.cell) cell.textContent = num(hours); }
         save(async () => { const before = []; for (const [scale, list] of sets) before.push(...(await api(`${base}/task/${task}/hours`, {role, measure, scale, cells:list})).before); return before; })
-            .then(before => offerUndo(task, role, measure, before, cells.length), err => { fail(err); for (const [cell, v] of old) { cell.dataset.v = v; if (cell !== pen?.cell) cell.textContent = v; } });
+            .then(before => {
+                const undo = () => offerUndo(task, role, measure, before, cells.length);
+                if (before.length && offerDates(Number(task), spans, () => takeBack(task, role, measure, before), undo)) undoCard?.remove(); else undo();
+            }, err => { fail(err); for (const [cell, v] of old) { cell.dataset.v = v; if (cell !== pen?.cell) cell.textContent = v; } });
     }
     function step(cell, by) {
         const all = line(cell), next = all[all.indexOf(cell) + by]; if (next) { open(next); return; }
@@ -672,7 +717,7 @@ document.addEventListener('DOMContentLoaded', () => {
         anchor = button; loads = null; choose = {current, engagement, role, other, done}; (button.closest('dialog') || document.body).append(picker);
         byId('ht-picker-title').textContent = ROLE[role] + ' seç'; search.value = ''; period.replaceChildren();
         if (start && end && start <= end) period.add(new Option(`Görevin tarihleri (${short(start)} – ${short(end)})`, `${start}|${end}`));
-        const near = lastWeek || (weeks.find(w => w.now) || weeks[0]).start; for (const w of weeks) period.add(new Option(`${short(w.start)}/${w.year} haftası`, `${w.start}|${w.end}`));
+        const near = lastWeek || (weeks.find(w => w.now) || weeks[0]).start; for (const w of weeks) period.add(new Option(`${short(w.start)} ${w.year} haftası`, `${w.start}|${w.end}`));
         if (!(start && end && start <= end)) period.value = `${near}|${shift(near, 6)}`;
         listPeople(); positionCellPopup(picker, button); search.focus({preventScroll:true}); readLoads();
     }
@@ -730,7 +775,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // ============ TOOLBAR ============
     host.addEventListener('click', event => {
-        const node = event.target.closest('[data-edit],[data-who],[data-fold],[data-expand],[data-status],[data-notes],[data-budget],[data-when],[data-week],[data-month],[data-year]'); if (!node) return;
+        const node = event.target.closest('[data-edit],[data-who],[data-fold],[data-expand],[data-breakdown],[data-status],[data-notes],[data-budget],[data-when],[data-week],[data-month],[data-year]'); if (!node) return;
         const flip = (list, key) => list.includes(key) ? list.filter(x => x !== key) : [...list, key];
         if (node.dataset.budget) writeBudget(node);
         if (node.dataset.when) openWhen(node);
@@ -742,7 +787,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (node.dataset.edit) openTask(taskOf(node.dataset.edit), null, node.dataset.focus);
         if (node.dataset.who) { const task = taskOf(node.dataset.task), role = node.dataset.who; openPicker(node, {role, current:task[role], other:task[OTHER[role]], engagement:task.engagement, start:task.start, end:task.end, done:id => { if (id !== task[role]) save(() => api(`${base}/task/${task.id}`, {[role + '_id']:id})).catch(fail); }}); }
         if (node.dataset.fold) { const id = Number(node.dataset.fold); view.folded = view.folded.includes(id) ? view.folded.filter(x => x !== id) : [...view.folded, id]; remember(); redrawKeepingFocus(); }
-        if (node.dataset.expand) { const id = Number(node.dataset.expand); if (!expanded.delete(id)) expanded.add(id); redrawKeepingFocus(); }
+        if (node.dataset.expand || node.dataset.breakdown) { const id = Number(node.dataset.expand || node.dataset.breakdown); if (!expanded.delete(id)) expanded.add(id); redrawKeepingFocus(); }
     });
     byId('ht-new').addEventListener('click', () => openTask(null));
     byId('ht-scale')?.addEventListener('change', event => { view.scale = event.target.value; remember(); toNow = true; redrawKeepingFocus(); });

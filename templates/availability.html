@@ -52,7 +52,7 @@
           {% endfor %}
         </tr>
         <tr class="totals-row">{% for col in columns %}<th class="week-total-cell" title="Kişi başına haftalık kapasite" data-week="{{ col.week }}">{{ '%g'|format(col.cap) }} sa</th>{% endfor %}</tr>
-        <tr class="week-header-row">{% for col in columns %}<th class="week-cell" scope="col" data-week="{{ col.week }}" data-week-end="{{ col.end }}" data-days='{{ col.labels|tojson }}' data-capacities='{{ col.caps|tojson }}'><button type="button" class="grid-week-toggle" aria-expanded="false" aria-label="{{ get_week_label(col.week) }} günlerini aç veya kapat">{{ col.week.strftime('%d/%m') }}</button></th>{% endfor %}</tr>
+        <tr class="week-header-row">{% for col in columns %}<th class="week-cell" scope="col" data-week="{{ col.week }}" data-week-end="{{ col.end }}" data-days='{{ col.labels|tojson }}' data-capacities='{{ col.caps|tojson }}'><button type="button" class="grid-week-toggle" aria-expanded="false" aria-label="{{ get_week_label(col.week) }} günlerini aç veya kapat">{{ col.week|grid_day }}</button></th>{% endfor %}</tr>
       </thead>
       {% for chunk in rows|batch(20) %}<tbody data-plan-chunk style="--plan-rows:{{ chunk|length }}">{% for row in chunk %}<tr class="gantt-row" data-team-person-id="{{ row.person.id }}" data-team-name="{{ row.person.name }}" data-team-title="{{ row.person.title }}" data-team-units='{{ row.units|tojson }}'>
         <td class="sticky-col col-person-single"><a class="person-link" href="{{ url_for('person_detail', person_id=row.person.id) }}">{{ row.person.name }}</a></td>

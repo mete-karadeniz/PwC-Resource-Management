@@ -36,7 +36,7 @@ document.addEventListener('DOMContentLoaded',()=>{
         const caps=[...grid.querySelectorAll('.week-total-cell')].map(h=>Number(h.textContent.trim().split(' ')[0])||0);
         const current=byId('team-filters').dataset.currentWeek;
         groups.forEach(({key,indices})=>{
-            const i=indices[0], h=add(head,'th',compact?'month-cell':'week-cell',scale==='month'?monthLabel.format(new Date(key+'-01T00:00:00Z')):scale==='year'?key:key.slice(8,10)+'/'+key.slice(5,7));
+            const i=indices[0], h=add(head,'th',compact?'month-cell':'week-cell',scale==='month'?monthLabel.format(new Date(key+'-01T00:00:00Z')):scale==='year'?key:gridDay(key));
             if(capacityRow)add(capacityRow,'th','week-total-cell',format(caps[i])+' sa');
             if(scale==='day'){h.classList.add('week-expanded-parent');h.textContent='';const strip=add(h,'span','day-header-row'); const dates=JSON.parse(grid.querySelector(`.week-header-row [data-week="${weeks[i]}"]`).dataset.days);['Pzt','Sal','Çar','Per','Cum'].forEach((d,j)=>{const item=add(strip,'span','day-header-item');add(item,'span','day-name',d);add(item,'span','day-date',dates[j]);});}
             if(indices.some(i=>weeks[i]===current)){h.classList.add('planner-current-week');h.setAttribute('aria-current','date');}if(free)h.dataset.week=weeks[i];h.dataset.detailWeek=weeks[i];h.dataset.detailLast=weeks[indices.at(-1)];
