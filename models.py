@@ -2,6 +2,8 @@ from database import db
 from datetime import datetime
 from flask_login import UserMixin
 import secrets
+
+from space import space_id as current_space, space_role, space_subs
 import string
 
 
@@ -92,19 +94,24 @@ class User(UserMixin, db.Model):
         db.Index('unique_user_person', 'person_id', unique=True),
     )
 
+    @property
+    def current_role(self):
+        # A Hub group that works like the plan gives its members their own roles; see space_pages.py.
+        return space_role() or self.role
+
     def is_admin(self):
-        return self.role == 'admin'
+        return self.current_role == 'admin'
 
     def can_edit_plan(self):
         # Resourcers decide on requests and change bookings; workspace settings stay with admins.
-        return self.role in ('admin', 'resourcer')
+        return self.current_role in ('admin', 'resourcer')
 
     def has_limited_view(self):
-        # Everyone but admins sees a part of the plan; visible_work() and visible_units() in app.py say which.
-        return self.role != 'admin'
+        # Everyone but admins sees a part of the plan; visible_work() and visible_units() in access.py say which. Managers see their whole group.
+        return self.current_role != ('resourcer' if space_role() else 'admin')
 
     def can_request(self):
-        return self.role in ('admin', 'resourcer', 'planner')
+        return self.current_role in ('admin', 'resourcer', 'planner')
 
 
 class Unit(db.Model):
@@ -156,7 +163,8 @@ class Person(db.Model):
     bookings = db.relationship('Booking', backref='person', lazy=True, cascade='all, delete-orphan')
 
     def get_departments(self):
-        return [d.department for d in self.departments]
+        subs = space_subs()
+        return [d.department for d in self.departments] if subs is None else subs['people'].get(self.id, [])
 
     def set_departments(self, codes):
         # Existing rows are kept, so saving the same units again changes nothing.
@@ -227,7 +235,8 @@ class Engagement(db.Model):
             self.set_units(units or [self.category])
 
     def get_units(self):
-        return [u.unit for u in self.units]
+        subs = space_subs()
+        return [u.unit for u in self.units] if subs is None else subs['engagements'].get(self.id, [])
 
     def get_roles(self):
         return [(column, label, getattr(self, column.removesuffix('_id'))) for column, label in ENGAGEMENT_ROLES.items()]
@@ -249,9 +258,15 @@ class Engagement(db.Model):
         self.category = codes[0]
 
 
+def space_column():
+    # 0 is the plan; a Hub group that works like the plan keeps its own rows under its id. space.py filters on it.
+    return db.Column(db.Integer, nullable=False, default=current_space, server_default='0')
+
+
 class Booking(db.Model):
     __tablename__ = 'bookings'
     id = db.Column(db.Integer, primary_key=True)
+    space_id = space_column()
     person_id = db.Column(db.Integer, db.ForeignKey('persons.id'), nullable=False)
     engagement_id = db.Column(db.Integer, db.ForeignKey('engagements.id'), nullable=False)
     week_start = db.Column(db.Date, nullable=False)
@@ -263,7 +278,7 @@ class Booking(db.Model):
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
     __table_args__ = (
-        db.UniqueConstraint('person_id', 'engagement_id', 'week_start', name='unique_booking'),
+        db.UniqueConstraint('person_id', 'engagement_id', 'week_start', 'space_id', name='unique_booking'),
         db.Index('ix_bookings_engagement', 'engagement_id'),
         db.Index('ix_bookings_week', 'week_start'),
     )
@@ -281,6 +296,7 @@ Booking.daily_allocations = db.relationship(DailyAllocation, cascade='all, delet
 class BookingUndo(db.Model):
     __tablename__ = 'booking_undo'
     user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='CASCADE'), primary_key=True)
+    space_id = space_column()
     token = db.Column(db.String(64), nullable=False)
     payload = db.Column(db.Text, nullable=False)
     expires = db.Column(db.DateTime, nullable=False)
@@ -293,6 +309,7 @@ class StaffingDemand(db.Model):
     """
     __tablename__ = 'staffing_demands'
     id = db.Column(db.Integer, primary_key=True)
+    space_id = space_column()
     workspace_id = db.Column(db.Integer, db.ForeignKey('workspaces.id'), nullable=False, index=True)
     engagement_id = db.Column(db.Integer, db.ForeignKey('engagements.id'), nullable=False, index=True)
     title = db.Column(db.String(100), nullable=False, default='')
@@ -351,6 +368,7 @@ class BookingAudit(db.Model):
     """Permanent history. Names are copied so entries survive deleted people, engagements and users."""
     __tablename__ = 'booking_audit'
     id = db.Column(db.Integer, primary_key=True)
+    space_id = space_column()
     workspace_id = db.Column(db.Integer, nullable=False)
     batch = db.Column(db.String(32), nullable=False, index=True)
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
@@ -372,13 +390,12 @@ class BookingAudit(db.Model):
 
 
 # ============ HUB ============
-# Groups live beside the plan: they link to its people and engagements and never change bookings.
+# Groups live beside the plan: they link to its people and engagements and never change its bookings.
 
-# How a group works: tasks under its engagements, or a table like the plan without tasks.
+# How a group works: tasks under its engagements, or the pages of the plan on the group's own bookings.
 HUB_KINDS = {'tasks': 'Görevli', 'plan': 'Planlamaya benzer'}
 # Optional parts, switched on or off per group. Every task has an engagement, a name, a status, a preparer, budget time, a start and an end.
 HUB_FIELDS = {'actual': 'Actual time', 'reviewer': 'Reviewer', 'priority': 'Öncelik', 'tags': 'Etiketler'}
-HUB_PLAN_FIELDS = ('actual',)
 # Where the hours of a task's preparer and reviewer are shown in the task table.
 HUB_LAYOUTS = {'rows': 'Kişi başına satır', 'split': 'Bölünmüş hücre', 'detail': 'Açılır detay'}
 # What a status means for reports; an empty outcome is work in progress.
@@ -404,13 +421,14 @@ class HubGroup(db.Model):
     engagements = db.relationship('HubEngagement', cascade='all, delete-orphan')
     subs = db.relationship('HubSub', cascade='all, delete-orphan', order_by='HubSub.position')
     planners = db.relationship('HubPlanner', cascade='all, delete-orphan')
+    month_hours = db.relationship('HubMonthHours', cascade='all, delete-orphan')
     tasks = db.relationship('HubTask', cascade='all, delete-orphan')
 
     def get_fields(self):
         return [key for key in (self.fields or '').split(',') if key in self.field_options()]
 
     def field_options(self):
-        return {key: label for key, label in HUB_FIELDS.items() if self.kind == 'tasks' or key in HUB_PLAN_FIELDS}
+        return {key: label for key, label in HUB_FIELDS.items() if self.kind == 'tasks'}
 
 
 class HubStatus(db.Model):
@@ -446,6 +464,8 @@ class HubEngagement(db.Model):
     __tablename__ = 'hub_engagements'
     group_id = db.Column(db.Integer, db.ForeignKey('hub_groups.id'), primary_key=True)
     engagement_id = db.Column(db.Integer, db.ForeignKey('engagements.id'), primary_key=True, index=True)
+    # The Status column in a group that works like the plan, chosen from the statuses of the group.
+    status_id = db.Column(db.Integer, db.ForeignKey('hub_statuses.id'), nullable=True)
 
     engagement = db.relationship('Engagement')
 
@@ -457,6 +477,7 @@ class HubSub(db.Model):
     group_id = db.Column(db.Integer, db.ForeignKey('hub_groups.id'), nullable=False, index=True)
     name = db.Column(db.String(40), nullable=False)
     color = db.Column(db.String(7), nullable=False)
+    icon = db.Column(db.String(50), nullable=False, default='fas fa-sitemap')
     position = db.Column(db.Integer, nullable=False, default=0)
 
     people = db.relationship('HubSubPerson', cascade='all, delete-orphan')
@@ -473,6 +494,15 @@ class HubSubEngagement(db.Model):
     __tablename__ = 'hub_sub_engagements'
     sub_id = db.Column(db.Integer, db.ForeignKey('hub_subs.id'), primary_key=True)
     engagement_id = db.Column(db.Integer, db.ForeignKey('engagements.id'), primary_key=True, index=True)
+
+
+class HubMonthHours(db.Model):
+    # Working hours per person in a month, where a group that works like the plan differs from the plan (training, for example).
+    __tablename__ = 'hub_month_hours'
+    group_id = db.Column(db.Integer, db.ForeignKey('hub_groups.id'), primary_key=True)
+    year = db.Column(db.Integer, primary_key=True)
+    month = db.Column(db.Integer, primary_key=True)
+    hours = db.Column(db.Float, nullable=False)
 
 
 class HubPlanner(db.Model):

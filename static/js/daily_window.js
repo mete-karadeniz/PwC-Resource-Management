@@ -8,7 +8,7 @@
     function model(source){
         const headers=[...source.querySelectorAll('.week-header-row th[data-week]')];
         const left=[...source.querySelectorAll('.month-row .sticky-col')];
-        const sizes=left.map(e=>e.classList.contains('col-engagement-single')?220:e.classList.contains('col-engagement')?180:e.classList.contains('col-person-single')?150:e.classList.contains('col-person')?130: e.classList.contains('col-title-single')?132:128);
+        const sizes=left.map(e=>e.classList.contains('col-engagement-single')?220:e.classList.contains('col-engagement')?180:e.classList.contains('col-person-single')?150:e.classList.contains('col-person')?130: e.classList.contains('col-title-single')?132:e.classList.contains('col-status')?118:128);
         const weeks=headers.map(e=>e.dataset.week);
         const body=[...source.querySelectorAll('tbody tr.gantt-row')].map((row,index)=>({row,index,cells:[...row.querySelectorAll(':scope > .gantt-cell')]}));
         return {source,headers,left,sizes,weeks,body,totals:[...source.querySelectorAll('.week-total-cell')],box:source.closest('.gantt-table-container'),grid:null,visible:null,key:''};
@@ -64,8 +64,9 @@
         if(y){const row=make('tr');spacer(row,columnCount,y*height);tbody.append(row);}
         if(!visible.length){const row=make('tr'), td=make('td','daily-window-empty','Gösterilecek kayıt yok.');td.colSpan=columnCount;row.append(td);tbody.append(row);}
         const views=new Map();dailyExpanded.set(table,views);
-        const groupNodes = new Map();
-        for(const entry of visible){const identity=entry.row.querySelector(':scope > .engagement-cell');if(identity)groupNodes.set(entry.row.dataset.planId,identity);}
+        const groupNodes = new Map(), statusNodes = new Map();
+        for(const entry of visible){const status=entry.row.querySelector(':scope > .col-status');if(status)statusNodes.set(entry.row.dataset.planId,{status,rows:[]});const identity=entry.row.querySelector(':scope > .engagement-cell');if(identity)groupNodes.set(entry.row.dataset.planId,identity);}
+        visible.forEach((entry,i)=>statusNodes.get(entry.row.dataset.planId)?.rows.push(i));
         let previous=null;
         for(let pos=y;pos<z;pos++){
             const entry=visible[pos], original=entry.row, tr=make('tr','gantt-row daily-window-row');
@@ -77,8 +78,10 @@
                 const identity=label?copyIdentity(label):make('td','sticky-col col-engagement');
                 if(label && pos>y && visible[pos-1].row.dataset.planId===original.dataset.planId)identity.replaceChildren();
                 tr.append(identity);
+                const block=statusNodes.get(original.dataset.planId);
+                if(block){const node=copyIdentity(block.status);if(pos!==block.rows[Math.floor((block.rows.length-1)/2)])node.replaceChildren();tr.append(node);}
             }
-            for(const identity of original.querySelectorAll(':scope > .sticky-col:not(.engagement-cell)')){
+            for(const identity of original.querySelectorAll(':scope > .sticky-col:not(.engagement-cell):not(.col-status)')){
                 const node=copyIdentity(identity);
                 if(original.dataset.planId&&node.classList.contains('col-person')&&identity.colSpan>1){node.colSpan=1;tr.append(node,make('td','sticky-col col-title'));}else tr.append(node);
             }

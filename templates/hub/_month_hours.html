@@ -1,0 +1,12 @@
+{% import '_month_tiles.html' as months %}<section class="settings-card hub-section" id="hub-months"><div class="settings-card-header"><i class="fas fa-business-time"></i> Aylık çalışma saatleri
+  <form method="get" action="{{ url_for('space.setup', _anchor='hub-months') }}" class="year-step" aria-label="Yıl seç">
+   <a class="action-btn" href="{{ url_for('space.setup', capacity_year=capacity_year-1, _anchor='hub-months') }}" aria-label="Önceki yıl"><i class="fas fa-chevron-left" aria-hidden="true"></i></a>
+   <input name="capacity_year" type="number" min="1900" max="2200" value="{{ capacity_year }}" required aria-label="Yıl" onchange="if(this.checkValidity())this.form.submit()">
+   <a class="action-btn" href="{{ url_for('space.setup', capacity_year=capacity_year+1, _anchor='hub-months') }}" aria-label="Sonraki yıl"><i class="fas fa-chevron-right" aria-hidden="true"></i></a>
+  </form></div><div class="settings-card-body">
+  <p class="settings-note">Bu grupta kişi başına aylık saat; Ekip Planı’ndaki Utilization bunu kullanır. Eğitim gibi nedenlerle farklı olan ayları yaz. Boş bıraktığın ay ana plandaki saati kullanır{% if plan_hours|reject('none')|list %} (soluk yazan sayı){% else %}; ana planda {{ capacity_year }} için henüz saat girilmemiş{% endif %}.</p>
+  {% if manage %}<form id="monthly-work-form" data-month-form="total" data-year="{{ capacity_year }}" data-url="{{ url_for('space.save_month_hours') }}">
+  {{ months.tiles(own_hours, 744, 'sa', false, current_month, plan_hours) }}
+  <div class="month-actions"><output class="month-summary"></output><span role="status"></span><button class="btn btn-primary btn-sm" type="submit" disabled>{{ capacity_year }} saatlerini kaydet</button></div></form>
+  {% else %}<fieldset class="month-view" disabled>{{ months.tiles(own_hours, 744, 'sa', false, current_month, plan_hours) }}</fieldset>{% endif %}
+</div></section>

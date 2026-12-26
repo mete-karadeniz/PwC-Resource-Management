@@ -1,0 +1,2 @@
+{% if statuses %}<style>:root { --status-w:var(--sticky-status-w,118px); }</style><script type="application/json" id="status-options">{{ statuses.options|tojson }}</script>
+<div id="status-menu" class="cell-popup status-menu" role="menu" aria-label="Status seç"{% if current_user.can_edit_plan() %} data-setup="{{ url_for('space.setup') }}#hub-statuses"{% endif %}></div>{% endif %}

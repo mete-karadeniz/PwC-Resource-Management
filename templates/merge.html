@@ -23,7 +23,7 @@
 {% for unit in units %}
 <div class="category-section" id="section-{{ unit.short_name }}">
     <div class="category-header" style="border-left: 4px solid {{ unit.color }};">
-        <h2><i class="{{ unit.icon }}"></i> {{ unit.long_name }} ({{ unit.short_name }})</h2>
+        <h2><i class="{{ unit.icon }}"></i> {{ unit.long_name }}{% if unit.long_name != unit.short_name %} ({{ unit.short_name }}){% endif %}</h2>
         <span class="category-count">{{ data[unit.short_name]|length }} engagement</span>
     </div>
 
@@ -32,7 +32,7 @@
             <table class="gantt-table{% if data[unit.short_name] %} plan-chunks{% endif %}">
                 <thead>
                     <tr class="month-row">
-                        <th class="sticky-col col-engagement" rowspan="3">Engagement</th>
+                        <th class="sticky-col col-engagement" rowspan="3">Engagement</th>{% if statuses %}<th class="sticky-col col-status" rowspan="3">Status</th>{% endif %}
                         <th class="sticky-col col-person" rowspan="3">Kişi</th>
                         <th class="sticky-col col-title" rowspan="3">Title</th>
                         {% set ns = namespace(cm='') %}
@@ -70,7 +70,7 @@
                                     </div>
                                 </td>
                                 {% endif %}
-                                <td class="sticky-col col-person">
+                                {% if statuses and loop.first %}{% include "_status_cell.html" %}{% endif %}<td class="sticky-col col-person">
                                     <a href="{{ url_for('person_detail', person_id=pd.person.id) }}" class="person-link" data-replace-person-link>{{ pd.person.name }}</a>{% if current_user.can_edit_plan() and not plan_type_filter_on %}<button type="button" class="planner-replace-trigger" aria-label="{{ pd.person.name }} yerine başka birini ata" title="Kişiyi değiştir" hidden data-replace-trigger data-source="{{ pd.person.id }}" data-engagement="{{ eng.id }}" data-source-name="{{ pd.person.name }}" data-engagement-name="{{ eng.name }}"><span aria-hidden="true">⇄</span></button>{% endif %}
                                 </td>
                                 <td class="sticky-col col-title">{{ pd.person.title }}</td>
@@ -85,18 +85,19 @@
                                         <small>{{ eng.client }}</small>{% if eng.get_units()|length > 1 %}<small class="eng-units">{{ eng.unit_text }}</small>{% endif %}{% include "_assign_button.html" %}
                                     </div>
                                 </td>
-                                <td class="sticky-col col-person text-muted" colspan="2"><em>Henüz kişi atanmamış</em></td>
+                                {% if statuses %}{% include "_status_cell.html" %}{% endif %}<td class="sticky-col col-person text-muted" colspan="2"><em>Henüz kişi atanmamış</em></td>
                                 {% for w in weeks %}<td class="gantt-cell empty-cell" data-week="{{ w }}"></td>{% endfor %}
                             </tr>
                         {% endif %}
                 </tbody>{% endfor %}
                     {% if not data[unit.short_name] %}
-                <tbody><tr><td class="sticky-col" colspan="3"></td><td colspan="{{ weeks|length }}" class="text-center text-muted py-3">Burada engagement yok</td></tr></tbody>
+                <tbody><tr><td class="sticky-col" colspan="{{ 4 if statuses else 3 }}"></td><td colspan="{{ weeks|length }}" class="text-center text-muted py-3">Burada engagement yok</td></tr></tbody>
                     {% endif %}
             </table>
         </div>
     </div>
 </div>
 {% endfor %}
+{% include "_status_tools.html" %}
 {% endblock %}
-{% block extra_js %}{% if current_user.can_edit_plan() and not plan_type_filter_on %}<script src="{{ url_for('static', filename='js/replace_person.js') }}"></script>{% endif %}<script src="{{ url_for('static', filename='js/engagement_plan.js') }}"></script>{% endblock %}
+{% block extra_js %}{% if current_user.can_edit_plan() and not plan_type_filter_on %}<script src="{{ url_for('static', filename='js/replace_person.js') }}"></script>{% endif %}<script src="{{ url_for('static', filename='js/engagement_plan.js') }}"></script>{% if statuses %}<script src="{{ url_for('static', filename='js/row_status.js') }}"></script>{% endif %}{% endblock %}

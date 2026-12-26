@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="tr" data-theme="light" data-palette="momentum">
+<html lang="tr" data-root="{{ request.script_root }}" data-theme="light" data-palette="momentum">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -20,14 +20,14 @@
         <div class="sidebar-header">
             <div class="logo">
                 <img id="app-brand-mark" class="app-brand-mark" src="{{ url_for('static', filename='img/pwc-mark.svg') }}" alt="PwC" width="36" height="27">
-                <span>RP Tool{% if request.blueprint == 'hub' %} <small class="side-badge">Hub</small>{% endif %}</span>
+                <span>RP Tool{% if in_hub %} <small class="side-badge">Hub</small>{% endif %}</span>
             </div>
             <button class="sidebar-toggle" onclick="toggleSidebar()">
                 <i class="fas fa-bars"></i>
             </button>
         </div>
 
-        <nav class="sidebar-nav">{% if request.blueprint == 'hub' %}{% include 'hub/_nav.html' %}{% else %}
+        <nav class="sidebar-nav">{% if in_hub %}{% include 'hub/_nav.html' %}{% else %}
             <a href="{{ url_for('dashboard') }}" class="nav-item {% if request.endpoint == 'dashboard' %}active{% endif %}">
                 <i class="fas fa-th-large"></i>
                 <span>Dashboard</span>
@@ -96,11 +96,11 @@
         <div class="sidebar-footer">
             <div class="sidebar-user">
                 <div class="sidebar-user-info">
-                    {% if current_user.person_id %}<a class="sidebar-user-name" href="{{ url_for('person_detail', person_id=current_user.person_id) }}" title="Kendi sayfam">{{ current_user.display_name }}</a>{% else %}<span class="sidebar-user-name">{{ current_user.display_name }}</span>{% endif %}
-                    <span class="sidebar-user-role">{{ user_roles.get(current_user.role, 'User') }} · {{ ws_code }}</span>
+                    {% if current_user.person_id %}<a class="sidebar-user-name" href="{{ main_url('person_detail', person_id=current_user.person_id) }}" title="Kendi sayfam">{{ current_user.display_name }}</a>{% else %}<span class="sidebar-user-name">{{ current_user.display_name }}</span>{% endif %}
+                    <span class="sidebar-user-role">{{ space_roles[current_user.current_role] if space_group else user_roles.get(current_user.role, 'User') }} · {{ ws_code }}</span>
                 </div>
                 <button type="button" id="personal-settings" class="sidebar-logout sidebar-settings" title="Kişisel ayarlar" aria-label="Kişisel ayarlar" aria-haspopup="dialog" aria-expanded="false" aria-controls="personal-settings-popup"><i class="fas fa-sliders" aria-hidden="true"></i></button>
-                <a href="{{ url_for('logout') }}" class="sidebar-logout" title="Çıkış" aria-label="Çıkış">
+                <a href="{{ main_url('logout') }}" class="sidebar-logout" title="Çıkış" aria-label="Çıkış">
                     <i class="fas fa-sign-out-alt"></i>
                 </a>
             </div>
@@ -118,7 +118,7 @@
                     <i class="fas fa-bars"></i>
                 </button>
                 {% set readonly_title = request.endpoint == 'person_detail' or (request.endpoint in ('merge','unit_view','availability','engagement_detail') and (not current_user.can_edit_plan() or grid_scale in ('month','year'))) %}
-                <h1 class="page-title" data-readonly-base="{{ 'true' if readonly_title else 'false' }}"><span id="planner-readonly-mark" class="planner-readonly-mark" title="Salt okunur görünüm" {% if not readonly_title %}hidden{% endif %}><span aria-hidden="true">* </span><span class="planner-sr-status">Salt okunur görünüm: </span></span>{% block page_title %}Resource Planner{% endblock %}</h1>
+                <h1 class="page-title" data-readonly-base="{{ 'true' if readonly_title else 'false' }}">{% if space_group and request.endpoint != 'space.setup' %}<small class="group-badge" style="--group:{{ space_group.color }}">{{ space_group.name }}</small>{% endif %}<span id="planner-readonly-mark" class="planner-readonly-mark" title="Salt okunur görünüm" {% if not readonly_title %}hidden{% endif %}><span aria-hidden="true">* </span><span class="planner-sr-status">Salt okunur görünüm: </span></span>{% block page_title %}Resource Planner{% endblock %}</h1>
             </div>
             <div class="top-bar-right">
                 <div class="topbar-icon-pair">

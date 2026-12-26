@@ -63,7 +63,9 @@ def member_load(group, columns):
             if day in place:
                 load[pid][place[day]][0 if gid == group.id else 1] += hours
     booked, linked = {}, {link.engagement_id for link in group.engagements}
-    bookings = Booking.query.options(db.selectinload(Booking.daily_allocations)).filter(
+    # Groups that work like the plan keep their own bookings; those count as another group.
+    spaces = [0] + [gid for (gid,) in db.session.query(HubGroup.id).filter(HubGroup.workspace_id == ws_id(), HubGroup.kind == 'plan', HubGroup.id != group.id)]
+    bookings = Booking.query.execution_options(every_space=True).filter(Booking.space_id.in_(spaces)).options(db.selectinload(Booking.daily_allocations)).filter(
         Booking.person_id.in_(people), Booking.week_start.between(monday(first), last), Booking.hours > 0)
     for booking in bookings:
         # Hours that are not on a day yet are taken as spread evenly over the week.
@@ -72,8 +74,8 @@ def member_load(group, columns):
         for i in range(5):
             day = booking.week_start + timedelta(days=i)
             if day in place and (hours := days.get(day, 0) + rest):
-                load[booking.person_id][place[day]][2] += hours
-                if booking.engagement_id in linked:
+                load[booking.person_id][place[day]][1 if booking.space_id else 2] += hours
+                if booking.engagement_id in linked and not booking.space_id:
                     booked.setdefault(f'{booking.person_id}:{booking.engagement_id}', [0] * len(columns))[place[day]] += hours
     tidy = lambda values: [round(v, 2) for v in values]
     return {pid: [tidy(cell) for cell in cells] for pid, cells in load.items()}, {key: tidy(cells) for key, cells in booked.items()}

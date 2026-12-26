@@ -7,22 +7,46 @@ from flask_login import current_user, login_required
 
 from access import get_active_units, turkish_sort_key, visible_engagements, ws_id
 from database import db
-from models import (HUB_FIELDS, HUB_KINDS, HUB_LAYOUTS, HUB_OUTCOMES, HubEngagement, HubGroup, HubMember, HubPlanner, HubStatus, HubSub, HubSubEngagement,
-                    HubSubPerson, HubTag, HubTask, HubTaskTag, Person, PersonDepartment)
+from models import (HUB_FIELDS, HUB_KINDS, HUB_LAYOUTS, HUB_OUTCOMES, AppSettings, Booking, BookingAudit, BookingUndo, HubEngagement, HubGroup, HubMember, HubPlanner,
+                    HubStatus, HubSub, HubSubEngagement, HubSubPerson, HubTag, HubTask, HubTaskTag, Person, PersonDepartment, StaffingDemand)
+from space import space_id
 
 hub = Blueprint('hub', __name__, url_prefix='/hub')
 HUB_COOKIE = 'planner_side'
 LISTS = {'statuses': (HubStatus, 'Durum', 20), 'tags': (HubTag, 'Etiket', 40), 'subs': (HubSub, 'Subhub', 30)}
 
 
+def main_url(endpoint, **values):
+    """An address outside the open group, such as the Hub or the sign-in page."""
+    url, prefix = url_for(endpoint, **values), f'/g/{space_id()}'
+    return url[:len(request.script_root) - len(prefix)] + url[len(request.script_root):] if space_id() else url
+
+
+def group_url(group):
+    return main_url('hub.group_page', gid=group.id) if group.kind == 'tasks' else f"{main_url('index').rstrip('/')}/g/{group.id}/merge"
+
+
+def delete_space_rows(only, **where):
+    """Deletes bookings, requests and history that groups keep apart from the plan. `only` says which spaces."""
+    for model in (Booking, StaffingDemand):
+        for row in model.query.execution_options(every_space=True).filter(only(model.space_id)).filter_by(**where):
+            db.session.delete(row)
+
+
 def forget_hub_links(person=None, engagement=None):
     # Called before a person or an engagement is deleted from the plan.
+    groups = lambda column: column != 0
     if person is not None:
+        for row in Booking.query.execution_options(every_space=True).filter(groups(Booking.space_id), Booking.person_id == person.id):
+            db.session.delete(row)
+        for column in (StaffingDemand.person_id, StaffingDemand.new_person_id):
+            StaffingDemand.query.filter(column == person.id).update({column: None}, synchronize_session=False)
         for model in (HubMember, HubSubPerson, HubPlanner):
             model.query.filter_by(person_id=person.id).delete(synchronize_session=False)
         for column in ('preparer_id', 'reviewer_id'):
             HubTask.query.filter(getattr(HubTask, column) == person.id).update({column: None}, synchronize_session=False)
     if engagement is not None:
+        delete_space_rows(groups, engagement_id=engagement.id)
         for model in (HubEngagement, HubSubEngagement, HubPlanner):
             model.query.filter_by(engagement_id=engagement.id).delete(synchronize_session=False)
         for task in HubTask.query.filter_by(engagement_id=engagement.id):
@@ -58,9 +82,12 @@ def my_groups():
     return by_name(HubGroup.query.join(HubMember).filter(HubGroup.workspace_id == ws_id(), HubMember.person_id == current_user.person_id))
 
 
-@hub.context_processor
+@hub.app_context_processor
 def hub_menu():
-    return dict(my_groups=my_groups() if current_user.is_authenticated else [], hub_kinds=HUB_KINDS, hub_layouts=HUB_LAYOUTS, hub_outcomes=HUB_OUTCOMES)
+    # The Hub menu is also the menu of a group that works like the plan.
+    if request.blueprint != 'hub' and not space_id():
+        return dict(in_hub=False)
+    return dict(in_hub=True, my_groups=my_groups() if current_user.is_authenticated else [], hub_kinds=HUB_KINDS, hub_layouts=HUB_LAYOUTS, hub_outcomes=HUB_OUTCOMES)
 
 
 # ============ PAGES ============
@@ -87,10 +114,10 @@ def home():
 @hub.get('/group/<int:gid>')
 @login_required
 def group_page(gid):
-    """The task table. A group that works like the plan has no table yet, so its setup opens instead."""
+    """The task table. A group that works like the plan has the plan's pages instead."""
     group = group_or_404(gid)
     if group.kind != 'tasks':
-        return redirect(url_for('hub.settings', gid=gid))
+        return redirect(group_url(group))
     return render_template('hub/table.html', group=group, manage=can_manage(group), mine=membership(group))
 
 
@@ -98,6 +125,13 @@ def group_page(gid):
 @login_required
 def settings(gid):
     group = group_or_404(gid)
+    if group.kind == 'plan':
+        return redirect(group_url(group).removesuffix('/merge') + '/setup')
+    return render_template('hub/group.html', **setup_context(group))
+
+
+def setup_context(group):
+    """Everything the setup page shows, as lists: in a group that works like the plan the page is drawn inside the group."""
     manage = can_manage(group)
     members = sorted(group.members, key=lambda m: (not m.is_manager, turkish_sort_key(m.person.name), m.person_id))
     chosen = {link.engagement_id for link in group.engagements}
@@ -105,6 +139,8 @@ def settings(gid):
     linked = by_name(link.engagement for link in group.engagements)
     steps = [('members', 'Üyeleri ekle', len(group.members) > 1), ('engagements', 'Engagement ekle', bool(group.engagements)),
              ('engagements', 'Her engagement’a planner ata', bool(group.engagements) and {link.engagement_id for link in group.engagements} <= {p.engagement_id for p in group.planners})]
+    if group.kind == 'plan':
+        steps.append(('statuses', 'Status’ları yaz', bool(group.statuses)))
     if group.kind == 'tasks':
         steps = [('statuses', 'Durumları yaz', bool(group.statuses)), ('statuses', 'Hangi durum “Bitti” demek, seç', any(s.outcome == 'done' for s in group.statuses))] + steps
     subs = {'person': {}, 'engagement': {}}
@@ -116,7 +152,7 @@ def settings(gid):
     planners = {}
     for row in sorted(group.planners, key=lambda row: turkish_sort_key(row.person.name)):
         planners.setdefault(row.engagement_id, []).append(row.person)
-    return render_template('hub/group.html', subs=subs, planners=planners, group=group, manage=manage, mine=membership(group), members=members, linked=linked, steps=steps,
+    return dict(unit_label=AppSettings.get(ws_id(), 'unit_label', '') or 'Ünite', subs=subs, planners=planners, group=group, manage=manage, mine=membership(group), members=members, linked=linked, steps=steps,
                            options=[e for e in options if e.id not in chosen], units=get_active_units() if manage else [])
 
 
@@ -178,6 +214,12 @@ def set_subs(group, link, column, rid, ids):
             rows.remove(row)
 
 
+def icon_class(value):
+    if not isinstance(value, str) or not re.fullmatch(r'fas fa-[a-z0-9-]{1,40}', value):
+        raise ValueError('Listeden bir ikon seç.')
+    return value
+
+
 def color_code(value):
     if not isinstance(value, str) or not re.fullmatch(r'#[0-9a-fA-F]{6}', value):
         raise ValueError('Geçerli bir renk seç.')
@@ -208,21 +250,25 @@ def update_group(data, gid):
     if 'color' in data:
         group.color = color_code(data['color'])
     if 'kind' in data:
-        group.kind = group_kind(data['kind'])
+        raise ValueError('Çalışma şekli grup kurulurken seçilir, sonradan değiştirilemez.')
     if 'layout' in data:
         group.layout = one_of(HUB_LAYOUTS, data['layout'], 'Tablo görünümünü seç.')
     if 'fields' in data:
         if not isinstance(data['fields'], list) or any(key not in HUB_FIELDS for key in data['fields']):
             raise ValueError('Geçersiz görev alanı.')
-        # Options hidden in this kind of group keep their value, in case the group switches back.
-        shown = group.field_options()
-        group.fields = ','.join(key for key in HUB_FIELDS if key in (data['fields'] if key in shown else (group.fields or '').split(',')))
+        group.fields = ','.join(key for key in group.field_options() if key in data['fields'])
 
 
 @hub.delete('/api/group/<int:gid>')
 @hub_api
 def delete_group(data, gid):
-    db.session.delete(group_or_404(gid, manage=True))
+    group = group_or_404(gid, manage=True)
+    # Ids are used again, so nothing of the group may stay behind.
+    delete_space_rows(lambda column: column == gid)
+    db.session.flush()
+    for model, column in ((BookingAudit, BookingAudit.space_id), (BookingUndo, BookingUndo.space_id)):
+        model.query.filter(column == gid).delete(synchronize_session=False)
+    db.session.delete(group)
     return dict(url=url_for('hub.home'))
 
 
@@ -233,10 +279,24 @@ def save_list(data, gid, kind):
     if kind not in LISTS:
         abort(404)
     group, (model, label, limit) = group_or_404(gid, manage=True), LISTS[kind]
-    items = data['items']
+    rows, removed = read_list(data['items'], getattr(group, kind), model, label, limit)
+    for row in removed:
+        # Tasks stay when their status or tag is removed from the list.
+        if kind == 'statuses':
+            for owner in (HubTask, HubEngagement):
+                owner.query.filter_by(status_id=row.id).update({'status_id': None}, synchronize_session=False)
+        elif kind == 'tags':
+            HubTaskTag.query.filter_by(tag_id=row.id).delete(synchronize_session=False)
+    setattr(group, kind, rows)
+    db.session.flush()
+    return dict(ids=[row.id for row in rows])
+
+
+def read_list(items, current, model, label, limit):
+    """Checks a list of {id, name, color} and returns its rows in order, and the current rows that are no longer in it."""
     if not isinstance(items, list) or len(items) > limit:
         raise ValueError(f'En fazla {limit} {label.lower()} olabilir.')
-    known, rows, names = {row.id: row for row in getattr(group, kind)}, [], set()
+    known, rows, names = {row.id: row for row in current}, [], set()
     for position, item in enumerate(items):
         name = short_text(item['name'], f'{label} adı', 40)
         if name.casefold() in names:
@@ -247,20 +307,14 @@ def save_list(data, gid, kind):
         elif (row := known.pop(item['id'], None)) is None:
             raise ValueError('Liste bu arada değişmiş. Sayfayı yenile.')
         row.name, row.color, row.position = name, color_code(item['color']), position
-        if kind == 'statuses':
+        if model is HubSub:
+            row.icon = icon_class(item.get('icon') or row.icon or 'fas fa-sitemap')
+        if model is HubStatus:
             row.outcome = item.get('outcome') or ''
             if row.outcome and row.outcome not in HUB_OUTCOMES:
                 raise ValueError('Durumun anlamı Bitti veya İptal olabilir.')
         rows.append(row)
-    for row in known.values():
-        # Tasks stay when their status or tag is removed from the list.
-        if kind == 'statuses':
-            HubTask.query.filter_by(status_id=row.id).update({'status_id': None}, synchronize_session=False)
-        elif kind == 'tags':
-            HubTaskTag.query.filter_by(tag_id=row.id).delete(synchronize_session=False)
-    setattr(group, kind, rows)
-    db.session.flush()
-    return dict(ids=[row.id for row in rows])
+    return rows, list(known.values())
 
 
 @hub.get('/api/people')

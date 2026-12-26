@@ -75,8 +75,10 @@ const byId = id => document.getElementById(id);
 const hourFormat = new Intl.NumberFormat('tr-TR', {maximumFractionDigits: 2});
 const formatHours = h => hourFormat.format(Number(h));
 
+// Inside a Hub group that works like the plan, the pages and their data live under /g/<group>.
+const appRoot = document.documentElement.dataset.root || '';
 async function api(path, payload) {
-    const response = await fetch(path, payload === undefined ? {cache:'no-store'} : {
+    const response = await fetch(path.startsWith('/api/') ? appRoot + path : path, payload === undefined ? {cache:'no-store'} : {
         method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)
     });
     const data = await response.json().catch(() => ({}));

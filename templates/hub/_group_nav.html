@@ -1,0 +1,16 @@
+{% macro item(endpoint, icon, label, count=0) %}<a href="{{ url_for(endpoint, **kwargs) }}" class="nav-item {% if request.endpoint == endpoint %}active{% endif %}" title="{{ label }}"><i class="fas {{ icon }}"></i><span>{{ label }}</span>{% if count %}<b class="nav-count" aria-label="{{ count }} bekleyen talep">{{ count }}</b>{% endif %}</a>{% endmacro %}
+<div class="nav-group" style="--group:{{ g.color }}">
+{{ item('dashboard', 'fa-th-large', 'Dashboard') }}
+{{ item('merge', 'fa-layer-group', 'Engagement Planı') }}
+{{ item('availability', 'fa-calendar-days', 'Ekip Planı') }}
+{{ item('search', 'fa-user-check', 'Kişi Bul', tab='find') }}
+{% if current_user.can_request() %}{{ item('my_requests', 'fa-user-plus', 'Talep Oluştur') }}{% endif %}
+{% if my_units %}<div class="nav-divider">{{ unit_label_plural }}</div>
+{% for unit in my_units %}<a href="{{ url_for('unit_view', short_name=unit.short_name) }}" class="nav-item {% if request.endpoint == 'unit_view' and request.view_args.get('short_name') == unit.short_name %}active{% endif %}" title="{{ unit.long_name }}"><i class="{{ unit.icon }}" style="color:{{ unit.color }}"></i><span>{{ unit.short_name }}</span></a>
+{% endfor %}{% endif %}
+{% if current_user.can_edit_plan() %}<div class="nav-divider">Yönetim</div>
+{{ item('demands', 'fa-inbox', 'Gelen Talepler', pending_requests) }}
+{{ item('booking_history', 'fa-clock-rotate-left', 'Geçmiş') }}
+{{ item('space.setup', 'fa-gear', 'Kurulum') }}
+{% else %}{{ item('space.setup', 'fa-circle-info', 'Grup bilgisi') }}{% endif %}
+</div>

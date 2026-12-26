@@ -3,7 +3,8 @@ document.querySelectorAll('[data-month-form]').forEach(form => {
     const inputs = [...form.querySelectorAll('.month-tile input')], button = form.querySelector('[type=submit]'), summary = form.querySelector('.month-summary');
     const hours = value => formatHours(Math.round(value * 100) / 100);
     function paint() {
-        const values = inputs.map(input => input.value === '' ? null : Number(input.value)), known = values.filter(value => value !== null), top = Math.max(1, ...known);
+        // In a group an empty month shows, and counts as, the hours of the plan.
+        const values = inputs.map(input => input.value !== '' ? Number(input.value) : Number(input.placeholder) || null), known = values.filter(value => value !== null), top = Math.max(1, ...known);
         const sum = known.reduce((total, value) => total + value, 0);
         inputs.forEach((input, i) => {
             const tile = input.closest('.month-tile');
