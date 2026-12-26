@@ -4,7 +4,8 @@ import hashlib
 import csv
 import unicodedata
 from itsdangerous import URLSafeTimedSerializer, BadSignature
-from sqlalchemy import text, inspect, case
+from sqlalchemy import MetaData, text, inspect, case
+from sqlalchemy.schema import CreateTable
 from markupsafe import Markup
 import io
 from secrets import compare_digest
@@ -18,9 +19,11 @@ from secrets import token_hex
 from werkzeug.security import generate_password_hash, check_password_hash
 import json
 
-from access import HIDDEN_WORK, get_active_units, in_units, month_limits, turkish_sort_key, visible_engagements, visible_names, visible_units, visible_work, weekly_limit, ws_id
+from access import HIDDEN_WORK, get_active_titles, get_active_units, in_units, hours_per_month, month_limits, people_in, person_sorter, requestable_engagements, turkish_sort_key, visible_engagements, visible_names, visible_units, visible_work, weekly_limit, ws_id
 from hub import HUB_COOKIE, forget_hub_links, hub
 import hub_tasks  # Adds the task routes to the hub blueprint.
+from space import SpacePrefix, space_id, space_subs, watch
+from space_pages import read_month_hours, space, status_data
 from plan_render import booking_cells, team_cell, team_detail
 
 app = Flask(__name__)
@@ -31,6 +34,9 @@ app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY') or token_hex(32)
 db.init_app(app)
 app.jinja_env.globals['user_roles'] = USER_ROLES
 app.register_blueprint(hub)
+app.register_blueprint(space)
+app.wsgi_app = SpacePrefix(app.wsgi_app)
+watch(db)
 
 login_manager = LoginManager()
 login_manager.init_app(app)
@@ -125,24 +131,10 @@ def get_month_label(d):
     return m.get(d.month, d.strftime('%B'))
 
 
-def get_active_titles():
-    if not current_user.is_authenticated:
-        return []
-    return Title.query.filter_by(workspace_id=ws_id(), is_active=True).order_by(Title.sort_order, Title.name).all()
-
-
 @app.template_filter('tr_number')
 def tr_number(value, digits=0):
     text = f'{value:,.{digits}f}'
     return text.translate(str.maketrans(',.', '.,')).removesuffix(',0')
-
-
-def person_sorter():
-    ranks = {t.name:t.sort_order for t in get_active_titles()}
-    def key(person):
-        return (ranks.get(person.title) is None, ranks.get(person.title) or 0,
-                turkish_sort_key(person.title), turkish_sort_key(person.name), person.id)
-    return key
 
 
 def get_demand_page_name():
@@ -153,6 +145,8 @@ def get_demand_page_name():
 
 
 def get_unit_label():
+    if space_subs():
+        return 'Subhub'
     return AppSettings.get(ws_id(), 'unit_label', '') or 'Ünite'
 
 
@@ -176,7 +170,7 @@ def utility_processor():
         'active_units': units,
         'my_units': mine,
         'unit_label': unit_label,
-        'unit_label_plural': 'Üniteler' if unit_label == 'Ünite' else unit_label,
+        'unit_label_plural': {'Ünite': 'Üniteler', 'Subhub': 'Subhub’lar'}.get(unit_label, unit_label),
         'engagement_roles': ENGAGEMENT_ROLES,
         'pending_requests': pending,
         'active_titles': titles,
@@ -382,11 +376,17 @@ def plan_rows(categories, weeks, grid):
                                        Booking.hours, Booking.booking_type, Booking.note):
             booked.setdefault((b.engagement_id, b.person_id), {})[b.week_start] = b
         # An engagement in several units counts in full in each of them.
-        for category, week, hours in visible.join(EngagementUnit, EngagementUnit.engagement_id == Engagement.id).filter(
+        if space_subs():
+            units_of = {eng.id: eng.get_units() for eng in engagements}
+            per_unit = [(unit, week, hours) for eid, week, hours in visible.with_entities(Booking.engagement_id, Booking.week_start, db.func.sum(Booking.hours)).group_by(
+                Booking.engagement_id, Booking.week_start) for unit in units_of.get(eid, ()) if unit in totals]
+        else:
+            per_unit = visible.join(EngagementUnit, EngagementUnit.engagement_id == Engagement.id).filter(
                 EngagementUnit.unit.in_(categories)).with_entities(EngagementUnit.unit, Booking.week_start, db.func.sum(Booking.hours)).group_by(
-                EngagementUnit.unit, Booking.week_start):
+                EngagementUnit.unit, Booking.week_start)
+        for category, week, hours in per_unit:
             if week in totals[category]:
-                totals[category][week] = hours or 0
+                totals[category][week] += hours or 0
     people = {p.id: p for p in Person.query.filter_by(workspace_id=ws_id())}
     rank = {p.id: i for i, p in enumerate(sorted(people.values(), key=person_sorter()))}
     editable = current_user.can_edit_plan()
@@ -400,6 +400,11 @@ def plan_rows(categories, weeks, grid):
             if unit in data:
                 data[unit].append(entry)
     return data, totals
+
+
+def status_column(data):
+    # Only in a Hub group; the pages leave the column out when this is None.
+    return dict(statuses=status_data({entry['engagement'].id for entries in data.values() for entry in entries}))
 
 
 def plan_grid(weeks):
@@ -506,7 +511,7 @@ def availability():
     titles = list(dict.fromkeys(p.title for p in people))
     unit_labels = {u.short_name:u.long_name for u in get_active_units()}
     monthly_keys = list(dict.fromkeys((w.year, w.month) for w in weeks))
-    cap_by_month = {(c.year, c.month):c.hours for c in MonthlyCapacity.query.filter_by(workspace_id=ws_id()).all()}
+    cap_by_month = hours_per_month()
     utilization_months = [dict(key=f'{y:04d}-{m:02d}', label=f'{get_month_label(date(y,m,1))} {y}', cap=cap_by_month.get((y,m)))
                           for y,m in monthly_keys]
     return render_template('availability.html', columns=columns, rows=rows, current_week=current_week,
@@ -673,8 +678,38 @@ def init_planner_schema():
         connection.execute(text('INSERT INTO engagement_units (engagement_id, unit, position) SELECT id, category, 0 FROM engagements '
                                 'WHERE id NOT IN (SELECT engagement_id FROM engagement_units)'))
 
+        add_spaces(connection)
         for index in Booking.__table__.indexes:
             index.create(connection, checkfirst=True)
+
+
+def add_spaces(connection):
+    """Groups that work like the plan got their own bookings, requests and history. Everything so far belongs to the plan: space 0."""
+    has = lambda table, column: column in {col['name'] for col in inspect(connection).get_columns(table)}
+    for table in ('staffing_demands', 'booking_audit', 'booking_undo'):
+        if not has(table, 'space_id'):
+            connection.execute(text(f'ALTER TABLE {table} ADD COLUMN space_id INTEGER NOT NULL DEFAULT 0'))
+    if not has('bookings', 'space_id'):
+        if connection.dialect.name == 'sqlite':
+            # SQLite cannot change a unique rule, so the table is copied: all or nothing.
+            if not connection.connection.driver_connection.in_transaction:
+                connection.exec_driver_sql('BEGIN')
+            names = ', '.join(col['name'] for col in inspect(connection).get_columns('bookings'))
+            metadata = MetaData()
+            for table in db.metadata.sorted_tables:
+                table.to_metadata(metadata)
+            connection.execute(CreateTable(Booking.__table__.to_metadata(metadata, name='bookings_new')))
+            connection.execute(text(f'INSERT INTO bookings_new ({names}) SELECT {names} FROM bookings'))
+            connection.execute(text('DROP TABLE bookings'))
+            connection.execute(text('ALTER TABLE bookings_new RENAME TO bookings'))
+        else:
+            connection.execute(text('ALTER TABLE bookings ADD COLUMN space_id INTEGER NOT NULL DEFAULT 0'))
+            connection.execute(text('ALTER TABLE bookings DROP CONSTRAINT unique_booking'))
+            connection.execute(text('ALTER TABLE bookings ADD CONSTRAINT unique_booking UNIQUE (person_id, engagement_id, week_start, space_id)'))
+    if not has('hub_engagements', 'status_id'):
+        connection.execute(text('ALTER TABLE hub_engagements ADD COLUMN status_id INTEGER'))
+    if not has('hub_subs', 'icon'):
+        connection.execute(text("ALTER TABLE hub_subs ADD COLUMN icon VARCHAR(50) NOT NULL DEFAULT 'fas fa-sitemap'"))
 
 
 def booking_state(b):
@@ -790,7 +825,7 @@ def remember_booking_change(before):
     record_audit(changes)
     # Invalidate even if someone later returns the hours to the prior values.
     keys = {tuple(item['key']) for item in changes}
-    for item in BookingUndo.query.join(User).filter(User.workspace_id == ws_id()).all():
+    for item in BookingUndo.query.join(User).filter(User.workspace_id == ws_id(), BookingUndo.space_id == space_id()).all():
         if item.expires < datetime.utcnow() or any(tuple(row['key']) in keys for row in json.loads(item.payload)):
             db.session.delete(item)
     db.session.flush()
@@ -799,6 +834,7 @@ def remember_booking_change(before):
         prior = BookingUndo(user_id=current_user.id)
         db.session.add(prior)
     prior.token = token_hex(24)
+    prior.space_id = space_id()
     prior.payload = json.dumps(changes, ensure_ascii=False)
     prior.expires = datetime.utcnow() + timedelta(seconds=60)
     return prior.token
@@ -813,7 +849,7 @@ def undo_booking_change():
         db.session.rollback()
         return jsonify(success=False, error='Geçersiz geri alma isteği.'), 400
     entry = db.session.get(BookingUndo, current_user.id)
-    if not entry or entry.token != args['token'] or entry.expires < datetime.utcnow():
+    if not entry or entry.token != args['token'] or entry.space_id != space_id() or entry.expires < datetime.utcnow():
         db.session.rollback()
         return jsonify(success=False, error='Geri alma süresi dolmuş veya kayıt sonradan değişmiş.'), 409
     changes = json.loads(entry.payload)
@@ -1120,17 +1156,17 @@ def merge():
     if not current_user.can_edit_plan():
         units = [u for u in units if data[u.short_name]] or units
 
-    return render_template('merge.html', weeks=weeks, data=data, units=units, cat_weekly_totals=cat_weekly_totals, **grid)
+    return render_template('merge.html', weeks=weeks, data=data, units=units, cat_weekly_totals=cat_weekly_totals, **grid, **status_column(data))
 
 
-@app.route('/unit/<short_name>')
+@app.route('/unit/<path:short_name>')
 @login_required
 def unit_view(short_name):
     unit = next((u for u in visible_units() if u.short_name == short_name), None) or abort(404)
     weeks = get_ws_weeks()
     grid = plan_grid(weeks)
     data, totals = plan_rows([unit.short_name], weeks, grid)
-    return render_template('category_view.html', weeks=weeks, data=data[unit.short_name], unit=unit, weekly_totals=totals[unit.short_name], **grid)
+    return render_template('category_view.html', weeks=weeks, data=data[unit.short_name], unit=unit, weekly_totals=totals[unit.short_name], **grid, **status_column(data))
 
 
 @app.post('/export/planner.xlsx')
@@ -1168,7 +1204,7 @@ def export_planner_excel():
         else:
             if not all(isinstance(pair,list) and len(pair)==2 and all(valid_id(v) for v in pair) for pair in requests): raise ValueError
             if page=='unit_view':
-                unit=Unit.query.filter_by(workspace_id=ws_id(),short_name=data.get('unit'),is_active=True).first()
+                unit=next((u for u in get_active_units() if u.short_name==data.get('unit')),None)
                 if not unit: raise ValueError
                 query=query.filter(in_units([unit.short_name]))
             query=query.filter(visible_work())
@@ -1209,7 +1245,7 @@ def export_planner_excel():
         named=visible_names()
         capacities={}
         if mode=='utilization':
-            labels+=['Kapasite ayı','Aylık kapasite'];capacities={(c.year,c.month):c.hours for c in MonthlyCapacity.query.filter_by(workspace_id=ws_id())}
+            labels+=['Kapasite ayı','Aylık kapasite'];capacities=hours_per_month()
         for i,label in enumerate(labels,1):store(raw,1,i,label).font=Font(bold=True);raw.column_dimensions[get_column_letter(i)].width=23
         for r,b in enumerate(sorted(records,key=lambda b:(turkish_sort_key(b.person.name),b.week_start,turkish_sort_key(b.engagement.name if b.engagement_id in named else HIDDEN_WORK),b.id)),2):
             week=b.week_start; saved={entry.day:entry.hours for entry in b.daily_allocations}; days=[saved.get(week+timedelta(days=i),0) for i in range(5)]
@@ -1528,7 +1564,7 @@ def rank_people(weeks, hours, title='', unit='', engagement_id=None):
     if title:
         query = query.filter(Person.title == title)
     if unit:
-        query = query.filter(Person.departments.any(PersonDepartment.department == unit))
+        query = query.filter(people_in(unit))
     totals, caps = totals_and_limits(weeks)
     busy = set()
     if engagement_id:
@@ -1713,7 +1749,7 @@ def my_requests():
     person = Person.query.filter_by(id=request.args.get('person', type=int), workspace_id=ws_id(), is_active=True).first() if request.args.get('person') else None
     start = min(max(current, plan[0]), plan[-1]) if plan else current
     return render_template('requests.html', rows=request_rows(load_requests(requested_by=current_user.id).order_by(StaffingDemand.id.desc()).limit(200)),
-                           engagements=visible_engagements().order_by(Engagement.name).all(), person=person,
+                           engagements=requestable_engagements().order_by(Engagement.name).all(), person=person,
                            chosen=request.args.get('engagement', type=int), start=request.args.get('start') or start.isoformat(),
                            weeks=request.args.get('weeks', 4, type=int), hours=request.args.get('hours', 40, type=float), max_weeks=FIND_WEEKS_MAX)
 
@@ -1799,7 +1835,7 @@ def add_demand():
         kind = data.get('kind', 'new')
         if kind not in REQUEST_KINDS:
             raise ValueError('Geçerli bir talep türü seç.')
-        engagement = visible_engagements().filter_by(id=int(data['engagement_id'] or 0)).first()
+        engagement = requestable_engagements().filter_by(id=int(data['engagement_id'] or 0)).first()
         if engagement is None:
             raise ValueError('Engagement seç.')
         meta = booking_metadata({key: data[key] for key in ('booking_type', 'note') if key in data}, None)
@@ -2071,7 +2107,10 @@ def booking_history():
         unique = lambda key: list(dict.fromkeys(getattr(i['row'], key) for i in items if getattr(i['row'], key)))
         entries.append(dict(first=first, when=first.created_at.replace(tzinfo=timezone.utc).astimezone(), rows=items,
                             people=unique('person_name'), engagements=unique('engagement_name'), texts=list(dict.fromkeys(i['text'] for i in items))))
-    users = User.query.filter_by(workspace_id=ws_id()).order_by(User.display_name).all()
+    users = User.query.filter_by(workspace_id=ws_id())
+    if space_id():
+        users = users.filter(User.id.in_([uid for (uid,) in db.session.query(BookingAudit.user_id).distinct()]))
+    users = users.order_by(User.display_name).all()
     keep = {key: value for key, value in request.args.items() if key != 'page' and value}
     return render_template('history.html', entries=entries, users=users, q=q, user=user, day=day, page=page, more=more, keep=keep)
 
@@ -3122,12 +3161,8 @@ def booking_action():
 @app.post('/api/monthly-work-hours')
 @admin_required
 def save_monthly_work_hours():
-    data = request.get_json(silent=True)
     try:
-        year, values = data['year'], data['hours']
-        if type(year) is not int or not 1900 <= year <= 2200 or not isinstance(values,list) or len(values) != 12:
-            raise ValueError
-        values = [checked_hours(h, 744) if h is not None else None for h in values]
+        year, values = read_month_hours(request.get_json(silent=True))
     except (KeyError, TypeError, ValueError, OverflowError):
         return jsonify(success=False,error='Geçerli bir yıl ve ay başına 0–744 saat gir.'),400
     lock_booking_writes()

@@ -216,64 +216,9 @@
     </div>
 </div>
 
+<script src="{{ url_for('static', filename='js/icon_list.js') }}"></script>
 <script>
 // ============ İKON SEÇİCİ ============
-var ICON_LIST = [
-    {icon:'fas fa-building-columns',label:'Banka'},{icon:'fas fa-landmark',label:'Kurum'},
-    {icon:'fas fa-briefcase',label:'İş Çantası'},{icon:'fas fa-suitcase',label:'Bavul'},
-    {icon:'fas fa-coins',label:'Paralar'},{icon:'fas fa-money-bill-wave',label:'Banknot'},
-    {icon:'fas fa-credit-card',label:'Kart'},{icon:'fas fa-piggy-bank',label:'Kumbara'},
-    {icon:'fas fa-wallet',label:'Cüzdan'},{icon:'fas fa-chart-line',label:'Grafik'},
-    {icon:'fas fa-chart-bar',label:'Bar Grafik'},{icon:'fas fa-chart-pie',label:'Pasta Grafik'},
-    {icon:'fas fa-chart-area',label:'Alan Grafik'},{icon:'fas fa-arrow-trend-up',label:'Trend'},
-    {icon:'fas fa-scale-balanced',label:'Terazi'},{icon:'fas fa-receipt',label:'Fiş'},
-    {icon:'fas fa-file-invoice',label:'Fatura'},{icon:'fas fa-file-invoice-dollar',label:'Dolar Fatura'},
-    {icon:'fas fa-hand-holding-dollar',label:'Ödeme'},{icon:'fas fa-percent',label:'Yüzde'},
-    {icon:'fas fa-laptop-code',label:'Kod'},{icon:'fas fa-desktop',label:'Masaüstü'},
-    {icon:'fas fa-server',label:'Sunucu'},{icon:'fas fa-database',label:'Veritabanı'},
-    {icon:'fas fa-cloud',label:'Bulut'},{icon:'fas fa-shield-halved',label:'Güvenlik'},
-    {icon:'fas fa-lock',label:'Kilit'},{icon:'fas fa-code',label:'Kod Etiketi'},
-    {icon:'fas fa-microchip',label:'Çip'},{icon:'fas fa-robot',label:'Robot'},
-    {icon:'fas fa-wifi',label:'WiFi'},{icon:'fas fa-satellite-dish',label:'Anten'},
-    {icon:'fas fa-network-wired',label:'Ağ'},{icon:'fas fa-cogs',label:'Çarklar'},
-    {icon:'fas fa-gear',label:'Dişli'},{icon:'fas fa-gears',label:'Dişliler'},
-    {icon:'fas fa-wrench',label:'İngiliz Anahtarı'},{icon:'fas fa-screwdriver-wrench',label:'Alet'},
-    {icon:'fas fa-hammer',label:'Çekiç'},{icon:'fas fa-industry',label:'Fabrika'},
-    {icon:'fas fa-helmet-safety',label:'Kask'},{icon:'fas fa-users',label:'Ekip'},
-    {icon:'fas fa-user-tie',label:'Profesyonel'},{icon:'fas fa-people-group',label:'Grup'},
-    {icon:'fas fa-handshake',label:'Anlaşma'},{icon:'fas fa-user-shield',label:'Koruma'},
-    {icon:'fas fa-building',label:'Bina'},{icon:'fas fa-city',label:'Şehir'},
-    {icon:'fas fa-sitemap',label:'Organizasyon'},{icon:'fas fa-gavel',label:'Tokmak'},
-    {icon:'fas fa-balance-scale',label:'Adalet'},{icon:'fas fa-file-contract',label:'Sözleşme'},
-    {icon:'fas fa-stamp',label:'Damga'},{icon:'fas fa-book-open',label:'Kitap'},
-    {icon:'fas fa-scroll',label:'Parşömen'},{icon:'fas fa-heart-pulse',label:'Sağlık'},
-    {icon:'fas fa-hospital',label:'Hastane'},{icon:'fas fa-stethoscope',label:'Steteskop'},
-    {icon:'fas fa-graduation-cap',label:'Eğitim'},{icon:'fas fa-microscope',label:'Mikroskop'},
-    {icon:'fas fa-flask',label:'Deney'},{icon:'fas fa-atom',label:'Atom'},
-    {icon:'fas fa-truck',label:'Kamyon'},{icon:'fas fa-ship',label:'Gemi'},
-    {icon:'fas fa-plane',label:'Uçak'},{icon:'fas fa-warehouse',label:'Depo'},
-    {icon:'fas fa-boxes-stacked',label:'Kutular'},{icon:'fas fa-bolt',label:'Enerji'},
-    {icon:'fas fa-solar-panel',label:'Güneş'},{icon:'fas fa-wind',label:'Rüzgar'},
-    {icon:'fas fa-leaf',label:'Yaprak'},{icon:'fas fa-tree',label:'Ağaç'},
-    {icon:'fas fa-earth-americas',label:'Dünya'},{icon:'fas fa-recycle',label:'Geri Dönüşüm'},
-    {icon:'fas fa-fire',label:'Ateş'},{icon:'fas fa-droplet',label:'Su'},
-    {icon:'fas fa-folder',label:'Klasör'},{icon:'fas fa-folder-open',label:'Açık Klasör'},
-    {icon:'fas fa-star',label:'Yıldız'},{icon:'fas fa-flag',label:'Bayrak'},
-    {icon:'fas fa-trophy',label:'Kupa'},{icon:'fas fa-bullseye',label:'Hedef'},
-    {icon:'fas fa-rocket',label:'Roket'},{icon:'fas fa-puzzle-piece',label:'Puzzle'},
-    {icon:'fas fa-lightbulb',label:'Ampul'},{icon:'fas fa-magnifying-glass',label:'Büyüteç'},
-    {icon:'fas fa-compass',label:'Pusula'},{icon:'fas fa-map',label:'Harita'},
-    {icon:'fas fa-tags',label:'Etiketler'},{icon:'fas fa-layer-group',label:'Katmanlar'},
-    {icon:'fas fa-cubes',label:'Küpler'},{icon:'fas fa-wand-magic-sparkles',label:'Sihir'},
-    {icon:'fas fa-circle-nodes',label:'Ağ Düğümleri'},{icon:'fas fa-paint-brush',label:'Fırça'},
-    {icon:'fas fa-palette',label:'Palet'},{icon:'fas fa-camera',label:'Kamera'},
-    {icon:'fas fa-music',label:'Müzik'},{icon:'fas fa-gamepad',label:'Oyun'},
-    {icon:'fas fa-globe',label:'Küre'},{icon:'fas fa-phone',label:'Telefon'},
-    {icon:'fas fa-envelope',label:'Mektup'},{icon:'fas fa-bell',label:'Zil'},
-    {icon:'fas fa-calendar',label:'Takvim'},{icon:'fas fa-clock',label:'Saat'},
-    {icon:'fas fa-hourglass-half',label:'Kum Saati'},{icon:'fas fa-stopwatch',label:'Kronometre'},
-];
-
 function buildIconGrid() {
     var grid = document.getElementById('icon-grid');
     if (!grid) return;

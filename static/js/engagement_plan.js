@@ -38,6 +38,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const dateRow=showMonths?add(thead,'tr','week-header-row'):months;
         const totals=add(thead,'tr','totals-row');
         const name=add(months,'th','sticky-col col-engagement col-engagement-single','Engagement'); name.scope='col'; name.rowSpan=showMonths?3:2;
+        const withStatus=!!source.querySelector('thead .col-status');
+        if(withStatus){const th=add(months,'th','sticky-col col-status col-status-single','Status');th.scope='col';th.rowSpan=name.rowSpan;}
         if (showMonths) for (let i=0;i<weeks.length;) {
             const key=weeks[i].slice(0,7); let j=i+1; while(j<weeks.length&&weeks[j].startsWith(key))j++;
             add(months,'th','month-cell',names[Number(key.slice(5))-1]+' '+key.slice(0,4)).colSpan=j-i;i=j;
@@ -63,6 +65,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const tr=add(body,'tr','gantt-row plan-block-start'); tr.dataset.totalPlanId=group.first.dataset.planId;
             const identity=add(tr,'th','sticky-col col-engagement col-engagement-single'); identity.scope='row';
             const link=group.rows[0].querySelector('.eng-link'); if(link) identity.append(link.cloneNode(true));
+            if(withStatus){const cell=group.rows.map(row=>row.querySelector(':scope > .col-status')).find(Boolean)?.cloneNode(true)||document.createElement('td');cell.className='sticky-col col-status col-status-single';cell.rowSpan=1;tr.append(cell);}
             identity.dataset.exportClient=group.rows[0].querySelector('[data-plan-engagement]')?.dataset.client||'';
             const values=weeks.map(()=>({hours:0,missing:0,days:[0,0,0,0,0]}));
             for (const row of group.rows) {
@@ -88,7 +91,7 @@ document.addEventListener('DOMContentLoaded', () => {
             });
         }
         sum.forEach(h=>add(totals,'th','week-total-cell'+(h?' has-hours':''),h?formatHours(h):''));
-        if(!used) add(add(body,'tr'),'td','grid-scale-empty','Gösterilecek engagement yok.').colSpan=periods.length+1;
+        if(!used) add(add(body,'tr'),'td','grid-scale-empty','Gösterilecek engagement yok.').colSpan=periods.length+(withStatus?2:1);
         const x=host.scrollLeft,y=host.scrollTop; host.replaceChildren(table); window.addColumnTools?.(table); if(free)window.freeColumns?.(table); host.scrollLeft=x;host.scrollTop=y;
     }
     function refreshTotals() {
@@ -124,23 +127,28 @@ document.addEventListener('DOMContentLoaded', () => {
         if(!groups.has(id)) groups.set(id,{rows:[],cell:catalog.get(id)?.closest('.engagement-cell')});
         groups.get(id).rows.push(row);
     }
+    for(const group of groups.values())group.status=group.rows.map(row=>row.querySelector(':scope > .col-status')).find(Boolean);
     const fields=new Map([...byId('eng-filter-popup').querySelectorAll('[data-eng-filter]')].map(node=>[node.dataset.engFilter,node]));
     const normalize=value=>String(value||'').trim().toLocaleLowerCase('tr-TR');
     const field=node=>node.querySelector('input,select');
     const multipicks={name:planOptions(entries.map(x=>[x.dataset.planEngagement,x.dataset.name])),
         person:planOptions(rows.map(row=>[row.querySelector('[data-person-id]')?.dataset.personId,row.dataset.planPerson])),
         title:planOptions(rows.map(row=>[row.dataset.planTitle,row.dataset.planTitle]))};
+    const statusCell=list=>list.map(row=>row.querySelector(':scope > .col-status')).find(Boolean), statusOf=group=>group.status?.dataset.exportText||'Status yok', statusChoices=()=>planOptions([...groups.values()].map(group=>[statusOf(group),statusOf(group)]));
+    if(fields.has('status'))multipicks.status=statusChoices();
     for(const [k,choices] of Object.entries(multipicks)){
         const node=fields.get(k),input=field(node);mountPlanMulti(input,choices,node.dataset.label);
     }
+    window.refreshStatusFilter=()=>{multipicks.status.splice(0,multipicks.status.length,...statusChoices());filter();};
     // Someone was added, replaced or undone: point the filters at the new rows of those engagements.
     window.replacePlanRows=pairs=>{
         for(const [old,next] of pairs){
             const id=blockKey(next.querySelector('[data-plan-id]')), entry=next.querySelector('[data-plan-engagement]'), fresh=[...next.querySelectorAll('[data-plan-id]')];
             rows.splice(rows.findIndex(row=>blockKey(row)===id),groups.get(id).rows.length,...fresh);
-            entries.splice(entries.indexOf(catalog.get(id)),1,entry); catalog.set(id,entry); groups.set(id,{rows:fresh,cell:entry.closest('.engagement-cell')});
+            entries.splice(entries.indexOf(catalog.get(id)),1,entry); catalog.set(id,entry); groups.set(id,{rows:fresh,cell:entry.closest('.engagement-cell'),status:statusCell(fresh)});
         }
         multipicks.person.splice(0,multipicks.person.length,...planOptions(rows.map(row=>[row.querySelector('[data-person-id]')?.dataset.personId,row.dataset.planPerson])));
+        if(multipicks.status)multipicks.status.splice(0,multipicks.status.length,...statusChoices());
         window.syncReplaceTriggers?.(); filter();
     };
     const matchesChoice=(key,value)=>{const selected=planSelection(field(fields.get(key)));return !selected.length||selected.includes(value);};
@@ -151,7 +159,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const badge=byId('eng-filter-count');badge.hidden=!count;badge.textContent=count;
         for(const [id,group] of groups){
             const e=catalog.get(id)?.dataset || {};
-            const matches=matchesChoice('name',e.planEngagement)&&(!v.client||normalize(e.client).includes(v.client))&&(!v.unit||normalize(e.unit)===v.unit);
+            const matches=matchesChoice('name',e.planEngagement)&&(!v.client||normalize(e.client).includes(v.client))&&(!v.unit||normalize(e.unit)===v.unit)&&(!multipicks.status||matchesChoice('status',statusOf(group)));
             const visible=[];
             for(const row of group.rows){
                 const show=id===revealed || (matches&&(!only.checked||row.dataset.planAssigned==='1')&&matchesChoice('person',row.querySelector('[data-person-id]')?.dataset.personId)&&matchesChoice('title',row.dataset.planTitle));
@@ -161,6 +169,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             const first=visible[0]||group.rows[0];
             if(group.cell){if(group.cell.parentElement!==first)first.prepend(group.cell);group.cell.rowSpan=Math.max(1,visible.length);}
+            if(group.status){if(group.status.parentElement!==first)group.cell.after(group.status);group.status.rowSpan=Math.max(1,visible.length);}
             first.classList.add('plan-block-start');
         }
         tables.forEach(syncPlanChunks);
@@ -189,7 +198,8 @@ document.addEventListener('DOMContentLoaded', () => {
     if(carried)for(const [k,node] of fields)if(typeof carried[k]==='string')field(node).value=carried[k];
     planFilters.track(()=>Object.fromEntries([...fields].map(([k,node])=>[k,field(node).value])));
     setupFilters();
-    try { only.checked = sessionStorage.getItem(key) !== 'false'; } catch (_) {}
+    // A group has few engagements, so those without people show there unless they are switched off.
+    try { only.checked = (sessionStorage.getItem(key) ?? String(!appRoot)) !== 'false'; } catch (_) {}
     applyPeople();
     filter();
     only.addEventListener('change', () => { revealed = null; try { sessionStorage.setItem(key, String(only.checked)); } catch (_) {} filter(); });

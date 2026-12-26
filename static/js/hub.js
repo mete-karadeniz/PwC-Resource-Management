@@ -51,13 +51,15 @@ document.addEventListener('DOMContentLoaded', () => {
         // One save at a time, always with what is on screen; rows without a name are not saved yet.
         const save = () => running = running.catch(() => {}).then(async () => {
             const now = rows().filter(name);
-            const {ids} = await send('/list/' + kind, {items:now.map(row => ({id:row.dataset.sortId ? Number(row.dataset.sortId) : null, name:name(row), color:row.querySelector('[type=color]').value, outcome:row.querySelector('[data-outcome][aria-pressed=true]')?.dataset.outcome || ''}))});
+            const {ids} = await send('/list/' + kind, {items:now.map(row => ({id:row.dataset.sortId ? Number(row.dataset.sortId) : null, name:name(row), color:row.querySelector('[type=color]').value, icon:row.querySelector('[data-icon]')?.dataset.icon,
+                outcome:row.querySelector('[data-outcome]') ? row.querySelector('[data-outcome][aria-pressed=true]')?.dataset.outcome || '' : undefined}))});
             now.forEach((row, i) => { row.dataset.sortId = ids[i]; }); list.dispatchEvent(new Event('sort-reset'));
             // Subhubs are also choices in the member and engagement lists.
             await redraw(...(kind === 'subs' ? ['hub-members','hub-engagements'] : []));
         });
         makeSortable(list, save);
         list.addEventListener('change', event => { const row = event.target.closest('.hub-row'); if (name(row)) save().catch(fail); else if (row.dataset.sortId) fail(new Error('Ad boş olamaz. Kaldırmak için sil düğmesini basılı tut.')); });
+        list.addEventListener('icon-change', event => { if (name(event.detail)) save().catch(fail); });
         list.addEventListener('keydown', event => { if (event.key === 'Enter' && event.target.matches('[type=text]')) { event.preventDefault(); if (event.target.closest('.hub-row') === list.lastElementChild && event.target.value.trim()) add(); else event.target.blur(); } });
         list.addEventListener('click', event => {
             const pill = event.target.closest('[data-outcome]');
@@ -80,14 +82,40 @@ document.addEventListener('DOMContentLoaded', () => {
         page.querySelector(`[data-add-row="${kind}"]`).addEventListener('click', add);
     });
 
-    // ---- kind of group: other sections depend on it, so the page is loaded again
+    // ---- subhub icons, from the same list as units
+    const iconPopup = document.createElement('div'); iconPopup.className = 'cell-popup hub-icons'; iconPopup.setAttribute('role', 'dialog'); iconPopup.setAttribute('aria-label', 'İkon seç');
+    iconPopup.innerHTML = '<input type="search" class="planner-field" placeholder="İkon ara…" aria-label="İkon ara"><div class="hub-icon-grid"></div>'; document.body.append(iconPopup);
+    const iconSearch = iconPopup.firstElementChild, iconGrid = iconPopup.lastElementChild; let iconButton = null;
+    for (const {icon, label} of ICON_LIST) {
+        const node = document.createElement('button'); node.type = 'button'; node.dataset.pick = icon; node.title = label; node.setAttribute('aria-label', label);
+        node.append(Object.assign(document.createElement('i'), {className:icon})); iconGrid.append(node);
+    }
+    const closeIcons = focus => { if (!iconButton) return; iconPopup.style.display = 'none'; if (focus) iconButton.focus(); iconButton = null; };
+    const searchIcons = () => { const text = iconSearch.value.trim().toLocaleLowerCase('tr-TR'); for (const node of iconGrid.children) node.hidden = !(node.title.toLocaleLowerCase('tr-TR') + ' ' + node.dataset.pick).includes(text); };
+    iconSearch.addEventListener('input', searchIcons);
+    page.addEventListener('click', event => {
+        const button = event.target.closest('.hub-icon'); if (!button) return;
+        if (iconButton === button) { closeIcons(true); return; }
+        iconButton = button; iconSearch.value = ''; searchIcons();
+        for (const node of iconGrid.children) node.setAttribute('aria-pressed', String(node.dataset.pick === button.dataset.icon));
+        positionCellPopup(iconPopup, button); iconSearch.focus({preventScroll:true});
+    });
+    iconGrid.addEventListener('click', event => {
+        const node = event.target.closest('[data-pick]'); if (!node || !iconButton) return;
+        const button = iconButton, list = button.closest('[data-hub-list]'); button.dataset.icon = node.dataset.pick; button.firstElementChild.className = node.dataset.pick; closeIcons(true);
+        list.dispatchEvent(new CustomEvent('icon-change', {detail:button.closest('.hub-row')}));
+    });
+    document.addEventListener('pointerdown', event => { if (iconButton && !iconPopup.contains(event.target) && !iconButton.contains(event.target)) closeIcons(); });
+    iconPopup.addEventListener('keydown', event => { if (event.key === 'Escape') { event.stopPropagation(); closeIcons(true); } if (event.key === 'Enter' && event.target === iconSearch) { event.preventDefault(); iconGrid.querySelector('button:not([hidden])')?.click(); } });
+
+    // ---- layout of the task table
     byId('hub-kind').addEventListener('change', async event => {
-        try { await send('', {[event.target.name]:event.target.value}); if (event.target.name === 'kind') location.reload(); }
+        try { await send('', {layout:event.target.value}); }
         catch (err) { showToast(err.message, 5000); setTimeout(() => location.reload(), 1500); }
     });
 
     // ---- task fields
-    byId('hub-fields').addEventListener('change', async event => {
+    byId('hub-fields')?.addEventListener('change', async event => {
         try { await send('', {fields:[...byId('hub-fields').querySelectorAll('[name=field]:checked')].map(box => box.value)}); }
         catch (err) { event.target.checked = !event.target.checked; fail(err); }
     });

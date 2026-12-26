@@ -54,15 +54,12 @@ for bad in ([one, dict(one, name=' a ')], [dict(one, name='')], [dict(one, color
 save([dict(name='Acil', color='#a32020')], kind='tags'); call(bora, api + '/list/other', dict(items=[]), 404)
 second = call(can, '/hub/api/groups', dict(name='kankiler', color='#1f7a8c')); call(can, f"/hub/api/group/{second['id']}/list/statuses", dict(items=[dict(one, id=again[0])]), 400)
 with app.app_context(): assert HubStatus.query.count() == 3 and HubTag.query.count() == 1
-call(bora, api, dict(name='Spirit', description=' Bizim  ekip ', color='#2E7D4F', fields=['tags', 'actual'])); call(bora, api, dict(fields=['x']), 400); call(bora, api, dict(kind='x'), 400); call(bora, api, dict(kind=None), 400)
+call(bora, api, dict(name='Spirit', description=' Bizim  ekip ', color='#2E7D4F', fields=['tags', 'actual'])); call(bora, api, dict(fields=['x']), 400); call(bora, api, dict(kind='plan'), 400); call(bora, api, dict(kind='tasks'), 400)
 with app.app_context(): group = db.session.get(HubGroup, gid); assert (group.name, group.description, group.color, group.get_fields()) == ('Spirit', 'Bizim ekip', '#2e7d4f', ['actual', 'tags'])
 view = doc(can, page); assert [x.get_text(strip=True) for x in view.select('#hub-statuses .hub-chip')] == ['İncelendiBitti', 'Hazırlanıyor', 'Yeni'] and 'Actual time' in view.select_one('#hub-fields').text and 'Öncelik' not in view.select_one('#hub-fields .hub-chips').text
-call(bora, api, dict(kind='plan')); view = doc(bora, page); assert {x['value'] for x in view.select('#hub-fields [name=field]')} == {'actual'} and not view.select('[data-hub-list=statuses], #hub-tags') and 'engagement’a aittir' in view.text
-call(bora, api, dict(fields=[])); call(bora, api, dict(kind='tasks'))
-with app.app_context(): group = db.session.get(HubGroup, gid); assert group.get_fields() == ['tags'] and len(group.statuses) == 3 and len(group.tags) == 1
-planlike = call(can, '/hub/api/groups', dict(name='tablo', color='#1f7a8c', kind='plan')); assert 'Durumları yaz' not in doc(can, planlike['url']).select_one('#hub-steps').text; call(can, f"/hub/api/group/{planlike['id']}", method='delete')
+planlike = call(can, '/hub/api/groups', dict(name='tablo', color='#1f7a8c', kind='plan')); assert 'Durumları yaz' not in doc(can, f"/g/{planlike['id']}/setup").select_one('#hub-steps').text and can.get(f"/hub/group/{planlike['id']}/settings").headers['Location'] == f"/g/{planlike['id']}/setup"; view = doc(can, f"/g/{planlike['id']}/setup"); assert view.select('[data-hub-list=statuses], #hub-months') and not view.select('[name=kind], [data-outcome], #hub-tags, #hub-fields'); call(can, f"/hub/api/group/{planlike['id']}", method='delete')
 call(can, '/hub/api/groups', dict(name='x', color='#1f7a8c', kind='y'), 400)
-print('PASS: a group works with tasks or like the plan; switching hides options without losing them.')
+print('PASS: a group works with tasks or like the plan, which is chosen once.')
 print('PASS: statuses and tags keep their identity when renamed or reordered; bad lists change nothing; names, colour and fields are checked.')
 
 call(bora, api + '/member/2', dict(is_manager=False), 400); call(bora, api + '/member/2', status=400, method='delete'); call(bora, api + '/member/3', dict(is_manager='x'), 400); call(bora, api + '/member/1', dict(is_manager=True), 404)

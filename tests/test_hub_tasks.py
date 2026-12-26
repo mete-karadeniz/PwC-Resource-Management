@@ -70,7 +70,7 @@ call(pelin, f'/task/{tid}', dict(end='2027-01-01'), 400); call(pelin, f'/task/{t
 call(mete, '/list/statuses', dict(items=[dict(id=2, name='Reviewed', color='#2e7d4f', outcome='done')])); call(mete, '/list/tags', dict(items=[])); t = task(tid); assert t['status'] is None and t['tags'] == []
 call(mete, '/engagement/1', status=400, method='delete'); call(mete, '/member/3', method='delete'); assert task(tid)['preparer'] is None and task(tid)['hours']['preparer']['sum'][0] == 9
 page = mete.get('/hub/group/1'); assert page.status_code == 200 and mete.get('/hub/group/1/settings').status_code == 200 and dis.get('/hub/group/1').status_code == 404
-call(mete, '', dict(kind='plan')); assert mete.get('/hub/group/1').headers['Location'].endswith('/settings'); call(mete, '', dict(kind='tasks'))
+call(mete, '', dict(kind='plan'), 400)
 with app.app_context(): db.session.get(User, 1).role = 'admin'; db.session.commit()
 mete = client('mete'); assert mete.delete('/api/person/4').status_code == 200 and task(tid)['reviewer'] is None and mete.delete('/api/engagement/1').status_code == 200
 with app.app_context(): assert [x.id for x in HubTask.query.order_by(HubTask.id)] == [other, second] and {h.task_id for h in HubHours.query} == {other, second}

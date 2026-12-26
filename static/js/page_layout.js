@@ -2,7 +2,7 @@
 (() => {
     const COLUMNS = {
         'col-engagement-single':['--col-engagement-solo',220], 'col-person-single':['--col-person-solo',150], 'col-title-single':['--col-title-solo',132],
-        'col-engagement':['--sticky-eng-w',180], 'col-person':['--sticky-person-w',130], 'col-title':['--sticky-title-w',128], 'jobly-person':['--col-jobly-person',170]};
+        'col-engagement':['--sticky-eng-w',180], 'col-person':['--sticky-person-w',130], 'col-title':['--sticky-title-w',128], 'col-status':['--sticky-status-w',118], 'jobly-person':['--col-jobly-person',170]};
     const MIN = 80, MAX = 600, KEY = 'planner.columns', root = document.documentElement;
     const zoomOf = el => el.offsetWidth ? el.getBoundingClientRect().width / el.offsetWidth : 1;
     const columnOf = th => COLUMNS[Object.keys(COLUMNS).find(name => th.classList.contains(name))];

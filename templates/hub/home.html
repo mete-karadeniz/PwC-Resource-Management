@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% block title %}Hub - Gruplarım{% endblock %}
 {% block page_title %}Gruplarım{% endblock %}
-{% macro card(g, note='') %}<a class="hub-card" href="{{ url_for('hub.group_page', gid=g.id) }}" style="--group:{{ g.color }}">
+{% macro card(g, note='') %}<a class="hub-card" href="{{ group_url(g) }}" style="--group:{{ g.color }}">
   <span class="hub-mark" aria-hidden="true">{{ g.name[0]|upper }}</span><strong>{{ g.name }}</strong>
   <p>{{ g.description or 'Açıklama yok' }}</p>
   <footer><span><i class="fas fa-user" aria-hidden="true"></i> {{ g.members|length }} üye</span><span>{{ hub_kinds[g.kind] }}</span>{% if note %}<span>{{ note }}</span>{% endif %}
@@ -18,7 +18,7 @@
   <h2 id="hub-dialog-title">Yeni grup</h2>
   <label>Grup adı <input class="planner-field" name="name" maxlength="80" required placeholder="Örn: Yıl sonu ekibi"></label>
   <label>Açıklama <small>(isteğe bağlı)</small> <input class="planner-field" name="description" maxlength="300" placeholder="Bu grup ne için?"></label>
-  {% set kind_help = {'tasks':'Engagement’ların altında görevler: durum, preparer, budget time, tarih.', 'plan':'Görev yok. Plan ekranı gibi kişiler ve haftalar; Title’ın yanında durum listesi.'} %}<fieldset><legend>Çalışma şekli</legend><div class="hub-kinds">{% for key, label in hub_kinds.items() %}<label><input type="radio" name="kind" value="{{ key }}"{% if loop.first %} checked{% endif %}><span><strong>{{ label }}</strong><small>{{ kind_help[key] }}</small></span></label>{% endfor %}</div></fieldset>
+  {% set kind_help = {'tasks':'Engagement’ların altında görevler: durum, preparer, budget time, tarih.', 'plan':'Görev yok; planın kendisi bu grupta: Dashboard, Engagement Planı, Ekip Planı, kişi bulma ve talepler, grubun kendi booking’leriyle.'} %}<fieldset><legend>Çalışma şekli <small>(sonradan değiştirilemez)</small></legend><div class="hub-kinds">{% for key, label in hub_kinds.items() %}<label><input type="radio" name="kind" value="{{ key }}"{% if loop.first %} checked{% endif %}><span><strong>{{ label }}</strong><small>{{ kind_help[key] }}</small></span></label>{% endfor %}</div></fieldset>
   <fieldset><legend>Renk</legend><div class="hub-swatches">{% for c in ['#d04a02','#e0a100','#2e7d4f','#1f7a8c','#145ba1','#70438f','#a32020','#5c5c5c'] %}<label><input type="radio" name="color" value="{{ c }}"{% if loop.first %} checked{% endif %} aria-label="{{ c }}"><span style="background:{{ c }}"></span></label>{% endfor %}</div></fieldset>
   <p role="status" class="hub-error"></p>
   <div class="hub-dialog-actions"><button type="button" class="btn btn-outline" data-close>Vazgeç</button><button type="submit" class="btn btn-primary">Grubu kur</button></div>

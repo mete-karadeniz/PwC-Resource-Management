@@ -49,7 +49,7 @@
             for (const col of original.querySelectorAll(':scope > .sticky-col')) {
                 const copy = col.cloneNode(true);
                 // A summary has no write controls; original IDs stay unique.
-                copy.querySelectorAll('button,[id]').forEach(node => { if (node.tagName==='BUTTON') node.remove(); else node.removeAttribute('id'); });
+                copy.querySelectorAll('button,[id]').forEach(node => { if (node.matches('.row-status')) return; if (node.tagName==='BUTTON') node.remove(); else node.removeAttribute('id'); });
                 tr.append(copy);
             }
             const slots = [...original.querySelectorAll(':scope > .gantt-cell')];
@@ -77,7 +77,8 @@
                 if (!old.dataset.planId) continue;
                 const previous=row.querySelector(':scope > .engagement-cell'), actual=old.querySelector(':scope > .engagement-cell');
                 previous?.remove();
-                if(actual){const clone=actual.cloneNode(true);clone.querySelectorAll('button,[id]').forEach(e=>{if(e.tagName==='BUTTON')e.remove();else e.removeAttribute('id');});row.prepend(clone);}
+                const status=old.querySelector(':scope > .col-status'); row.querySelector(':scope > .col-status')?.remove();
+                if(actual){const clone=actual.cloneNode(true);clone.querySelectorAll('button,[id]').forEach(e=>{if(e.tagName==='BUTTON')e.remove();else e.removeAttribute('id');});row.prepend(clone);if(status)clone.after(status.cloneNode(true));}
             }
         }
         const observer = new MutationObserver(visibility);
