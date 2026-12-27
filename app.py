@@ -1209,67 +1209,6 @@ def dashboard():
         over=over,missing=missing,unit_rows=unit_rows,workload_color=workload_color,**executive_summary(roster,weeks,cw))
 
 
-@app.route('/utilization')
-@login_required
-def utilization():
-    wid = ws_id()
-    weeks = get_ws_weeks()
-
-    months = []
-    seen = set()
-    for w in weeks:
-        key = (w.year, w.month)
-        if key not in seen:
-            seen.add(key)
-            months.append({'year': w.year, 'month': w.month})
-
-    month_labels = {
-        1: 'Ocak', 2: 'Şubat', 3: 'Mart', 4: 'Nisan', 5: 'Mayıs', 6: 'Haziran',
-        7: 'Temmuz', 8: 'Ağustos', 9: 'Eylül', 10: 'Ekim', 11: 'Kasım', 12: 'Aralık'
-    }
-
-    saved = {(c.year, c.month): c.hours for c in MonthlyCapacity.query.filter_by(workspace_id=wid)}
-    capacities = {(m['year'], m['month']): saved.get((m['year'], m['month']), 0) for m in months}
-
-    own = Capacity(weeks)
-    persons = Person.query.filter_by(workspace_id=wid, is_active=True).order_by(Person.name).all()
-    year, month = db.extract('year', Booking.week_start), db.extract('month', Booking.week_start)
-    booked = {(pid, y, mo): total for pid, y, mo, total in db.session.query(
-        Booking.person_id, year, month, db.func.sum(Booking.hours)).join(Engagement).filter(
-        Engagement.workspace_id == wid, Booking.hours > 0).group_by(Booking.person_id, year, month)}
-
-    person_data = []
-    for p in persons:
-        monthly_hours = {}
-        for m in months:
-            key = (m['year'], m['month'])
-            total = booked.get((p.id, *key), 0) or 0
-            cap = own.month(p.id, *key, capacities[key])
-            available = cap - total if cap > 0 else 0
-            pct = (total / cap * 100) if cap > 0 else 0
-            monthly_hours[key] = {
-                'booked': round(total, 1),
-                'capacity': cap,
-                'available': round(available, 1),
-                'pct': round(pct, 1)
-            }
-        person_data.append({'person': p, 'months': monthly_hours})
-
-    month_info = []
-    for m in months:
-        key = (m['year'], m['month'])
-        month_info.append({
-            'year': m['year'],
-            'month': m['month'],
-            'label': month_labels.get(m['month'], ''),
-            'short': month_labels.get(m['month'], '')[:3],
-            'capacity': capacities[key]
-        })
-
-    return render_template('utilization.html', person_data=person_data,
-                           month_info=month_info, capacities=capacities)
-
-
 def fold_text(value):
     # "ayse" finds "Ayşe"; the dotless ı has no accent to strip, so it is mapped by hand.
     text = unicodedata.normalize('NFKD', (value or '').translate(str.maketrans({'I': 'i', 'İ': 'i', 'ı': 'i'})).casefold())

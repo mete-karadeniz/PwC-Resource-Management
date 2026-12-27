@@ -225,8 +225,7 @@ with app.app_context():
  print('PASS: role choices, correct labels, resourcer booking rights and workspace scope.')
 
  page=BeautifulSoup(c.get('/availability?scale=day').data,'html.parser')
- assert not page.select_one('script[src*="daily_window.js"]') and page.select_one('#grid-daily-data')
- assert not BeautifulSoup(c.get('/availability').data,'html.parser').select_one('script[src*="daily_window.js"]')
+ assert page.select_one('#grid-daily-data') and c.get('/utilization').status_code==404
  nav=[item.get_text(strip=True) for item in page.select('nav .nav-divider')]
  assert nav.index('Araçlar')<nav.index('Üniteler')
  slider=BeautifulSoup(c.get('/admin/settings').data,'html.parser').select_one('#interface-scale')

@@ -57,7 +57,7 @@ for url in ('/merge', '/unit/FS', '/search/person/1', '/search/engagement/1'):
 page = soup('/availability'); cell = lambda pid, i: page.select(f'[data-team-person-id="{pid}"] .gantt-cell')[i]
 assert 'away-full' in cell(2, 1)['class'] and cell(2, 1)['data-scale-cap'] == '0' and cell(1, 1)['data-av-over'] == '1' and cell(3, 1)['data-scale-cap'] == '28.0' and 'data-away' not in cell(3, 1).attrs and [h.text for h in page.select('.week-total-cell')] == ['40 sa', '28 sa', '40 sa']
 assert json.loads(page.select_one('#av-detail-data').text)['caps']['1-1'] == [0, 0, 4, 5, 8] and page.select_one('[data-util-person="2"] [data-capacity]')['data-capacity'] == '62.0'
-for url in ('/merge?scale=day', '/availability?scale=day', '/availability?scale=month', '/dashboard', '/dashboard?range=all', '/utilization', '/admin/settings?capacity_year=2027', '/admin/settings?capacity_year=2031', '/requests/mine'): assert boss.get(url).status_code in (200, 404), url
+for url in ('/merge?scale=day', '/availability?scale=day', '/availability?scale=month', '/dashboard', '/dashboard?range=all', '/admin/settings?capacity_year=2027', '/admin/settings?capacity_year=2031', '/requests/mine'): assert boss.get(url).status_code in (200, 404), url
 head = soup('/dashboard?range=all').text; assert '17' in head
 # A full-time person still fits a week that a holiday shortens; hours of that week follow.
 found = soup('/search?tab=find&start=2027-01-04&weeks=3&hours=40'); assert '1 kişi her haftaya sığıyor' in ' '.join(found.text.split())
