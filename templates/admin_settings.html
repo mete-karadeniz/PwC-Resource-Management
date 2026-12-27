@@ -80,6 +80,7 @@
           <div class="month-actions"><output class="month-summary"></output><span role="status"></span><button class="btn btn-primary btn-sm" type="submit" disabled>Kapasiteyi kaydet</button></div>
         </form>
       </div></div></div>
+    {% include "_booking_import.html" %}
     {% include "_features.html" %}
     {% if backup is not none %}<p class="availability-note" id="backup-note"><i class="fas fa-database" aria-hidden="true"></i> {% if backup[0] %}Son günlük yedek: <strong>{{ backup[0].strftime('%d/%m/%Y %H:%M') }}</strong> · {{ backup[1] }} yedek duruyor (en fazla 14).{% else %}Henüz günlük yedek yok; uygulama çalışırken kendiliğinden alınır.{% endif %} Yedekler sunucudaki <code>instance/yedekler</code> klasöründedir.</p>{% endif %}
     {% include "_holidays.html" %}
@@ -454,4 +455,4 @@ function deleteUser(id) {
 }
 </script>
 {% endblock %}
-{% block extra_js %}<script src="{{ url_for('static', filename='js/person_picker.js') }}"></script><script src="{{ url_for('static', filename='js/sort_list.js') }}"></script><script src="{{ url_for('static', filename='js/settings_page.js') }}"></script>{% endblock %}
+{% block extra_js %}<script src="{{ url_for('static', filename='js/person_picker.js') }}"></script><script src="{{ url_for('static', filename='js/sort_list.js') }}"></script><script src="{{ url_for('static', filename='js/settings_page.js') }}"></script><script src="{{ url_for('static', filename='js/booking_import.js') }}"></script>{% endblock %}

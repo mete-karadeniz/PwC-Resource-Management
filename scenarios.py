@@ -15,7 +15,7 @@ from flask_login import current_user
 from access import get_ws_weeks, turkish_sort_key, visible_engagements, visible_names, ws_id
 from bookings import (
     BOOKING_TYPES,
-    booking_at,
+    bookings_for,
     booking_state,
     demand_fill,
     lock_booking_writes,
@@ -335,6 +335,23 @@ def failed(exc):
     return jsonify(success=False, error=str(exc) if type(exc) is ValueError else 'Geçersiz istek.'), 400
 
 
+def new_scenario(name, kind='copy'):
+    """Adds a scenario of this account with a copy of the plan; the caller holds the lock and saves."""
+    if Scenario.query.filter_by(workspace_id=ws_id(), user_id=current_user.id).count() >= MAX_OPEN:
+        raise ValueError(f'En fazla {MAX_OPEN} senaryon olabilir. İşi biten birini sil.')
+    scenario = Scenario(
+        workspace_id=ws_id(),
+        user_id=current_user.id,
+        user_name=current_user.display_name,
+        name=scenario_name(dict(name=name)),
+        kind=kind,
+    )
+    db.session.add(scenario)
+    db.session.flush()
+    copy_plan(scenario.id)
+    return scenario
+
+
 @scenarios.post('/api/scenarios')
 @plan_editor_required
 def add_scenario():
@@ -345,18 +362,7 @@ def add_scenario():
         draft = data.get('draft') is True
         if draft:
             need_feature('drafts')
-        if Scenario.query.filter_by(workspace_id=ws_id(), user_id=current_user.id).count() >= MAX_OPEN:
-            raise ValueError(f'En fazla {MAX_OPEN} senaryon olabilir. İşi biten birini sil.')
-        scenario = Scenario(
-            workspace_id=ws_id(),
-            user_id=current_user.id,
-            user_name=current_user.display_name,
-            name=scenario_name(data),
-            kind='draft' if draft else 'copy',
-        )
-        db.session.add(scenario)
-        db.session.flush()
-        copy_plan(scenario.id)
+        scenario = new_scenario(data['name'], 'draft' if draft else 'copy')
         if draft:
             from drafts import fill_scenario
 
@@ -422,14 +428,14 @@ def apply_scenario(sid):
                 Person.id.in_({key[0] for key, _, _ in picked}), Person.is_active.is_(False)
             )
         }
-        before = {}
+        before, find = {}, bookings_for([key for key, _, _ in picked])
         for (pid, eid, raw), new, _ in picked:
             if pid in inactive and new:
                 raise ValueError(
                     'Seçilenlerin içinde artık aktif olmayan bir kişi var. Onun satırlarının işaretini kaldır.'
                 )
             w = date.fromisoformat(raw)
-            booking = booking_at(pid, eid, w)
+            booking = find(pid, eid, w)
             was = booking_state(booking)
             before[state_key(pid, eid, w)] = was
             restore_booking_state(

@@ -231,7 +231,7 @@ class PersonDepartment(db.Model):
     __table_args__ = (db.UniqueConstraint('person_id', 'department', name='unique_person_dept'),)
 
 
-# Engagement column -> name shown in forms and used as the CSV heading.
+# Engagement column -> name shown in forms and used as the heading in upload files.
 ENGAGEMENT_ROLES = {
     'leader_id': 'Engagement Leader',
     'leader2_id': 'Engagement Leader 2',

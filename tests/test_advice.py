@@ -3,6 +3,7 @@
 import io, json
 from datetime import date, timedelta
 from bs4 import BeautifulSoup
+from openpyxl import load_workbook
 from werkzeug.security import generate_password_hash
 from app import app
 from database import db
@@ -143,9 +144,12 @@ token = page(boss, '/manage/people').select_one('[name=csrf_token]')['value']
 upload = lambda text: boss.post(
     '/admin/bulk-import/people', data=dict(csrf_token=token, file=(io.BytesIO(text.encode()), 'k.csv'))
 )
-assert 'Skills' in boss.get('/admin/bulk-import/people/template').text and upload(
-    'Name;Title;Skills\nDerya;Junior;ifrs 16 | almanca c1\n'
-).status_code in (302, 303)
+filled = load_workbook(io.BytesIO(boss.get('/admin/bulk-import/people/template').data))
+assert (
+    filled['Kişiler']['I1'].value == 'Skills'
+    and filled['Yetkinlikler']['A2'].value
+    and upload('Name;Title;Skills\nDerya;Junior;ifrs 16 | almanca c1\n').status_code in (302, 303)
+)
 with app.app_context():
     assert PersonSkill.query.filter_by(person_id=4).count() == 2
 post(boss, '/api/features', dict(on=['warnings', 'drafts', 'task_report']))

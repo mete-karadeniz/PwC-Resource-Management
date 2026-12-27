@@ -153,6 +153,18 @@ def booking_at(pid, eid, w):
     return Booking.query.filter_by(person_id=pid, engagement_id=eid, week_start=w).first()
 
 
+def bookings_for(keys):
+    """booking_at for the cells of a change. From hundreds of weeks on, everything of these people is read at once."""
+    if len(keys) < 200:
+        return booking_at
+    people, found = list({key[0] for key in keys}), {}
+    for i in range(0, len(people), 500):
+        rows = Booking.query.options(db.selectinload(Booking.daily_allocations))
+        for b in rows.filter(Booking.person_id.in_(people[i : i + 500])):
+            found[b.person_id, b.engagement_id, b.week_start] = b
+    return lambda pid, eid, w: found.get((pid, eid, w))
+
+
 def booking_state(b):
     if b is None:
         return None
@@ -204,6 +216,7 @@ AUDIT_ACTIONS = {
     'assign_available_person': 'Uygun kişi atama',
     'advice.apply_balance': 'Yük dengeleme',
     'scenarios.apply_scenario': 'Senaryo uygulama',
+    'booking_import': 'Booking yükleme',
     'scenarios.add_scenario': 'Taslak plan',
     'approve_request': 'Talep onayı',
 }
@@ -268,8 +281,9 @@ def stale_response(exc):
 def remember_booking_change(before):
     db.session.flush()
     changes = []
+    find = bookings_for(before)
     for (pid, eid, raw), old in before.items():
-        new = booking_state(booking_at(pid, eid, date.fromisoformat(raw)))
+        new = booking_state(find(pid, eid, date.fromisoformat(raw)))
         if old != new:
             changes.append(dict(key=[pid, eid, raw], before=old, after=new))
     if not changes:

@@ -1,6 +1,6 @@
 <details class="bulk-import">
-  <summary><i class="fas fa-file-csv"></i> {{ 'Toplu kişi yükle' if import_kind == 'people' else 'Toplu engagement yükle' }}</summary>
-  <p>Şablonu indir, Excel’de doldur ve <strong>CSV UTF-8</strong> olarak kaydet. Kayıt zaten varsa güncellenir, yoksa eklenir; boş bıraktığın hücre eldeki bilgiyi silmez. Tek bir satırda bile hata varsa dosyadan hiçbir şey işlenmez.</p>
+  <summary><i class="fas fa-file-excel"></i> {{ 'Toplu kişi yükle' if import_kind == 'people' else 'Toplu engagement yükle' }}</summary>
+  <p>Excel şablonunu indir, doldur ve olduğu gibi yükle. Unvan, unit ve kişi gibi alanlar listeden seçilir. Kayıt zaten varsa güncellenir, yoksa eklenir; boş bıraktığın hücre eldeki bilgiyi silmez. Tek bir satırda bile hata varsa dosyadan hiçbir şey işlenmez.</p>
   {% if import_kind == 'people' %}
   <p><code>Name</code> zorunlu, yeni kişide <code>Title</code> da zorunlu. <code>Title</code> ve <code>Unit</code>, Ayarlar’daki aktif değerlerden olmalı. Birden fazla unit: <code>{{ active_units[:2]|map(attribute='short_name')|join(' | ') or 'FS | TR' }}</code>. Kayıt önce <code>Guid</code>, sonra <code>Mail</code>, yoksa ad ve title ile bulunur.</p>
   {% else %}
@@ -8,8 +8,8 @@
   {% endif %}
   <form method="post" enctype="multipart/form-data" action="{{ url_for('bulk_import', kind=import_kind) }}">
     <input type="hidden" name="csrf_token" value="{{ bulk_import_token() }}">
-    <a class="btn btn-outline btn-sm" href="{{ url_for('bulk_import_template', kind=import_kind) }}">CSV şablonunu indir</a>
-    <input type="file" name="file" accept=".csv,text/csv" aria-label="Doldurulmuş CSV dosyası" required>
-    <button type="submit" class="btn btn-primary btn-sm">CSV yükle</button>
+    <a class="btn btn-outline btn-sm" href="{{ url_for('bulk_import_template', kind=import_kind) }}">Excel şablonunu indir</a>
+    <input type="file" name="file" accept=".xlsx,.csv" aria-label="Doldurulmuş Excel veya CSV dosyası" required>
+    <button type="submit" class="btn btn-primary btn-sm">Yükle</button>
   </form>
 </details>

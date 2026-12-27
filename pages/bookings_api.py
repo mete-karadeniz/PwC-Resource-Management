@@ -12,6 +12,7 @@ from bookings import (
     BOOKING_ACTIONS,
     StaleBooking,
     booking_at,
+    bookings_for,
     booking_state,
     checked_hours,
     lock_booking_writes,
@@ -176,15 +177,18 @@ def undo_booking_change():
         db.session.rollback()
         return jsonify(success=False, error='Geri alma süresi dolmuş veya kayıt sonradan değişmiş.'), 409
     changes = json.loads(entry.payload)
-    pending = []
+    pending, find, known = [], bookings_for([row['key'] for row in changes]), set()
     for row in changes:
         pid, eid, raw = row['key']
         try:
-            p, e, w = booking_context(dict(person_id=pid, engagement_id=eid, week_start=raw))
+            w = date.fromisoformat(raw)
+            if (pid, eid) not in known:
+                booking_context(dict(person_id=pid, engagement_id=eid, week_start=raw))
+                known.add((pid, eid))
         except (ValueError, TypeError, OverflowError, KeyError):
             db.session.rollback()
             return jsonify(success=False, error='Kişi veya engagement artık düzenlenemiyor.'), 409
-        booking = booking_at(pid, eid, w)
+        booking = find(pid, eid, w)
         if row['after'] is not None:
             row['after'].setdefault('booking_type', 'final')
             row['after'].setdefault('block_start', False)

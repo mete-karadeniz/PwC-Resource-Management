@@ -10028,3 +10028,49 @@ a.status-setup:not(:first-child) {
         animation-duration: 3s;
     }
 }
+
+/* ---- bookings from Excel ---- */
+.import-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+}
+.import-choice {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 28px;
+    margin: 14px 0 0;
+    padding: 0;
+    border: 0;
+    font-size: 0.82rem;
+}
+.import-choice legend {
+    margin-bottom: 6px;
+    font-weight: 600;
+}
+.import-choice small {
+    display: block;
+    margin-left: 20px;
+    color: var(--text-secondary);
+}
+.import-result {
+    margin-top: 14px;
+    padding: 14px 16px;
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    background: var(--bg-primary);
+    font-size: 0.84rem;
+}
+.import-result ul {
+    display: grid;
+    gap: 4px;
+    margin: 8px 0 12px;
+    padding-left: 18px;
+}
+.import-result small {
+    color: var(--text-secondary);
+}
+.import-result .import-warn {
+    color: var(--yellow-text);
+}

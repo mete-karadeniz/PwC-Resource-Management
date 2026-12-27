@@ -13,12 +13,13 @@ import hub_team  # noqa: F401
 # The pages of the plan add themselves to the app.
 from pages import (  # noqa: F401
     account,
+    booking_import,
     bookings_api,
-    csv_import,
     dashboard,
     history,
     layout,
     plan,
+    record_import,
     records,
     requests,
     search,

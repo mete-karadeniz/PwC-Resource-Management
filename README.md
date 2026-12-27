@@ -64,7 +64,7 @@ Tarayıcıda <http://127.0.0.1:5000> adresini aç. İlk açılışta veritabanı
 
 1. **Ayarlar:** Üniteler, unvanlar ve plan aralığı.
 2. **Ayarlar → Tatiller, izinler ve kişisel kapasite:** Resmi tatil listesi başta boştur. Doldurulmadan kapasite hesapları tatilleri saymaz.
-3. **Kişiler ve Engagement'lar:** Tek tek ya da CSV ile toplu yükle.
+3. **Kişiler ve Engagement'lar:** Tek tek ya da Excel ile toplu yükle.
 4. **Ayarlar → Kullanıcılar:** Her hesabı bir kişi kaydına bağla ve rolünü ver. Kişiye bağlı olmayan hesaplar (Admin dışında) hiçbir iş görmez.
 
 ## Roller
@@ -92,7 +92,16 @@ Her sayfanın üstündeki **i** düğmesi o sayfanın kullanımını ve kısayol
 
 ## Veri aktarma
 
-**Kişiler ve engagement'lar (CSV):** Yönetim ekranındaki *Toplu yükle* bölümünden şablonu indir, doldur ve CSV UTF-8 olarak kaydet. En fazla 4 MB ve 10.000 satır. Kayıt varsa güncellenir, yoksa eklenir; boş hücre mevcut bilgiyi silmez. Tek satırda hata varsa dosyanın tamamı reddedilir. Birden çok ünite `FS | TR` biçiminde yazılır. Leader ve Manager'ların bulunabilmesi için önce kişileri yükle.
+**Kişiler ve engagement'lar (Excel veya CSV):** Yönetim ekranındaki *Toplu yükle* bölümünden Excel şablonunu indir, doldur ve yükle. Unvan, unit ve kişiler şablonda listeden seçilir. CSV kullanacaksan UTF-8 olarak kaydet. En fazla 4 MB ve 10.000 satır. Kayıt varsa güncellenir, yoksa eklenir; boş hücre mevcut bilgiyi silmez. Tek satırda hata varsa dosyanın tamamı reddedilir. Birden çok ünite `FS | TR` biçiminde yazılır. Leader ve Manager'ların bulunabilmesi için önce kişileri yükle.
+
+**Booking'ler (Excel veya CSV):** Ayarlar → *Excel'den booking yükle*. Şablonda kişi ve engagement'lar listeden seçilir; her satır bir kişinin bir işteki dönemidir.
+
+- `Person`: ad, mail veya Guid. `Engagement`: ad veya iPower Code; aynı adda iki iş varsa `Client` de yazılır.
+- `Start` ve `End`: Hafta ortasında başlayan veya biten hafta gün oranında yazılır.
+- `Weekly Hours` ya da `Total Hours`: İkisinden biri. Toplam saat iş günlerine eşit dağıtılır.
+- `Type` (Final, Ghost, Stok) ve `Note` isteğe bağlıdır. Tanınmayan sütunlar atlanır.
+
+Dosya önce yalnızca kontrol edilir: yeni haftalar, zaten dolu olanlar ve kapasite aşımları gösterilir. Sonra yeni bir senaryoya veya doğrudan plana yazılır. Hatalı satır varsa hiçbir şey yazılmaz. Plan aralığı dışındaki haftalar atlanır, dosyada olmayan booking'lere dokunulmaz. Bir dosya en fazla 10.000 satır ve 20.000 hafta olabilir.
 
 **İzinler:** Ekrandan girilmez, dosyayla aktarılır:
 

@@ -1,0 +1,17 @@
+<div class="settings-section" id="booking-import"><div class="settings-card">
+ <div class="settings-card-header"><i class="fas fa-file-excel"></i> Excel’den booking yükle</div>
+ <div class="settings-card-body">
+  <p class="settings-note">Ekibin Excel’de tuttuğu planı içeri alır. Şablonda kişi ve engagement’lar listeden seçilir; her satır bir kişinin bir işteki dönemi ve saatidir. <strong>Önce yalnızca kontrol edilir</strong>, onaylamadan hiçbir şey yazılmaz. Dosyada olmayan booking’lere dokunulmaz.</p>
+  <form id="booking-import-form" data-url="{{ url_for('booking_import') }}">
+   <div class="import-line"><a class="btn btn-outline btn-sm" href="{{ url_for('booking_import_template') }}"><i class="fas fa-download" aria-hidden="true"></i> Şablonu indir</a>
+    <input type="file" name="file" accept=".xlsx,.csv" required aria-label="Doldurulmuş Excel veya CSV dosyası"></div>
+   <fieldset class="import-choice"><legend>Nereye yüklensin?</legend>
+    <label><input type="radio" name="target" value="scenario" checked> Yeni bir senaryoya <small>Deneme için: gerçek plan değişmez, beğenirsen uygularsın.</small></label>
+    <label><input type="radio" name="target" value="plan"> Doğrudan plana <small>Hemen ardından 60 saniye içinde geri alabilirsin.</small></label></fieldset>
+   <fieldset class="import-choice"><legend>O haftada booking zaten varsa</legend>
+    <label><input type="radio" name="existing" value="keep" checked> Olduğu gibi kalsın</label>
+    <label><input type="radio" name="existing" value="overwrite"> Dosyadakiyle değişsin</label></fieldset>
+   <div class="month-actions"><button class="btn btn-primary btn-sm" type="submit">Kontrol et</button><span role="status"></span></div>
+  </form>
+  <div id="booking-import-result" class="import-result" hidden aria-live="polite"></div>
+ </div></div></div>

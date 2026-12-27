@@ -100,7 +100,9 @@ Uygulama Python (Flask) ile yazılmış bir web uygulamasıdır. Bir sayfa açı
 | `pages/requests.py` | Talep açma, onaylama ve reddetme |
 | `pages/history.py` | Booking değişiklik geçmişi |
 | `pages/records.py` | Kişi ve engagement sayfaları, listeleri ve düzenlemesi |
-| `pages/csv_import.py` | CSV ile toplu yükleme |
+| `pages/record_import.py` | Excel ile kişi ve engagement yükleme |
+| `pages/spreadsheets.py` | Yüklenen dosyaları okuma ve Excel şablonlarını hazırlama |
+| `pages/booking_import.py` | Excel'den booking yükleme: şablon, kontrol, plana veya senaryoya yazma |
 | `pages/settings.py` | Ayarlar: hesaplar, üniteler, unvanlar, tatiller, çalışma saatleri |
 | `pages/layout.py` | Bütün şablonların kullandığı ortak bilgiler |
 | `pages/shared.py` | Sayfaların ortak küçük fonksiyonları |
@@ -132,7 +134,7 @@ Adı `_` ile başlayanlar tek başına açılmaz, başka sayfaların içine yerl
 | `scenario.html` | Bir senaryonun farkları ve plana uygulama |
 | `manage_people.html` | Kişi yönetimi |
 | `manage_engagements.html` | Engagement yönetimi |
-| `bulk_import_errors.html` | CSV yükleme hataları |
+| `bulk_import_errors.html` | Toplu yükleme hataları |
 | `admin_settings.html` | Ayarlar |
 
 ### Parçalar
@@ -140,9 +142,10 @@ Adı `_` ile başlayanlar tek başına açılmaz, başka sayfaların içine yerl
 | Dosya | Nerede, ne için |
 |---|---|
 | `_assign_button.html` | Engagement'a kişi ekleme düğmesi |
+| `_booking_import.html` | Ayarlar: Excel'den booking yükleme |
 | `_booking_start.html` | "Booking başlat" penceresi |
 | `_booking_type_switches.html` | Final, Ghost ve Stok görünürlük anahtarları |
-| `_bulk_import.html` | CSV yükleme formu |
+| `_bulk_import.html` | Kişi ve engagement yükleme formu |
 | `_capacity_key.html` | Hücre renklerinin açıklaması |
 | `_engagement_filters.html` | Engagement tablosu filtreleri |
 | `_engagement_plan_settings.html` | Engagement Planı'nın görünüm ayarları |
@@ -219,6 +222,7 @@ Adı `_` ile başlayanlar tek başına açılmaz, başka sayfaların içine yerl
 | `scenarios.js` | Senaryo oluşturma, silme ve uygulama |
 | `warnings.js` | Uyarılar: çözüm önerme ve taşıma |
 | `features.js` | Ayarlar: özellikler ve yetkinlikler |
+| `booking_import.js` | Ayarlar: Excel'den booking yükleme |
 | `holidays.js` | Ayarlar: resmi tatiller |
 | `monthly_work.js` | Ayarlar: aylık çalışma saatleri |
 | `settings_page.js` | Ayarlar: ay kartları, kaydetme ve sayfanın bulunduğun yerde kalması |
@@ -249,11 +253,12 @@ Testler gerçek veritabanına dokunmaz. Çalıştırma README'de anlatılır.
 |---|---|
 | `test_actions.py` | Toplu işlemler, silme, sıralama ve rollerin ünite sınırları |
 | `test_advice.py` | Yetkinlik, kişi önerisi, uyarılar, dengeleme, senaryo, taslak, arz ve talep, rapor |
+| `test_booking_import.py` | Excel'den booking yükleme |
 | `test_capacity.py` | Tatil, izin ve kişisel kapasite |
 | `test_hub.py` | Gruplar, üyelik ve grup kurulumu |
 | `test_hub_tasks.py` | Görevler, saatler ve notlar |
 | `test_hub_team.py` | Ekip Tablosu ve görev geçmişi |
-| `test_records.py` | Kişi ve engagement alanları, CSV yükleme, eski veritabanını güncelleme |
+| `test_records.py` | Kişi ve engagement alanları, Excel ve CSV yükleme, eski veritabanını güncelleme |
 | `test_release.py` | Plan sayfaları, ölçekler, kopyalama, taşıma, bölme ve geri alma |
 | `test_requests.py` | Talep açma, onay, red ve roller |
 | `test_security.py` | Yetkisiz erişim, şifreler, oturum anahtarı, yedek ve sürüm işaretleri |

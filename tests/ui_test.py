@@ -401,6 +401,47 @@ def ayarlar_sayfasi_yerinde_kalir():
 
 
 @check
+def excelden_booking_yuklenir():
+    from openpyxl import Workbook
+
+    def file(*rows):
+        book = Workbook()
+        book.active.append(['Person', 'Engagement', 'Start', 'End', 'Weekly Hours'])
+        for r in rows:
+            book.active.append(r)
+        path = os.path.join(folder, f'yukle{len(rows)}.xlsx')
+        book.save(path)
+        return path
+
+    last = W[6] + timedelta(days=4)
+    go('/admin/settings', '#booking-import-form')
+    with page.expect_download() as got:
+        page.click('#booking-import a')
+    assert got.value.suggested_filename == 'booking-sablonu.xlsx'
+    choose = lambda path: page.set_input_files('#booking-import-form [type=file]', path)
+    result = page.locator('#booking-import-result')
+    choose(file(['Ada Er', 'Vergi', W[5], last, 24], ['Ada Err', 'Vergi', W[5], last, 24]))
+    page.click('#booking-import-form [type=submit]')
+    result.get_by_text('şunu mu demek istedin: Ada Er?').wait_for()
+    errors[:] = [e for e in errors if '400' not in e]
+    choose(file(['Ada Er', 'Vergi', W[5], last, 24]))
+    assert not result.is_visible(), 'dosya değişince eski sonuç kalkmalı'
+    page.click('#booking-import-form [type=submit]')
+    result.get_by_role('button', name='Senaryo oluştur').click()
+    page.wait_for_url('**/scenarios/*')
+    assert page.locator('.scenario-diff tbody tr').count() == 2 and hours(1, 2, 5) is None
+    go('/admin/settings', '#booking-import-form')
+    choose(os.path.join(folder, 'yukle1.xlsx'))
+    page.check('#booking-import-form [value=plan]')
+    page.click('#booking-import-form [type=submit]')
+    result.get_by_role('button', name='Plana yaz').click()
+    dialog().get_by_role('button', name='Plana yaz').click()
+    until(lambda: hours(1, 2, 5) == (24, []) and hours(1, 2, 6) == (24, []), 'plana yazılmadı')
+    page.locator('.toast').get_by_role('button', name='Geri al').click()
+    until(lambda: hours(1, 2, 5) is None, 'geri alınmadı')
+
+
+@check
 def sifre_degistirilir():
     go('/merge')
     page.locator('[aria-controls="personal-settings-popup"]').first.click()

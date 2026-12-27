@@ -204,7 +204,7 @@ book = c.post(
         sections=[dict(title='', rows=[[[0, 1, 1, 'x', True, '']]])],
     ),
 )
-from openpyxl import load_workbook
+from openpyxl import Workbook, load_workbook
 
 sheet = load_workbook(io.BytesIO(book.data))['Booking verisi']
 assert sheet.max_row == 3 and sheet['F2'].value == 'FS | TR'
@@ -276,10 +276,16 @@ def load(kind, rows, status=303):
 
 
 fresh()
-head = c.get('/admin/bulk-import/people/template').data.decode('utf-8-sig').strip()
+template = lambda kind: load_workbook(io.BytesIO(c.get(f'/admin/bulk-import/{kind}/template').data))
+sheet = template('people')
+head = ';'.join(cell.value for cell in sheet['Kişiler'][1])
+assert {'Partner', 'Manager'} <= {r[0].value for r in sheet['Unvanlar'].iter_rows(min_row=2)}
+assert [str(v.sqref) for v in sheet['Kişiler'].data_validations.dataValidation] == ['D2:D2000', 'H2:H2000']
 assert head == 'Name;Mail;Guid;Title;Title Short;Title 2;City;Unit'
 fresh()
-ehead = c.get('/admin/bulk-import/engagements/template').data.decode('utf-8-sig').strip()
+sheet = template('engagements')
+ehead = ';'.join(cell.value for cell in sheet['Engagementlar'][1])
+assert [str(v.sqref) for v in sheet['Engagementlar'].data_validations.dataValidation][1] == 'I2:I2000'
 assert (
     ehead
     == 'Engagement Name;Client Name;Engagement Leader;Engagement Leader 2;Engagement Manager;Engagement Manager 2;iPower Code;Unit;Status'
@@ -352,6 +358,48 @@ for part in (
 ):
     assert part in out, (part, out[:900])
 assert 'Eski' in load('engagements', 'name;unit;client;status\nEski;FS;C;Active\n')
+
+
+def load_excel(kind, *rows, status=303, filename='a.xlsx', book=None, sheet=None):
+    book = book or Workbook()
+    for row in rows:
+        (book[sheet] if sheet else book.active).append(row)
+    out = io.BytesIO()
+    book.save(out)
+    token = doc('/manage/' + kind).select_one('.bulk-import [name=csrf_token]')['value']
+    fresh()
+    r = c.post('/admin/bulk-import/' + kind, data=dict(csrf_token=token, file=(io.BytesIO(out.getvalue()), filename)))
+    assert r.status_code == status, r.status_code
+    db.session.expire_all()
+    return (doc('/manage/' + kind) if status == 303 else BeautifulSoup(r.data, 'html.parser')).get_text(' ', strip=True)
+
+
+# The template itself, filled in; Excel keeps codes as numbers and leaves out empty cells at the end.
+filled = load_excel(
+    'people', ['Excel Kişi', 'excel@x.com', 771234, 'Manager', None, None, None, 'FS | TR'], book=template('people')
+)
+assert '1 kişi eklendi' in filled, filled[:400]
+made = Person.query.filter_by(name='Excel Kişi').one()
+assert (made.guid, made.title, sorted(made.get_departments())) == ('771234', 'Manager', ['FS', 'TR'])
+assert '1 kayıt güncellendi' in load_excel(
+    'people', ['Guid', 'Name', 'City'], [771234.0, 'Excel Kişi', 'Bursa'], [None]
+)
+assert db.session.get(Person, made.id).city == 'Bursa' and '1 kayıt zaten aynıydı' in load_excel(
+    'people', ['Name', 'Guid', 'City'], ['Excel Kişi', '771234']
+)
+assert '1 engagement eklendi' in load_excel(
+    'engagements',
+    ['Excel İşi', 'Müşteri', 'excel@x.com', None, None, None, 55001, 'FS'],
+    book=template('engagements'),
+)
+job = Engagement.query.filter_by(name='Excel İşi').one()
+assert (job.ipower_code, job.leader.name, job.status) == ('55001', 'Excel Kişi', 'Active')
+count = Person.query.count()
+assert 'Satır 3:' in load_excel('people', ['Name', 'Title'], ['Yeni Biri', 'Manager'], ['Öteki', 'Yok'], status=400)
+assert Person.query.count() == count and 'satır bulunamadı' in load_excel('people', book=template('people'))
+assert 'Excel (.xlsx) veya CSV' in load_excel('people', ['Name'], ['A'], filename='a.xls')
+assert 'sütunu tanınmadı' in load_excel('people', ['Name', 'Maaş'], ['A', 1])
+print('PASS: people and engagements load from the Excel templates, with numbers as codes and lists to choose from.')
 print('PASS: CSV upload adds and updates people and engagements; one bad row leaves everything unchanged.')
 
 add = lambda name, mail: User(

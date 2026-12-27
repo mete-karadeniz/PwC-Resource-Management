@@ -1,12 +1,10 @@
-"""Adding and updating many people or engagements from a CSV file."""
+"""Adding and updating many people or engagements from an Excel or CSV file."""
 
-import csv
-import io
 from secrets import compare_digest
 
-from flask import Response, abort, flash, redirect, render_template, request, session, url_for
+from flask import abort, flash, redirect, render_template, request, session, url_for
 
-from access import get_active_titles, get_active_units, ws_id
+from access import get_active_titles, get_active_units, turkish_sort_key, ws_id
 from bookings import admin_required, lock_booking_writes
 from core import app
 from database import db
@@ -14,12 +12,14 @@ from features import all_skills, set_skills
 from models import ENGAGEMENT_ROLES, Engagement, Person
 from pages.records import ENGAGEMENT_STATUSES, PERSON_TEXT
 from pages.shared import clean_text, get_unit_label, import_key
+from pages.spreadsheets import FILE_LIMIT, ROW_LIMIT, cell_text, file_rows, template
 
 
-# CSV headings per record type. Order, case, spaces and underscores in the file do not matter.
+# Headings per record type. Order, case, spaces and underscores in the file do not matter.
 IMPORT_SPECS = {
     'people': dict(
         endpoint='manage_people',
+        sheet='Kişiler',
         label='kişi',
         columns={
             'name': 'Name',
@@ -35,6 +35,7 @@ IMPORT_SPECS = {
     ),
     'engagements': dict(
         endpoint='manage_engagements',
+        sheet='Engagementlar',
         label='engagement',
         columns={
             'name': 'Engagement Name',
@@ -51,71 +52,105 @@ IMPORT_SPECS = {
 IMPORT_ALIASES = {'name': 'name', 'client': 'client', 'email': 'email', 'e-mail': 'email', 'units': 'units'}
 
 
-IMPORT_LIMIT = 4 * 1024 * 1024
-
-
-IMPORT_ROWS = 10000
+def names_of(records):
+    return [(record.name,) for record in records]
 
 
 @app.get('/admin/bulk-import/<kind>/template')
 @admin_required
 def bulk_import_template(kind):
+    """An Excel file with the columns, and with the titles, units and people to choose from."""
     spec = IMPORT_SPECS.get(kind)
     if not spec:
         abort(404)
-    output = io.StringIO(newline='')
-    csv.writer(output, delimiter=';').writerow(
-        [label for key, label in spec['columns'].items() if key != 'skills' or all_skills()]
-    )
-    return Response(
-        output.getvalue().encode('utf-8-sig'),
-        content_type='text/csv; charset=utf-8',
-        headers={'Content-Disposition': f'attachment; filename="{kind}-template.csv"', 'Cache-Control': 'no-store'},
+    labels = [label for key, label in spec['columns'].items() if key != 'skills' or all_skills()]
+    units = [(u.short_name, u.long_name) for u in get_active_units()]
+    unit_list = ('Unitler', [('Unit', 16), ('Uzun adı', 40)], units, ['Unit'])
+    several = ' | '.join(short for short, _ in units[:2]) or 'FS | TR'
+    if kind == 'people':
+        titles = ('Unvanlar', [('Title', 28)], names_of(get_active_titles()), ['Title'])
+        skills = [('Yetkinlikler', [('Skills', 32)], names_of(all_skills()), ['Skills'])] if all_skills() else []
+        return template(
+            'kisi-sablonu',
+            spec['sheet'],
+            [(label, 30 if label in ('Name', 'Mail') else 18) for label in labels],
+            [titles, unit_list, *skills],
+            [
+                ('Name', 'Zorunlu.'),
+                ('Title', 'Yeni kişide zorunlu. Listeden seç; Ayarlar’daki aktif unvanlardan biri olmalı.'),
+                ('Unit', f'Listeden seç. Birden fazla unit: {several}'),
+                *([('Skills', 'Listeden seç. Birden fazlasının arasına | koy.')] if skills else []),
+                ('Kayıt varsa', 'Önce Guid, sonra Mail, yoksa ad ve title ile bulunur ve güncellenir.'),
+                ('Boş hücre', 'Kayıtlı bilgiyi silmez.'),
+            ],
+            {'Guid': '@'},
+        )
+    staff = sorted(Person.query.filter_by(workspace_id=ws_id(), is_active=True), key=lambda p: turkish_sort_key(p.name))
+    return template(
+        'engagement-sablonu',
+        spec['sheet'],
+        [(label, 38 if label == 'Engagement Name' else 26) for label in labels],
+        [
+            unit_list,
+            ('Durumlar', [('Status', 16)], [(status,) for status in ENGAGEMENT_STATUSES], ['Status']),
+            (
+                'Kişiler',
+                [('Person', 32), ('Mail', 34), ('Guid', 20), ('Title', 24)],
+                [(p.name, p.email, p.guid, p.title) for p in staff],
+                list(ENGAGEMENT_ROLES.values()),
+            ),
+        ],
+        [
+            ('Engagement Name', 'Zorunlu.'),
+            ('Leader, Manager', 'Ad, mail veya Guid. Kişi listede olmalı; aynı adda iki kişi varsa mail yaz.'),
+            ('Unit', f'Yeni işte zorunlu. Birden fazla unit: {several}'),
+            ('Status', 'Active, Pipeline veya Completed. Yeni işte boşsa Active.'),
+            ('Kayıt varsa', 'Önce iPower Code, yoksa ad ve müşteri ile bulunur ve güncellenir.'),
+            ('Boş hücre', 'Kayıtlı bilgiyi silmez.'),
+        ],
+        {'iPower Code': '@'},
     )
 
 
-def parse_reference_csv(content, columns):
-    if not content or len(content) > IMPORT_LIMIT:
-        raise ValueError('Boş olmayan, en fazla 4 MB boyutunda bir CSV seçin.')
-    text = content.decode('utf-8-sig')
-    if '\x00' in text:
-        raise ValueError('Geçersiz CSV dosyası.')
-    first = next((line for line in text.splitlines() if line.strip()), '')
-    separator = ';' if first.count(';') >= first.count(',') else ','
-    reader = csv.reader(io.StringIO(text, newline=''), delimiter=separator, strict=True)
-    header = next((row for row in reader if any(cell.strip() for cell in row)), [])
+def read_records(content, filename, spec):
+    """[(line number, {column: text})] of an uploaded Excel or CSV file."""
+    columns, keys, rows = spec['columns'], None, []
     plain = lambda value: import_key(value).replace(' ', '').replace('_', '')
     known = {plain(label): key for key, label in columns.items()} | {
         alias: key for alias, key in IMPORT_ALIASES.items() if key in columns
     }
-    while header and not header[-1].strip():
-        header.pop()
-    keys = [known.get(plain(cell)) for cell in header]
-    if None in keys:
-        raise ValueError(
-            f'"{header[keys.index(None)].strip()}" sütunu tanınmadı. Kullanılabilecek sütunlar: '
-            + ', '.join(columns.values())
-        )
-    if len(set(keys)) != len(keys):
-        raise ValueError('Aynı sütun iki kez yazılmış.')
-    if 'name' not in keys:
-        raise ValueError(f'"{columns["name"]}" sütunu zorunlu.')
-    rows = []
-    for row in reader:
-        if not any(cell.strip() for cell in row):
+    for number, cells in file_rows(content, filename, spec['sheet']):
+        row = [cell_text(cell) for cell in cells]
+        if not any(row):
             continue
-        if len(rows) >= IMPORT_ROWS:
-            raise ValueError(f'Bir dosyada en fazla {IMPORT_ROWS:,} kayıt yüklenebilir.'.replace(',', '.'))
-        if any(cell.strip() for cell in row[len(keys) :]) or len(row) < len(keys):
-            raise ValueError(f'Satır {reader.line_num}: sütun sayısı başlıkla eşleşmiyor.')
-        rows.append((reader.line_num, {key: ' '.join(cell.split()) for key, cell in zip(keys, row)}))
+        if keys is None:
+            while not row[-1]:
+                row.pop()
+            keys = [known.get(plain(cell)) for cell in row]
+            if None in keys:
+                raise ValueError(
+                    f'"{row[keys.index(None)]}" sütunu tanınmadı. Kullanılabilecek sütunlar: '
+                    + ', '.join(columns.values())
+                )
+            if len(set(keys)) != len(keys):
+                raise ValueError('Aynı sütun iki kez yazılmış.')
+            if 'name' not in keys:
+                raise ValueError(f'"{columns["name"]}" sütunu zorunlu.')
+            continue
+        if len(rows) >= ROW_LIMIT:
+            raise ValueError(f'Bir dosyada en fazla {ROW_LIMIT:,} kayıt yüklenebilir.'.replace(',', '.'))
+        if filename.lower().endswith('.xlsx'):
+            row += [''] * (len(keys) - len(row))  # Excel leaves out empty cells at the end.
+        if any(row[len(keys) :]) or len(row) < len(keys):
+            raise ValueError(f'Satır {number}: sütun sayısı başlıkla eşleşmiyor.')
+        rows.append((number, dict(zip(keys, row))))
     if not rows:
-        raise ValueError('Şablonda yüklenecek veri satırı bulunamadı.')
+        raise ValueError('Dosyada yüklenecek satır bulunamadı.')
     return rows
 
 
 class ImportMatcher:
-    """Finds the saved record of a CSV row by its identifiers, then by name. Works on memory only."""
+    """Finds the saved record of a row by its identifiers, then by name. Works on memory only."""
 
     def __init__(self, records, identifiers):
         self.identifiers, self.names, self.index, self.used = identifiers, {}, {key: {} for key in identifiers}, set()
@@ -177,7 +212,7 @@ def bulk_import(kind):
     if not spec:
         abort(404)
     target = url_for(spec['endpoint'])
-    if request.content_length is not None and request.content_length > IMPORT_LIMIT + 65536:
+    if request.content_length is not None and request.content_length > FILE_LIMIT + 65536:
         flash('Dosya en fazla 4 MB olmalı.', 'error')
         return redirect(target, code=303)
     submitted = request.form.get('csrf_token', '')
@@ -185,16 +220,13 @@ def bulk_import(kind):
     if not expected or not compare_digest(submitted.encode('utf-8'), expected.encode('utf-8')):
         abort(403)
     upload = request.files.get('file')
-    if not upload or not upload.filename.lower().endswith('.csv'):
-        flash('Excel dosyanızı CSV UTF-8 olarak kaydedip yükleyin.', 'error')
+    if not upload or not upload.filename:
+        flash('Önce doldurduğun Excel dosyasını seç.', 'error')
         return redirect(target, code=303)
     try:
-        rows = parse_reference_csv(upload.stream.read(IMPORT_LIMIT + 1), spec['columns'])
-    except UnicodeDecodeError:
-        flash('Dosyayı CSV UTF-8 biçiminde kaydedip tekrar yükleyin.', 'error')
-        return redirect(target, code=303)
-    except (csv.Error, ValueError) as exc:
-        flash(f'CSV okunamadı: {exc}', 'error')
+        rows = read_records(upload.stream.read(FILE_LIMIT + 1), upload.filename, spec)
+    except ValueError as exc:
+        flash(f'Dosya okunamadı: {exc}', 'error')
         return redirect(target, code=303)
     lock_booking_writes()
     wid, people = ws_id(), kind == 'people'
