@@ -22,7 +22,9 @@ class Workspace(db.Model):
     persons = db.relationship('Person', backref='workspace', lazy=True, cascade='all, delete-orphan')
     engagements = db.relationship('Engagement', backref='workspace', lazy=True, cascade='all, delete-orphan')
     settings = db.relationship('AppSettings', backref='workspace', lazy=True, cascade='all, delete-orphan')
-    monthly_capacities = db.relationship('MonthlyCapacity', backref='workspace', lazy=True, cascade='all, delete-orphan')
+    monthly_capacities = db.relationship(
+        'MonthlyCapacity', backref='workspace', lazy=True, cascade='all, delete-orphan'
+    )
 
     @staticmethod
     def generate_code():
@@ -40,9 +42,7 @@ class AppSettings(db.Model):
     key = db.Column(db.String(100), nullable=False)
     value = db.Column(db.String(500), nullable=False)
 
-    __table_args__ = (
-        db.UniqueConstraint('workspace_id', 'key', name='unique_ws_setting'),
-    )
+    __table_args__ = (db.UniqueConstraint('workspace_id', 'key', name='unique_ws_setting'),)
 
     @staticmethod
     def get(workspace_id, key, default=''):
@@ -68,13 +68,12 @@ class MonthlyCapacity(db.Model):
     month = db.Column(db.Integer, nullable=False)
     hours = db.Column(db.Float, nullable=False, default=160)
 
-    __table_args__ = (
-        db.UniqueConstraint('workspace_id', 'year', 'month', name='unique_ws_month_cap'),
-    )
+    __table_args__ = (db.UniqueConstraint('workspace_id', 'year', 'month', name='unique_ws_month_cap'),)
 
 
 class Holiday(db.Model):
     """A public holiday; is_half is a half working day."""
+
     __tablename__ = 'holidays'
     workspace_id = db.Column(db.Integer, db.ForeignKey('workspaces.id'), primary_key=True)
     day = db.Column(db.Date, primary_key=True)
@@ -84,6 +83,7 @@ class Holiday(db.Model):
 
 class PersonLeave(db.Model):
     """One day of approved leave. The kind of leave is private and is not kept; hours is empty for a whole day."""
+
     __tablename__ = 'person_leave'
     person_id = db.Column(db.Integer, db.ForeignKey('persons.id'), primary_key=True)
     day = db.Column(db.Date, primary_key=True, index=True)
@@ -109,9 +109,7 @@ class User(UserMixin, db.Model):
 
     person = db.relationship('Person', foreign_keys=[person_id])
 
-    __table_args__ = (
-        db.Index('unique_user_person', 'person_id', unique=True),
-    )
+    __table_args__ = (db.Index('unique_user_person', 'person_id', unique=True),)
 
     def get_id(self):
         return f'{self.id}.{session_mark(self)}'
@@ -129,7 +127,8 @@ class User(UserMixin, db.Model):
         return self.current_role in ('admin', 'resourcer')
 
     def has_limited_view(self):
-        # Everyone but admins sees a part of the plan; visible_work() and visible_units() in access.py say which. Managers see their whole group.
+        # Everyone but admins sees a part of the plan; visible_work() and visible_units() in access.py say which.
+        # Managers see their whole group.
         return self.current_role != ('resourcer' if space_role() else 'admin')
 
     def can_request(self):
@@ -148,9 +147,7 @@ class Unit(db.Model):
     is_active = db.Column(db.Boolean, default=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
-    __table_args__ = (
-        db.UniqueConstraint('workspace_id', 'short_name', name='unique_ws_unit'),
-    )
+    __table_args__ = (db.UniqueConstraint('workspace_id', 'short_name', name='unique_ws_unit'),)
 
 
 class Title(db.Model):
@@ -162,9 +159,7 @@ class Title(db.Model):
     is_active = db.Column(db.Boolean, default=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
-    __table_args__ = (
-        db.UniqueConstraint('workspace_id', 'name', name='unique_ws_title'),
-    )
+    __table_args__ = (db.UniqueConstraint('workspace_id', 'name', name='unique_ws_title'),)
 
 
 class Person(db.Model):
@@ -178,7 +173,9 @@ class Person(db.Model):
     title_short = db.Column(db.String(50), nullable=True)
     title_2 = db.Column(db.String(100), nullable=True)
     city = db.Column(db.String(100), nullable=True)
-    own_limits = db.Column(db.String(200), nullable=True)  # Weekly hours per month as a JSON list of 12; null months follow the system.
+    own_limits = db.Column(
+        db.String(200), nullable=True
+    )  # Weekly hours per month as a JSON list of 12; null months follow the system.
     is_active = db.Column(db.Boolean, default=True, nullable=False)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
@@ -209,6 +206,7 @@ def next_position(model, workspace):
 
 class Skill(db.Model):
     """Something a person can do, such as "IFRS 16" or "Almanca". The list is written in the settings."""
+
     __tablename__ = 'skills'
     id = db.Column(db.Integer, primary_key=True)
     workspace_id = db.Column(db.Integer, db.ForeignKey('workspaces.id'), nullable=False, index=True)
@@ -230,14 +228,16 @@ class PersonDepartment(db.Model):
     person_id = db.Column(db.Integer, db.ForeignKey('persons.id'), nullable=False)
     department = db.Column(db.String(50), nullable=False)
 
-    __table_args__ = (
-        db.UniqueConstraint('person_id', 'department', name='unique_person_dept'),
-    )
+    __table_args__ = (db.UniqueConstraint('person_id', 'department', name='unique_person_dept'),)
 
 
 # Engagement column -> name shown in forms and used as the CSV heading.
-ENGAGEMENT_ROLES = {'leader_id': 'Engagement Leader', 'leader2_id': 'Engagement Leader 2',
-                    'manager_id': 'Engagement Manager', 'manager2_id': 'Engagement Manager 2'}
+ENGAGEMENT_ROLES = {
+    'leader_id': 'Engagement Leader',
+    'leader2_id': 'Engagement Leader 2',
+    'manager_id': 'Engagement Manager',
+    'manager2_id': 'Engagement Manager 2',
+}
 
 
 class EngagementUnit(db.Model):
@@ -247,9 +247,7 @@ class EngagementUnit(db.Model):
     unit = db.Column(db.String(50), nullable=False)
     position = db.Column(db.Integer, default=0, nullable=False)
 
-    __table_args__ = (
-        db.UniqueConstraint('engagement_id', 'unit', name='unique_engagement_unit'),
-    )
+    __table_args__ = (db.UniqueConstraint('engagement_id', 'unit', name='unique_engagement_unit'),)
 
 
 class Engagement(db.Model):
@@ -271,7 +269,9 @@ class Engagement(db.Model):
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
     bookings = db.relationship('Booking', backref='engagement', lazy=True, cascade='all, delete-orphan')
-    units = db.relationship('EngagementUnit', lazy=True, cascade='all, delete-orphan', order_by='EngagementUnit.position')
+    units = db.relationship(
+        'EngagementUnit', lazy=True, cascade='all, delete-orphan', order_by='EngagementUnit.position'
+    )
 
     leader = db.relationship('Person', foreign_keys=[leader_id])
     leader2 = db.relationship('Person', foreign_keys=[leader2_id])
@@ -288,7 +288,9 @@ class Engagement(db.Model):
         return [u.unit for u in self.units] if subs is None else subs['engagements'].get(self.id, [])
 
     def get_roles(self):
-        return [(column, label, getattr(self, column.removesuffix('_id'))) for column, label in ENGAGEMENT_ROLES.items()]
+        return [
+            (column, label, getattr(self, column.removesuffix('_id'))) for column, label in ENGAGEMENT_ROLES.items()
+        ]
 
     @property
     def unit_text(self):
@@ -332,6 +334,7 @@ class Booking(db.Model):
         db.Index('ix_bookings_week', 'week_start'),
     )
 
+
 class DailyAllocation(db.Model):
     __tablename__ = 'daily_allocations'
     booking_id = db.Column(db.Integer, db.ForeignKey('bookings.id'), primary_key=True)
@@ -356,6 +359,7 @@ class StaffingDemand(db.Model):
 
     kind: new (a named person, or a title and headcount), hours, release or swap.
     """
+
     __tablename__ = 'staffing_demands'
     id = db.Column(db.Integer, primary_key=True)
     space_id = space_column()
@@ -398,6 +402,7 @@ class StaffingDemand(db.Model):
 
 class Scenario(db.Model):
     """A copy of the plan to try things in. Its bookings and history carry the number -id as their space."""
+
     __tablename__ = 'scenarios'
     id = db.Column(db.Integer, primary_key=True)
     workspace_id = db.Column(db.Integer, db.ForeignKey('workspaces.id'), nullable=False, index=True)
@@ -410,7 +415,9 @@ class Scenario(db.Model):
 
 
 class ScenarioDemand(db.Model):
-    """What a draft did with a waiting request: one row per person who got it, and one without a person for the places left open."""
+    """What a draft did with a waiting request: one row per person who got it, and one without a person for the places
+    left open."""
+
     __tablename__ = 'scenario_demands'
     id = db.Column(db.Integer, primary_key=True)
     scenario_id = db.Column(db.Integer, db.ForeignKey('scenarios.id'), nullable=False, index=True)
@@ -442,6 +449,7 @@ class DemandAssignment(db.Model):
 
 class BookingAudit(db.Model):
     """Permanent history. Names are copied so entries survive deleted people, engagements and users."""
+
     __tablename__ = 'booking_audit'
     id = db.Column(db.Integer, primary_key=True)
     space_id = space_column()
@@ -470,7 +478,8 @@ class BookingAudit(db.Model):
 
 # How a group works: tasks under its engagements, or the pages of the plan on the group's own bookings.
 HUB_KINDS = {'tasks': 'Görevli', 'plan': 'Planlamaya benzer'}
-# Optional parts, switched on or off per group. Every task has an engagement, a name, a status, a preparer, budget time, a start and an end.
+# Optional parts, switched on or off per group. Every task has an engagement, a name, a status, a preparer, budget time,
+# a start and an end.
 HUB_FIELDS = {'actual': 'Actual time', 'reviewer': 'Reviewer', 'priority': 'Öncelik', 'tags': 'Etiketler'}
 # Where the hours of a task's preparer and reviewer are shown in the task table.
 HUB_LAYOUTS = {'rows': 'Kişi başına satır', 'split': 'Bölünmüş hücre', 'detail': 'Açılır detay'}
@@ -478,7 +487,8 @@ HUB_LAYOUTS = {'rows': 'Kişi başına satır', 'split': 'Bölünmüş hücre', 
 HUB_OUTCOMES = {'done': 'Bitti', 'cancelled': 'İptal'}
 
 
-# What a member may be chosen for. Managers set up the group; the rest says who can plan an engagement, prepare or review a task.
+# What a member may be chosen for. Managers set up the group; the rest says who can plan an engagement, prepare or
+# review a task.
 HUB_MEMBER_ROLES = {'manager': 'Yönetici', 'planner': 'Planner', 'reviewer': 'Reviewer', 'preparer': 'Preparer'}
 
 
@@ -510,7 +520,13 @@ class HubGroup(db.Model):
 
     def role_options(self):
         # Groups that work like the plan have no tasks to prepare or review.
-        hidden = {'reviewer', 'preparer'} if self.kind != 'tasks' else set() if 'reviewer' in self.get_fields() else {'reviewer'}
+        hidden = (
+            {'reviewer', 'preparer'}
+            if self.kind != 'tasks'
+            else set()
+            if 'reviewer' in self.get_fields()
+            else {'reviewer'}
+        )
         return {key: label for key, label in HUB_MEMBER_ROLES.items() if key not in hidden}
 
     def field_options(self):
@@ -547,7 +563,9 @@ class HubMember(db.Model):
     person = db.relationship('Person')
 
     def get_roles(self):
-        return (['manager'] if self.is_manager else []) + [key for key in HUB_MEMBER_ROLES if key in self.roles.split(',')]
+        return (['manager'] if self.is_manager else []) + [
+            key for key in HUB_MEMBER_ROLES if key in self.roles.split(',')
+        ]
 
     def set_role(self, role, on):
         if role == 'manager':
@@ -594,7 +612,8 @@ class HubSubEngagement(db.Model):
 
 
 class HubMonthHours(db.Model):
-    # Working hours per person in a month, where a group that works like the plan differs from the plan (training, for example).
+    # Working hours per person in a month, where a group that works like the plan differs from the plan (training, for
+    # example).
     __tablename__ = 'hub_month_hours'
     group_id = db.Column(db.Integer, db.ForeignKey('hub_groups.id'), primary_key=True)
     year = db.Column(db.Integer, primary_key=True)
@@ -652,6 +671,7 @@ class HubNote(db.Model):
 
 class HubTaskLog(db.Model):
     """One change of a task. Names are copied, so the line stays readable after the task or the user is gone."""
+
     __tablename__ = 'hub_task_logs'
     id = db.Column(db.Integer, primary_key=True)
     group_id = db.Column(db.Integer, db.ForeignKey('hub_groups.id'), nullable=False, index=True)
@@ -676,7 +696,8 @@ class HubHours(db.Model):
 
 
 class HubWeekHours(db.Model):
-    # Hours written on a week that are not on a day. The week in the table is this plus its days, like a booking and its daily split.
+    # Hours written on a week that are not on a day. The week in the table is this plus its days, like a booking and its
+    # daily split.
     __tablename__ = 'hub_week_hours'
     task_id = db.Column(db.Integer, db.ForeignKey('hub_tasks.id'), primary_key=True)
     role = db.Column(db.String(10), primary_key=True)

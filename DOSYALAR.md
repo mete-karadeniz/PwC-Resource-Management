@@ -4,17 +4,18 @@ Projedeki her dosyanın ne işe yaradığını anlatır. Kurulum ve özellikleri
 
 Uygulama Python (Flask) ile yazılmış bir web uygulamasıdır. Bir sayfa açıldığında kabaca şu olur:
 
-1. **Python dosyası** (kök klasör) isteği alır, yetkiyi kontrol eder ve veriyi veritabanından okur.
+1. **Python dosyası** (`pages/` veya kök klasör) isteği alır, yetkiyi kontrol eder ve veriyi veritabanından okur.
 2. **Şablon** (`templates/`) bu veriden sayfayı oluşturur.
 3. **JavaScript ve CSS** (`static/`) sayfayı tarayıcıda çalıştırır ve biçimlendirir.
 
-**İlk kez bakan biri için sıra:** `models.py` (hangi veriler var) → `access.py` (kim neyi görür) → `bookings.py` (saat yazma kuralları) → `app.py` (sayfalar).
+**İlk kez bakan biri için sıra:** `models.py` (hangi veriler var) → `access.py` (kim neyi görür) → `bookings.py` (saat yazma kuralları) → `pages/` (planın sayfaları).
 
 ## Klasörler
 
 | Klasör | İçinde ne var | GitHub'da |
 |---|---|---|
-| `/` | Python kodu, belgeler ve kurulum listeleri | Evet |
+| `/` | Ortak Python kodu, Hub, belgeler ve kurulum listeleri | Evet |
+| `pages/` | Planın sayfaları, konu konu | Evet |
 | `templates/` | Sayfaların HTML şablonları | Evet |
 | `static/` | JavaScript, CSS, görseller, yazı tipi ve ikonlar | Evet |
 | `tests/` | Otomatik testler | Evet |
@@ -34,6 +35,9 @@ Uygulama Python (Flask) ile yazılmış bir web uygulamasıdır. Bir sayfa açı
 | `DOSYALAR.md` | Bu rehber |
 | `requirements.txt` | Uygulamanın çalışması için gereken Python paketleri |
 | `requirements-dev.txt` | Yalnızca testler için gereken ek paketler |
+| `pyproject.toml` | Python kodunun yazım biçimi (Ruff) |
+| `.prettierrc.json` | JavaScript ve CSS'in yazım biçimi (Prettier) |
+| `.prettierignore` | Prettier'ın dokunmayacağı dosyalar |
 | `.gitignore` | GitHub'a gönderilmeyecek dosyalar (veritabanı, anahtar, paketler) |
 | `sqlite3.dll` | SQLite'ın Windows kütüphanesi. Kodda kullanan bir yer yok |
 
@@ -43,8 +47,11 @@ Uygulama Python (Flask) ile yazılmış bir web uygulamasıdır. Bir sayfa açı
 
 | Dosya | Ne işe yarar |
 |---|---|
-| `app.py` | Uygulamayı başlatır. Giriş, plan sayfaları, talepler, kişi, engagement ve ayar işlemleri, CSV yükleme ve ilk kurulum verisi burada. En büyük dosya |
-| `database.py` | Veritabanı bağlantısının ortak nesnesi. Altındaki yorum satırına alınmış bölüm kullanılmıyor |
+| `app.py` | Başlangıç noktası: bütün parçaları birleştirir ve uygulamayı çalıştırır |
+| `core.py` | Uygulamanın kendisi: ayarlar, oturum ve şablonların ortak biçimleri |
+| `schema.py` | Tabloları oluşturur, eski veritabanına eksikleri ekler, yenisine küçük örnek veri koyar |
+| `commands.py` | Terminal komutları: `backup`, `reset-password`, `import-leave` |
+| `database.py` | Veritabanı bağlantısının ortak nesnesi. |
 | `models.py` | Veritabanı tabloları: kullanıcı, kişi, engagement, booking, talep, senaryo, geçmiş ve Hub kayıtları |
 | `access.py` | Kimin hangi engagement ve üniteyi göreceği, plan haftaları, Türkçe sıralama |
 | `security.py` | Oturum anahtarı, çerez ve güvenlik başlıkları, başka sitelerden gelen istekleri reddetme, şifre kuralları ve yanlış deneme sınırı |
@@ -77,6 +84,26 @@ Uygulama Python (Flask) ile yazılmış bir web uygulamasıdır. Bir sayfa açı
 | `hub_report.py` | Budget / actual raporu |
 | `space.py` | Planlamaya benzer grupların ve senaryoların verisini gerçek plandan ayrı tutar |
 | `space_pages.py` | Planlamaya benzer grupların giriş kontrolü, kurulumu ve Status sütunu |
+
+## `pages/`: planın sayfaları
+
+| Dosya | Ne işe yarar |
+|---|---|
+| `pages/__init__.py` | Klasörü Python paketi yapar |
+| `pages/account.py` | Giriş, çıkış ve yeni hesap |
+| `pages/plan.py` | Engagement Planı, ünite planı, Ekip Planı ve Excel çıktısı |
+| `pages/bookings_api.py` | Saat yazma: hafta, gün, kopyalama, dağıtma, silme ve geri alma |
+| `pages/team_api.py` | İşe kişi ekleme, kişi değiştirme, blok taşıma ve bölme |
+| `pages/booking_checks.py` | Yazmadan önce booking isteğini kontrol etme |
+| `pages/dashboard.py` | Dashboard ve rakamları |
+| `pages/search.py` | Arama, Ctrl+K, Kişi Bul ve sonuçtan atama |
+| `pages/requests.py` | Talep açma, onaylama ve reddetme |
+| `pages/history.py` | Booking değişiklik geçmişi |
+| `pages/records.py` | Kişi ve engagement sayfaları, listeleri ve düzenlemesi |
+| `pages/csv_import.py` | CSV ile toplu yükleme |
+| `pages/settings.py` | Ayarlar: hesaplar, üniteler, unvanlar, tatiller, çalışma saatleri |
+| `pages/layout.py` | Bütün şablonların kullandığı ortak bilgiler |
+| `pages/shared.py` | Sayfaların ortak küçük fonksiyonları |
 
 ## `templates/`: sayfalar
 

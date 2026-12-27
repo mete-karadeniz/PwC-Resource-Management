@@ -1,4 +1,6 @@
-"""Addresses of static files carry a mark of their content. Browsers keep a file for good and still get a new one at once after an update."""
+"""Addresses of static files carry a mark of their content. Browsers keep a file for good and still get a new one at
+once after an update."""
+
 import hashlib
 import os
 import time
@@ -21,10 +23,16 @@ def mark(path):
 
 
 def version(folder):
-    """One mark for all scripts and styles, looked at once every ten seconds. Pages left open notice by it that the app was updated."""
+    """One mark for all scripts and styles, looked at once every ten seconds. Pages left open notice by it that the app
+    was updated."""
     if not _version[1] or time.monotonic() - _version[0] > 10:
-        files = sorted(entry.path for part in ('js', 'css') for entry in os.scandir(os.path.join(folder, part)) if entry.is_file())
-        _version[:] = time.monotonic(), hashlib.sha256(''.join(mark(path) or '' for path in files).encode()).hexdigest()[:10]
+        files = sorted(
+            entry.path for part in ('js', 'css') for entry in os.scandir(os.path.join(folder, part)) if entry.is_file()
+        )
+        _version[:] = (
+            time.monotonic(),
+            hashlib.sha256(''.join(mark(path) or '' for path in files).encode()).hexdigest()[:10],
+        )
     return _version[1]
 
 

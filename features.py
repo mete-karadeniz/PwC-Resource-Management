@@ -1,4 +1,5 @@
 """Parts of the app a workspace can do without. An admin switches them in the settings; everything is on until then."""
+
 import json
 
 from flask import Blueprint, abort, jsonify, request
@@ -6,7 +7,7 @@ from flask import Blueprint, abort, jsonify, request
 from access import ws_id
 from bookings import admin_required
 from database import db
-from models import AppSettings, Person, PersonSkill, Skill, next_position
+from models import AppSettings, PersonSkill, Skill, next_position
 
 FEATURES = {
     'skills': ('Yetkinlikler', 'Kişilere etiket eklenir, Kişi Bul bu etiketlere göre arar.'),
@@ -45,15 +46,22 @@ def save_features():
 
 # ============ SKILLS ============
 
+
 def all_skills():
-    return Skill.query.filter_by(workspace_id=ws_id()).order_by(Skill.sort_order, Skill.name).all() if feature_on('skills') else []
+    return (
+        Skill.query.filter_by(workspace_id=ws_id()).order_by(Skill.sort_order, Skill.name).all()
+        if feature_on('skills')
+        else []
+    )
 
 
 def skill_name(data, current=None):
     name = ' '.join(data['name'].split())
     if not 1 <= len(name) <= 60 or '|' in name:
         raise ValueError('Yetkinlik adı 1–60 karakter olmalı ve | içermemeli.')
-    if any(s.id != current and s.name.casefold() == name.casefold() for s in Skill.query.filter_by(workspace_id=ws_id())):
+    if any(
+        s.id != current and s.name.casefold() == name.casefold() for s in Skill.query.filter_by(workspace_id=ws_id())
+    ):
         raise ValueError('Bu yetkinlik zaten var.')
     return name
 
@@ -92,4 +100,6 @@ def set_skills(person, names):
     if missing := [name for name in names if name.casefold() not in known]:
         raise ValueError(f'"{missing[0]}" Ayarlar’daki yetkinlik listesinde yok.')
     chosen = {known[name.casefold()].id for name in names}
-    person.skills = [row for row in person.skills if row.skill_id in chosen] + [PersonSkill(skill_id=i) for i in chosen - {row.skill_id for row in person.skills}]
+    person.skills = [row for row in person.skills if row.skill_id in chosen] + [
+        PersonSkill(skill_id=i) for i in chosen - {row.skill_id for row in person.skills}
+    ]

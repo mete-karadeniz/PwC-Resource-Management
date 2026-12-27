@@ -1,6 +1,9 @@
-"""A copy of the SQLite database every day, in instance/yedekler. The newest 14 are kept; copies made by hand are never touched.
+"""A copy of the SQLite database every day, in instance/yedekler. The newest 14 are kept; copies made by hand are never
+touched.
 
-Copies are made with SQLite's own backup, which is safe while people work. With another database, backups belong to its server."""
+Copies are made with SQLite's own backup, which is safe while people work. With another database, backups belong to its
+server."""
+
 import os
 import re
 import sqlite3
@@ -14,6 +17,7 @@ _lock = threading.Lock()
 
 def database_file(app):
     from database import db
+
     with app.app_context():
         url = db.engine.url
     return url.database if url.get_backend_name() == 'sqlite' and url.database not in (None, '', ':memory:') else None
@@ -59,7 +63,11 @@ def last_copy(app):
     if path is None:
         return None
     names = daily_copies(path)
-    return (datetime.fromtimestamp(os.path.getmtime(os.path.join(folder_of(path), names[-1]))), len(names)) if names else (None, 0)
+    return (
+        (datetime.fromtimestamp(os.path.getmtime(os.path.join(folder_of(path), names[-1]))), len(names))
+        if names
+        else (None, 0)
+    )
 
 
 def keep_copies(app):
@@ -76,5 +84,6 @@ def keep_copies(app):
                 app.logger.error('Günlük yedek alınamadı: %s', exc)
             if stop.wait(3600):
                 return
+
     threading.Thread(target=run, daemon=True, name='gunluk-yedek').start()
     return stop

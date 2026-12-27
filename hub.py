@@ -1,4 +1,6 @@
-"""Hub: groups of people with their own task settings. Members see their group, its managers set it up, admins see all."""
+"""Hub: groups of people with their own task settings. Members see their group, its managers set it up, admins see
+all."""
+
 import re
 from functools import wraps
 
@@ -7,8 +9,30 @@ from flask_login import current_user, login_required
 
 from access import get_active_units, turkish_sort_key, visible_engagements, ws_id
 from database import db
-from models import (HUB_FIELDS, HUB_KINDS, HUB_LAYOUTS, HUB_OUTCOMES, AppSettings, Booking, BookingAudit, BookingUndo, HubEngagement, HubGroup, HubMember, HubPlanner,
-                    HubStatus, HubSub, HubSubEngagement, HubSubPerson, HubTag, HubTask, HubTaskTag, Person, PersonDepartment, StaffingDemand)
+from models import (
+    HUB_FIELDS,
+    HUB_KINDS,
+    HUB_LAYOUTS,
+    HUB_OUTCOMES,
+    AppSettings,
+    Booking,
+    BookingAudit,
+    BookingUndo,
+    HubEngagement,
+    HubGroup,
+    HubMember,
+    HubPlanner,
+    HubStatus,
+    HubSub,
+    HubSubEngagement,
+    HubSubPerson,
+    HubTag,
+    HubTask,
+    HubTaskTag,
+    Person,
+    PersonDepartment,
+    StaffingDemand,
+)
 from space import group_space, space_id
 
 hub = Blueprint('hub', __name__, url_prefix='/hub')
@@ -19,11 +43,15 @@ LISTS = {'statuses': (HubStatus, 'Durum', 20), 'tags': (HubTag, 'Etiket', 40), '
 def main_url(endpoint, **values):
     """An address outside the open group, such as the Hub or the sign-in page."""
     url, prefix = url_for(endpoint, **values), f'/{"g" if space_id() > 0 else "s"}/{abs(space_id())}'
-    return url[:len(request.script_root) - len(prefix)] + url[len(request.script_root):] if space_id() else url
+    return url[: len(request.script_root) - len(prefix)] + url[len(request.script_root) :] if space_id() else url
 
 
 def group_url(group):
-    return main_url('hub.group_page', gid=group.id) if group.kind == 'tasks' else f"{main_url('index').rstrip('/')}/g/{group.id}/merge"
+    return (
+        main_url('hub.group_page', gid=group.id)
+        if group.kind == 'tasks'
+        else f"{main_url('index').rstrip('/')}/g/{group.id}/merge"
+    )
 
 
 def delete_space_rows(only, **where):
@@ -37,14 +65,18 @@ def forget_hub_links(person=None, engagement=None):
     # Called before a person or an engagement is deleted from the plan.
     groups = lambda column: column != 0
     if person is not None:
-        for row in Booking.query.execution_options(every_space=True).filter(groups(Booking.space_id), Booking.person_id == person.id):
+        for row in Booking.query.execution_options(every_space=True).filter(
+            groups(Booking.space_id), Booking.person_id == person.id
+        ):
             db.session.delete(row)
         for column in (StaffingDemand.person_id, StaffingDemand.new_person_id):
             StaffingDemand.query.filter(column == person.id).update({column: None}, synchronize_session=False)
         for model in (HubMember, HubSubPerson, HubPlanner):
             model.query.filter_by(person_id=person.id).delete(synchronize_session=False)
         for column in ('preparer_id', 'reviewer_id'):
-            HubTask.query.filter(getattr(HubTask, column) == person.id).update({column: None}, synchronize_session=False)
+            HubTask.query.filter(getattr(HubTask, column) == person.id).update(
+                {column: None}, synchronize_session=False
+            )
     if engagement is not None:
         delete_space_rows(groups, engagement_id=engagement.id)
         for model in (HubEngagement, HubSubEngagement, HubPlanner):
@@ -54,7 +86,11 @@ def forget_hub_links(person=None, engagement=None):
 
 
 def membership(group):
-    return next((m for m in group.members if m.person_id == current_user.person_id), None) if current_user.person_id else None
+    return (
+        next((m for m in group.members if m.person_id == current_user.person_id), None)
+        if current_user.person_id
+        else None
+    )
 
 
 def can_manage(group):
@@ -79,7 +115,11 @@ def by_name(rows):
 def my_groups():
     if not current_user.person_id:
         return []
-    return by_name(HubGroup.query.join(HubMember).filter(HubGroup.workspace_id == ws_id(), HubMember.person_id == current_user.person_id))
+    return by_name(
+        HubGroup.query.join(HubMember).filter(
+            HubGroup.workspace_id == ws_id(), HubMember.person_id == current_user.person_id
+        )
+    )
 
 
 @hub.app_context_processor
@@ -87,10 +127,17 @@ def hub_menu():
     # The Hub menu is also the menu of a group that works like the plan.
     if request.blueprint != 'hub' and not group_space():
         return dict(in_hub=False)
-    return dict(in_hub=True, my_groups=my_groups() if current_user.is_authenticated else [], hub_kinds=HUB_KINDS, hub_layouts=HUB_LAYOUTS, hub_outcomes=HUB_OUTCOMES)
+    return dict(
+        in_hub=True,
+        my_groups=my_groups() if current_user.is_authenticated else [],
+        hub_kinds=HUB_KINDS,
+        hub_layouts=HUB_LAYOUTS,
+        hub_outcomes=HUB_OUTCOMES,
+    )
 
 
 # ============ PAGES ============
+
 
 def last_side():
     # The cookie names the account too: someone else in the same browser starts on the plan.
@@ -108,7 +155,12 @@ def keep_side(response, side):
 @hub.after_app_request
 def remember_side(response):
     """Every page that opens is the place to come back to, however the person got there."""
-    if request.method == 'GET' and response.status_code == 200 and response.mimetype == 'text/html' and current_user.is_authenticated:
+    if (
+        request.method == 'GET'
+        and response.status_code == 200
+        and response.mimetype == 'text/html'
+        and current_user.is_authenticated
+    ):
         keep_side(response, 'hub' if request.blueprint == 'hub' or group_space() else 'plan')
     return response
 
@@ -126,7 +178,11 @@ def switch_side(side):
 def home():
     mine = my_groups()
     known = {group.id for group in mine}
-    others = [g for g in by_name(HubGroup.query.filter_by(workspace_id=ws_id())) if g.id not in known] if current_user.is_admin() else []
+    others = (
+        [g for g in by_name(HubGroup.query.filter_by(workspace_id=ws_id())) if g.id not in known]
+        if current_user.is_admin()
+        else []
+    )
     return render_template('hub/home.html', others=others)
 
 
@@ -161,18 +217,30 @@ def settings(gid):
 
 
 def setup_context(group):
-    """Everything the setup page shows, as lists: in a group that works like the plan the page is drawn inside the group."""
+    """Everything the setup page shows, as lists: in a group that works like the plan the page is drawn inside the
+    group."""
     manage = can_manage(group)
     members = sorted(group.members, key=lambda m: (not m.is_manager, turkish_sort_key(m.person.name), m.person_id))
     chosen = {link.engagement_id for link in group.engagements}
     options = by_name(visible_engagements()) if manage else []
     linked = by_name(link.engagement for link in group.engagements)
-    steps = [('members', 'Üyeleri ekle', len(group.members) > 1), ('engagements', 'Engagement ekle', bool(group.engagements)),
-             ('engagements', 'Her engagement’a planner ata', bool(group.engagements) and {link.engagement_id for link in group.engagements} <= {p.engagement_id for p in group.planners})]
+    steps = [
+        ('members', 'Üyeleri ekle', len(group.members) > 1),
+        ('engagements', 'Engagement ekle', bool(group.engagements)),
+        (
+            'engagements',
+            'Her engagement’a planner ata',
+            bool(group.engagements)
+            and {link.engagement_id for link in group.engagements} <= {p.engagement_id for p in group.planners},
+        ),
+    ]
     if group.kind == 'plan':
         steps.append(('statuses', 'Status’ları yaz', bool(group.statuses)))
     if group.kind == 'tasks':
-        steps = [('statuses', 'Durumları yaz', bool(group.statuses)), ('statuses', 'Hangi durum “Bitti” demek, seç', any(s.outcome == 'done' for s in group.statuses))] + steps
+        steps = [
+            ('statuses', 'Durumları yaz', bool(group.statuses)),
+            ('statuses', 'Hangi durum “Bitti” demek, seç', any(s.outcome == 'done' for s in group.statuses)),
+        ] + steps
     subs = {'person': {}, 'engagement': {}}
     for sub in group.subs:
         for link in sub.people:
@@ -182,14 +250,27 @@ def setup_context(group):
     planners = {}
     for row in sorted(group.planners, key=lambda row: turkish_sort_key(row.person.name)):
         planners.setdefault(row.engagement_id, []).append(row.person)
-    return dict(unit_label=AppSettings.get(ws_id(), 'unit_label', '') or 'Ünite', subs=subs, planners=planners, group=group, manage=manage, mine=membership(group), members=members, linked=linked, steps=steps,
-                           options=[e for e in options if e.id not in chosen], units=get_active_units() if manage else [])
+    return dict(
+        unit_label=AppSettings.get(ws_id(), 'unit_label', '') or 'Ünite',
+        subs=subs,
+        planners=planners,
+        group=group,
+        manage=manage,
+        mine=membership(group),
+        members=members,
+        linked=linked,
+        steps=steps,
+        options=[e for e in options if e.id not in chosen],
+        units=get_active_units() if manage else [],
+    )
 
 
 # ============ API ============
 
+
 def hub_api(f):
     """Login, JSON errors and one transaction for every change."""
+
     @wraps(f)
     def decorated(*args, **kwargs):
         if not current_user.is_authenticated:
@@ -207,6 +288,7 @@ def hub_api(f):
             db.session.rollback()
             return jsonify(success=False, error=str(exc) if type(exc) is ValueError else 'Geçersiz istek.'), 400
         return jsonify(success=True, **result)
+
     return decorated
 
 
@@ -233,7 +315,11 @@ def group_kind(value):
 
 def set_subs(group, link, column, rid, ids):
     """Puts one person or engagement (rid) in exactly these subhubs of the group."""
-    if not isinstance(ids, list) or any(type(i) is not int for i in ids) or not set(ids) <= {sub.id for sub in group.subs}:
+    if (
+        not isinstance(ids, list)
+        or any(type(i) is not int for i in ids)
+        or not set(ids) <= {sub.id for sub in group.subs}
+    ):
         raise ValueError('Subhub listesi değişmiş. Sayfayı yenile.')
     for sub in group.subs:
         rows = sub.people if link is HubSubPerson else sub.engagements
@@ -261,9 +347,21 @@ def color_code(value):
 def create_group(data):
     if not current_user.person_id:
         raise ValueError('Grup kurmak için hesabın bir kişi kaydına bağlı olmalı.')
-    group = HubGroup(workspace_id=ws_id(), name=short_text(data['name'], 'Grup adı', 80), color=color_code(data['color']), kind=group_kind(data.get('kind', 'tasks')),
-                     description=short_text(data.get('description', ''), 'Açıklama', 300, required=False), created_by=current_user.display_name)
-    group.members.append(HubMember(person_id=current_user.person_id, is_manager=True, roles='planner,preparer' if group.kind == 'tasks' else 'planner'))
+    group = HubGroup(
+        workspace_id=ws_id(),
+        name=short_text(data['name'], 'Grup adı', 80),
+        color=color_code(data['color']),
+        kind=group_kind(data.get('kind', 'tasks')),
+        description=short_text(data.get('description', ''), 'Açıklama', 300, required=False),
+        created_by=current_user.display_name,
+    )
+    group.members.append(
+        HubMember(
+            person_id=current_user.person_id,
+            is_manager=True,
+            roles='planner,preparer' if group.kind == 'tasks' else 'planner',
+        )
+    )
     db.session.add(group)
     db.session.flush()
     return dict(id=group.id, url=url_for('hub.settings', gid=group.id))
@@ -305,7 +403,8 @@ def delete_group(data, gid):
 @hub.post('/api/group/<int:gid>/list/<kind>')
 @hub_api
 def save_list(data, gid, kind):
-    """Replaces the statuses or tags with the list on screen, in its order. Rows keep their id, so renaming keeps their tasks."""
+    """Replaces the statuses or tags with the list on screen, in its order. Rows keep their id, so renaming keeps their
+    tasks."""
     if kind not in LISTS:
         abort(404)
     group, (model, label, limit) = group_or_404(gid, manage=True), LISTS[kind]
@@ -323,7 +422,8 @@ def save_list(data, gid, kind):
 
 
 def read_list(items, current, model, label, limit):
-    """Checks a list of {id, name, color} and returns its rows in order, and the current rows that are no longer in it."""
+    """Checks a list of {id, name, color} and returns its rows in order, and the current rows that are no longer in
+    it."""
     if not isinstance(items, list) or len(items) > limit:
         raise ValueError(f'En fazla {limit} {label.lower()} olabilir.')
     known, rows, names = {row.id: row for row in current}, [], set()
@@ -351,7 +451,10 @@ def read_list(items, current, model, label, limit):
 @login_required
 def people():
     rows = Person.query.options(db.selectinload(Person.departments)).filter_by(workspace_id=ws_id(), is_active=True)
-    return jsonify(success=True, people=[dict(id=p.id, name=p.name, title=p.title, units=p.get_departments()) for p in by_name(rows)])
+    return jsonify(
+        success=True,
+        people=[dict(id=p.id, name=p.name, title=p.title, units=p.get_departments()) for p in by_name(rows)],
+    )
 
 
 @hub.post('/api/group/<int:gid>/members')
@@ -386,7 +489,11 @@ def add_members(data, gid):
 
 
 def keep_a_manager(group, member):
-    if member.is_manager and not current_user.is_admin() and not any(m.is_manager for m in group.members if m is not member):
+    if (
+        member.is_manager
+        and not current_user.is_admin()
+        and not any(m.is_manager for m in group.members if m is not member)
+    ):
         raise ValueError('Grubun en az bir yöneticisi olmalı. Önce başka birini yönetici yap.')
 
 
@@ -404,7 +511,9 @@ def change_member(data, gid, pid):
     if role == 'manager' and not on:
         keep_a_manager(group, member)
     if role == 'planner' and not on and (count := sum(row.person_id == pid for row in group.planners)):
-        raise ValueError(f'{member.person.name} {count} engagement’ın planner’ı. Önce Engagement’lar bölümünde oradan çıkar.')
+        raise ValueError(
+            f'{member.person.name} {count} engagement’ın planner’ı. Önce Engagement’lar bölümünde oradan çıkar.'
+        )
     member.set_role(role, on)
 
 
@@ -454,13 +563,27 @@ def change_engagement(data, gid, eid):
         set_subs(group, HubSubEngagement, 'engagement_id', eid, data['sub_ids'])
         return
     ids = data['planner_ids']
-    if not isinstance(ids, list) or len(ids) > 20 or any(type(i) is not int for i in ids) or not set(ids) <= {m.person_id for m in group.members}:
+    if (
+        not isinstance(ids, list)
+        or len(ids) > 20
+        or any(type(i) is not int for i in ids)
+        or not set(ids) <= {m.person_id for m in group.members}
+    ):
         raise ValueError('Planner olarak grubun üyelerinden en fazla 20 kişi seç.')
     kept = [row for row in group.planners if row.engagement_id != eid or row.person_id in ids]
     known = {row.person_id for row in kept if row.engagement_id == eid}
-    if other := next((m for m in group.members if m.person_id in ids and m.person_id not in known and 'planner' not in m.get_roles()), None):
+    if other := next(
+        (
+            m
+            for m in group.members
+            if m.person_id in ids and m.person_id not in known and 'planner' not in m.get_roles()
+        ),
+        None,
+    ):
         raise ValueError(f'{other.person.name} planner olarak seçilmemiş. Önce Üyeler bölümünde Planner rolünü ver.')
-    group.planners = kept + [HubPlanner(engagement_id=eid, person_id=pid) for pid in dict.fromkeys(ids) if pid not in known]
+    group.planners = kept + [
+        HubPlanner(engagement_id=eid, person_id=pid) for pid in dict.fromkeys(ids) if pid not in known
+    ]
 
 
 @hub.get('/api/group/<int:gid>/people')
@@ -468,7 +591,9 @@ def change_engagement(data, gid, eid):
 def group_people(gid):
     role = request.args.get('role')
     rows = by_name(m.person for m in group_or_404(gid).members if not role or role in m.get_roles())
-    return jsonify(success=True, people=[dict(id=p.id, name=p.name, title=p.title, units=p.get_departments()) for p in rows])
+    return jsonify(
+        success=True, people=[dict(id=p.id, name=p.name, title=p.title, units=p.get_departments()) for p in rows]
+    )
 
 
 @hub.delete('/api/group/<int:gid>/engagement/<int:eid>')

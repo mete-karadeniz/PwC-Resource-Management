@@ -127,6 +127,7 @@ Sütunlar `Person;Start;End;Hours`: kişi Guid veya mail, tarihler `2027-01-31` 
 
 - **Sunucu:** Python, Flask, SQLAlchemy ve SQLite.
 - **Arayüz:** Jinja şablonları ve sade JavaScript. Derleme adımı yoktur; yazı tipi ve ikonlar projeyle gelir, internet erişimi gerekmez.
+- **Kodun düzeni:** `app.py` parçaları birleştirir; planın sayfaları `pages/`, ortak kurallar ve Hub kök klasördedir. Yazım biçimi Python'da Ruff, JavaScript ve CSS'te Prettier ile korunur.
 - **Ayrı veri alanları:** Ana plan, her Hub grubu (`/g/<no>/`) ve her senaryo (`/s/<no>/`) aynı sayfaları kendi verisiyle açar. Ayrımı `space.py` sağlar.
 
 Her dosyanın görevi [DOSYALAR.md](DOSYALAR.md) içinde anlatılır.

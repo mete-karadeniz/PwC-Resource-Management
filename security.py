@@ -1,6 +1,9 @@
-"""The basics every request goes through: the signing key, cookies, headers, requests from other sites, and guessing passwords.
+"""The basics every request goes through: the signing key, cookies, headers, requests from other sites, and guessing
+passwords.
 
-Signing in with a company account and HTTPS come with the server (IT). Set HTTPS=1 there, so that cookies are only sent encrypted."""
+Signing in with a company account and HTTPS come with the server (IT). Set HTTPS=1 there, so that cookies are only sent
+encrypted."""
+
 import hashlib
 import os
 import secrets
@@ -9,7 +12,7 @@ from collections import deque
 from datetime import timedelta
 from urllib.parse import urlsplit
 
-from flask import Blueprint, current_app, jsonify, request
+from flask import Blueprint, jsonify, request
 from flask_login import current_user, login_required, login_user
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -17,17 +20,20 @@ from database import db
 
 security = Blueprint('security', __name__)
 MIN_PASSWORD = 8
-WINDOW = 15 * 60          # Wrong attempts are counted for this long,
+WINDOW = 15 * 60  # Wrong attempts are counted for this long,
 TRIES, TRIES_ALL = 8, 100  # per account and address, and per address. An office may share one address.
 # Pages carry small inline scripts, so those stay allowed; nothing is loaded from or sent to another site.
-POLICY = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; "
-          "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'")
+POLICY = (
+    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; "
+    "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
+)
 _missing = generate_password_hash(secrets.token_hex(8))
 _wrong = {}
 
 
 def signing_key(folder):
-    """The key that signs sessions. Kept in the instance folder, which is not in git, so that a restart signs nobody out."""
+    """The key that signs sessions. Kept in the instance folder, which is not in git, so that a restart signs nobody
+    out."""
     if os.environ.get('SECRET_KEY'):
         return os.environ['SECRET_KEY']
     path = os.path.join(folder, 'secret_key')
@@ -50,15 +56,26 @@ def signing_key(folder):
 
 def protect(app):
     https = os.environ.get('HTTPS') == '1'
-    app.config.update(SECRET_KEY=signing_key(app.instance_path), SESSION_COOKIE_SAMESITE='Lax', SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SECURE=https, REMEMBER_COOKIE_SAMESITE='Lax',
-                      REMEMBER_COOKIE_HTTPONLY=True, REMEMBER_COOKIE_SECURE=https, REMEMBER_COOKIE_DURATION=timedelta(days=14), MAX_CONTENT_LENGTH=64 * 1024 * 1024)
+    app.config.update(
+        SECRET_KEY=signing_key(app.instance_path),
+        SESSION_COOKIE_SAMESITE='Lax',
+        SESSION_COOKIE_HTTPONLY=True,
+        SESSION_COOKIE_SECURE=https,
+        REMEMBER_COOKIE_SAMESITE='Lax',
+        REMEMBER_COOKIE_HTTPONLY=True,
+        REMEMBER_COOKIE_SECURE=https,
+        REMEMBER_COOKIE_DURATION=timedelta(days=14),
+        MAX_CONTENT_LENGTH=64 * 1024 * 1024,
+    )
     app.register_blueprint(security)
 
 
 # ============ EVERY REQUEST ============
 
+
 def from_elsewhere():
-    """Whether a page of another site sent this. Browsers say so themselves; programs without a browser carry no cookies to abuse."""
+    """Whether a page of another site sent this. Browsers say so themselves; programs without a browser carry no cookies
+    to abuse."""
     site = request.headers.get('Sec-Fetch-Site')
     if site:
         return site not in ('same-origin', 'none')
@@ -88,6 +105,7 @@ def headers(response):
 
 
 # ============ PASSWORDS ============
+
 
 def _keys(name):
     return [((request.remote_addr, name.casefold()), TRIES), ((request.remote_addr, None), TRIES_ALL)]
