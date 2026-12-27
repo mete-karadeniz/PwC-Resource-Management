@@ -290,6 +290,48 @@ def kisi_filtresi_ve_filtreler_calisir():
 
 
 @check
+def kisi_degistirme_ve_geri_alma():
+    go('/merge?scale=week')
+    whole = []
+    page.on(
+        'request',
+        lambda r: whole.append(r.url) if r.url.split('?')[0].endswith('/merge') and 'people=' not in r.url else None,
+    )
+    names = lambda: page.locator('tr[data-plan-id="1"]:visible .person-link').all_inner_texts()
+    shown = lambda: [
+        c.inner_text().strip()
+        for c in page.locator('.gantt-table').first.locator('.gantt-cell, .week-total-cell').all()
+    ]
+    before, cells = names(), shown()
+    page.locator('tr[data-plan-id="1"]', has_text='Ada Er').locator('[data-replace-person-link]').click(
+        modifiers=['Control']
+    )
+    page.locator('#replace-all').check()
+    page.locator('#replace-options').get_by_text('Can Ay').click()
+    page.wait_for_selector('#replace-confirm:enabled')
+    page.route('**/replace-person', lambda r: (time.sleep(0.4), r.continue_()))
+    page.click('#replace-confirm')
+    page.wait_for_selector('#replace-confirm[aria-busy] .export-ring')
+    page.get_by_text('Kişi değiştirildi').wait_for()
+    assert 'Can Ay' in names() and 'Ada Er' not in names(), names()
+    assert hours(3, 1, 2) == (40, [8] * 5) and hours(1, 1, 2) is None
+    after = shown()
+    assert not whole, 'yalnızca değişen iş yenilenmeli'
+    go('/merge?scale=week')
+    assert shown() == after, 'yerinde yenilenen tablo, yeniden açılan sayfayla aynı olmalı'
+    page.locator('tr[data-plan-id="1"]', has_text='Can Ay').locator('[data-replace-person-link]').click(
+        modifiers=['Control']
+    )
+    page.locator('#replace-all').check()
+    page.locator('#replace-options').get_by_text('Ada Er').click()
+    page.wait_for_selector('#replace-confirm:enabled')
+    page.click('#replace-confirm')
+    page.locator('.toast').get_by_role('button', name='Geri al').click()
+    page.get_by_text('Geri alındı').wait_for()
+    assert 'Can Ay' in names() and shown() == after
+
+
+@check
 def senaryo_gercek_plani_degistirmez():
     go('/scenarios', '#scenario-form')
     page.fill('#scenario-form [name=name]', 'Deneme')
@@ -307,6 +349,55 @@ def senaryo_gercek_plani_degistirmez():
     page.click('#scenario-apply [type=submit]')
     dialog().get_by_role('button', name='Plana uygula').click()
     until(lambda: sum(hours(1, 1, 1)[1]) == 32, 'senaryo uygulanmadı')
+
+
+@check
+def ayarlar_sayfasi_yerinde_kalir():
+    go('/admin/settings?capacity_year=2027', '#holidays')
+
+    def stays(what, section, act, reloads=True):
+        box = page.locator(section).first
+        box.evaluate('node => window.scrollTo(0, node.getBoundingClientRect().top + scrollY - 220)')
+        page.wait_for_timeout(150)
+        top = box.bounding_box()['y']
+        page.evaluate('window.eski = true')
+        act()
+        if reloads:
+            until(
+                lambda: page.evaluate('document.readyState === "complete" && !window.eski'),
+                what + ': sayfa yenilenmedi',
+            )
+        page.wait_for_timeout(500)
+        now = page.locator(section).first.bounding_box()['y']
+        assert abs(now - top) < 4, (what, top, now)
+
+    titles = '.settings-section:has(#add-title-form)'
+    stays('tatil yılı', '#holidays', lambda: page.locator('#holidays .year-step a').first.click())
+    stays(
+        'çalışma saati yılı',
+        '#monthly-work-hours',
+        lambda: page.locator('#monthly-work-hours .year-step a').last.click(),
+    )
+
+    def add_title():
+        page.click('button:has-text("Yeni Title")')
+        page.fill('#new-title-name', 'Deneme')
+        page.click('#add-title-form .setting-save-btn')
+
+    stays('unvan ekleme', titles, add_title)
+    stays('unvan kapatma', titles, lambda: page.locator('#title-row-1 [role=switch]').click(), reloads=False)
+
+    def add_skill():
+        page.fill('#skill-form [name=name]', 'IFRS')
+        page.click('#skill-form [type=submit]')
+
+    stays('yetkinlik ekleme', '#skills', add_skill)
+    stays('özellik kapatma', '#features', lambda: page.locator('#feature-form label').last.click())
+    page.goto(BASE + '/warnings')
+    page.click('a:has-text("Eşikleri değiştir")')
+    page.wait_for_selector('#warnings')
+    page.wait_for_timeout(400)
+    assert -5 < page.locator('#warnings').bounding_box()['y'] < 500, 'başka sayfadan gelen bağlantı doğru bölümü açmalı'
 
 
 @check

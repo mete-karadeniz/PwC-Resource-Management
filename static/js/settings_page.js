@@ -1,3 +1,52 @@
+// Many settings load the page again when they are saved. The section that was used stays where it was on the screen, also
+// after a link to another year; a name after # in the address only counts when coming from another page.
+(() => {
+    const key = 'planner.settingsPlace',
+        sections = () => [...document.querySelectorAll('.settings-section, .hub-section')];
+    let used = null;
+    const note = (event) => {
+        used = event.target.closest?.('.settings-section, .hub-section') || used;
+    };
+    for (const type of ['pointerdown', 'focusin', 'change']) document.addEventListener(type, note, true);
+    window.addEventListener('pagehide', () => {
+        const all = sections(),
+            seen = used?.isConnected && used.getBoundingClientRect(),
+            place =
+                seen && seen.bottom > 0 && seen.top < innerHeight
+                    ? used
+                    : all.find((node) => node.getBoundingClientRect().bottom > 80);
+        if (!place) return;
+        const top = place.getBoundingClientRect().top;
+        try {
+            sessionStorage.setItem(
+                key,
+                JSON.stringify({ path: location.pathname, id: place.id, index: all.indexOf(place), top }),
+            );
+        } catch (_) {}
+    });
+    let kept = null;
+    try {
+        kept = JSON.parse(sessionStorage.getItem(key));
+        sessionStorage.removeItem(key);
+    } catch (_) {}
+    const same =
+        performance.getEntriesByType('navigation')[0]?.type === 'reload' ||
+        (document.referrer && new URL(document.referrer).pathname === location.pathname);
+    if (!kept || kept.path !== location.pathname || !same) return;
+    history.scrollRestoration = 'manual';
+    if (location.hash) history.replaceState(history.state, '', location.pathname + location.search);
+    let moved = false;
+    for (const type of ['wheel', 'pointerdown', 'keydown', 'touchstart'])
+        window.addEventListener(type, () => (moved = true), { once: true, passive: true, capture: true });
+    const restore = () => {
+        const place = (kept.id && document.getElementById(kept.id)) || sections()[kept.index];
+        if (place && !moved)
+            window.scrollBy({ top: place.getBoundingClientRect().top - kept.top, behavior: 'instant' });
+    };
+    restore();
+    document.addEventListener('DOMContentLoaded', restore);
+    window.addEventListener('load', restore);
+})();
 // Month cards: a bar per month, a summary, and a save button that wakes up only when something changed.
 document.querySelectorAll('[data-month-form]').forEach((form) => {
     const inputs = [...form.querySelectorAll('.month-tile input')],

@@ -8,7 +8,6 @@
         try {
             await api('/api/features', { on: [...form.querySelectorAll('[name=on]:checked')].map((box) => box.value) });
             showToast('Ek özellikler kaydedildi.');
-            location.hash = 'features';
             location.reload();
         } catch (err) {
             status.textContent = err.message;
@@ -33,7 +32,6 @@
     });
     if (!skills) return;
     const reload = () => {
-            location.hash = 'skills';
             location.reload();
         },
         add = document.getElementById('skill-form');

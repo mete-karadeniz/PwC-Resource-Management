@@ -221,7 +221,7 @@ Adı `_` ile başlayanlar tek başına açılmaz, başka sayfaların içine yerl
 | `features.js` | Ayarlar: özellikler ve yetkinlikler |
 | `holidays.js` | Ayarlar: resmi tatiller |
 | `monthly_work.js` | Ayarlar: aylık çalışma saatleri |
-| `settings_page.js` | Ayarlar: ay kartları ve kaydetme |
+| `settings_page.js` | Ayarlar: ay kartları, kaydetme ve sayfanın bulunduğun yerde kalması |
 | `sort_list.js` | Listeleri sürükleyerek sıralama |
 | `icon_list.js` | Ünite ve subhub ikonları |
 | `hub.js` | Hub grubu oluşturma ve kurulumu |

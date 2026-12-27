@@ -29,7 +29,7 @@ function showBookingUndo(token, label = 'Kaydedildi.') {
             message.textContent = 'Önce açık değişiklikleri bitir.';
             return;
         }
-        button.disabled = true;
+        const done = busyButton(button, 'Geri alınıyor');
         try {
             const undone = await api('/api/booking/undo', { token });
             dismiss();
@@ -37,8 +37,9 @@ function showBookingUndo(token, label = 'Kaydedildi.') {
                 showToast('Geri alındı.');
                 return;
             }
-            await refreshAfterChange('Geri alındı.');
+            await refreshAfterChange('Geri alındı.', null, undone);
         } catch (err) {
+            done();
             message.textContent = err.message;
         }
     });

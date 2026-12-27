@@ -216,15 +216,19 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
         busy = true;
-        confirm.disabled = true;
-        status.textContent = 'Booking’ler devrediliyor…';
+        const done = busyButton(confirm, 'Devrediliyor…');
+        status.textContent = '';
         try {
             const result = await api(url(), {
                 source_id: Number(source.source),
                 target_id: candidate.id,
                 preview_token: proof,
             });
-            if (await updatePlanInPlace().catch(() => false)) {
+            const change = {
+                engagements: [Number(source.engagement)],
+                people: [Number(source.source), candidate.id],
+            };
+            if ((await updatePlanBlocks(change).catch(() => false)) || (await updatePlanInPlace().catch(() => false))) {
                 busy = false;
                 close();
                 if (result.undo_token) showBookingUndo(result.undo_token, 'Kişi değiştirildi.');
@@ -244,6 +248,7 @@ document.addEventListener('DOMContentLoaded', () => {
             status.textContent = err.message;
         } finally {
             busy = false;
+            done();
         }
     });
     try {

@@ -9990,6 +9990,10 @@ a.status-setup:not(:first-child) {
     animation: planner-spin 0.8s linear infinite;
     vertical-align: -0.125em;
 }
+.btn-primary .export-ring {
+    border-color: color-mix(in srgb, currentColor 35%, transparent);
+    border-top-color: currentColor;
+}
 #plan-export[aria-busy] {
     opacity: 1;
     cursor: progress;

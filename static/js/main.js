@@ -328,6 +328,14 @@ async function updatePlanInPlace() {
             swaps.push([body, after[k], table]);
         }
     }
+    const added = swapBlocks(swaps, people);
+    await syncRenderedGrids(incoming); // Not inside the optional call below: it would be skipped on engagement pages.
+    window.syncAvailabilityDetails?.(incoming);
+    flashChanged(added, 'row-added');
+    return true;
+}
+// Puts freshly loaded engagement blocks in the place of the old ones and returns the rows of people who are new there.
+function swapBlocks(swaps, people) {
     const added = [];
     const pairs = swaps.map(([body, source, table]) => {
         const known = new Set(people(body)),
@@ -342,16 +350,87 @@ async function updatePlanInPlace() {
         return [body, next];
     });
     if (pairs.length) window.replacePlanRows?.(pairs);
-    await syncRenderedGrids(incoming); // Not inside the optional call below: it would be skipped on engagement pages.
-    window.syncAvailabilityDetails?.(incoming);
+    return added;
+}
+// The same for a change of which the engagements and people are known: only their rows are loaded, not the whole plan.
+// Returns false when that is not enough, and the caller then takes updatePlanInPlace().
+async function updatePlanBlocks({ engagements, people: changed }) {
+    if (
+        byId('av-table') ||
+        document.querySelector('[data-grid-scale]')?.value !== 'week' ||
+        !document.querySelector('[data-plan-chunk] [data-plan-id]') ||
+        [...dailyExpanded.values()].some((weeks) => weeks.size)
+    )
+        return false;
+    const jobs = new Set(engagements.map(String)),
+        jobOf = (body) => body.querySelector('[data-plan-id]')?.dataset.planId,
+        personOf = (row) => row.querySelector('[data-person-id]')?.dataset.personId,
+        blocks = (table) => [...table.tBodies].filter((body) => jobs.has(jobOf(body)));
+    const live = [...document.querySelectorAll('.gantt-table:not(.engagement-total-grid):not(.hourly-detail-view)')];
+    const ids = new Set(changed.map(String));
+    for (const table of live)
+        for (const body of blocks(table)) for (const row of body.rows) if (personOf(row)) ids.add(personOf(row));
+    if (!ids.size || ids.size > 50) return false;
+    const url = new URL(location.href);
+    url.searchParams.set('people', [...ids].join(','));
+    const incoming = await fetchCurrentPage(url),
+        fresh = [...incoming.querySelectorAll('.gantt-table')];
+    if (live.length !== fresh.length) return false;
+    const swaps = [],
+        pairs = [];
+    for (const [i, table] of live.entries()) {
+        const before = blocks(table),
+            after = blocks(fresh[i]);
+        if (before.map(jobOf).join() !== after.map(jobOf).join()) return false;
+        before.forEach((body, k) => swaps.push([body, after[k], table]));
+        // The other work of these people keeps its rows; only colours and free hours change there.
+        const key = (row) => row.dataset.planId + ':' + personOf(row);
+        const others = (root) =>
+            [...root.querySelectorAll('tbody tr[data-plan-id]')].filter(
+                (row) => !jobs.has(row.dataset.planId) && ids.has(personOf(row)),
+            );
+        const mine = new Map(others(table).map((row) => [key(row), row])),
+            next = others(fresh[i]);
+        if (next.length !== mine.size || next.some((row) => !mine.has(key(row)))) return false;
+        const cells = (root, rows) => [
+            ...root.querySelectorAll('.totals-row .week-total-cell'),
+            ...rows.flatMap((row) => [...row.querySelectorAll('.gantt-cell')]),
+        ];
+        const from = cells(
+                table,
+                next.map((row) => mine.get(key(row))),
+            ),
+            to = cells(fresh[i], next);
+        if (from.length !== to.length) return false;
+        pairs.push([table, from, to]);
+    }
+    if (!swaps.length) return false;
+    const added = swapBlocks(swaps, (body) => [...body.rows].map((row) => personOf(row) || '-'));
+    for (const pair of pairs) if (!syncGridCells(...pair)) return false;
+    window.restoreGridCopyHighlight?.();
+    window.refreshEngagementTotals?.(incoming);
     flashChanged(added, 'row-added');
     return true;
 }
-async function refreshAfterChange(message, anchor = null) {
+// A button that shows it is working: a turning ring before its text, until the returned function is called.
+function busyButton(button, text) {
+    const face = [...button.childNodes],
+        ring = document.createElement('i');
+    ring.className = 'export-ring';
+    ring.setAttribute('aria-hidden', 'true');
+    button.replaceChildren(ring, ' ' + text);
+    button.setAttribute('aria-busy', 'true');
+    button.disabled = true;
+    return () => {
+        button.replaceChildren(...face);
+        button.removeAttribute('aria-busy');
+    };
+}
+async function refreshAfterChange(message, anchor = null, change = null) {
     let done = false;
     try {
         done = document.querySelector('[data-grid-scale]')
-            ? await updatePlanInPlace()
+            ? (change && (await updatePlanBlocks(change).catch(() => false))) || (await updatePlanInPlace())
             : await swapContent('.content-area');
     } catch (_) {}
     if (done) {
@@ -1093,10 +1172,11 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             await api('/api/engagement/' + eid + '/add-person', { person_ids: [...selectedAssignees] });
             const count = selectedAssignees.size,
-                anchor = assignAnchor;
+                anchor = assignAnchor,
+                change = { engagements: [eid], people: [...selectedAssignees] };
             assignSaving = false;
             closeAssign();
-            await refreshAfterChange(count === 1 ? 'Kişi eklendi.' : count + ' kişi eklendi.', anchor);
+            await refreshAfterChange(count === 1 ? 'Kişi eklendi.' : count + ' kişi eklendi.', anchor, change);
         } catch (err) {
             status.textContent = err.message;
         } finally {

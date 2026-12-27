@@ -207,7 +207,11 @@ def undo_booking_change():
         )
     db.session.delete(entry)
     db.session.commit()
-    return jsonify(success=True, people=sorted({row['key'][0] for row in changes}))
+    return jsonify(
+        success=True,
+        people=sorted({row['key'][0] for row in changes}),
+        engagements=sorted({row['key'][1] for row in changes}),
+    )
 
 
 def copy_preview(eid, source, target):
