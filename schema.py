@@ -1,6 +1,7 @@
 """Creates the tables, adds what an older database lacks, and fills a new one with a small example."""
 
 from datetime import date, timedelta
+from secrets import token_urlsafe
 
 from sqlalchemy import MetaData, inspect, text
 from sqlalchemy.schema import CreateTable
@@ -149,14 +150,16 @@ def add_spaces(connection):
 
 
 def seed_data():
-    if User.query.filter_by(username='admin').first():
+    # Only a database without any account gets the example. The first password is random and shown once.
+    if User.query.first():
         return
+    password = token_urlsafe(9)
     ws = Workspace(name='Demo Workspace', code=Workspace.generate_code())
     db.session.add(ws)
     db.session.flush()
     admin = User(
         username='admin',
-        password=generate_password_hash('admin'),
+        password=generate_password_hash(password),
         display_name='Admin',
         email='admin@demo.com',
         role='admin',
@@ -164,6 +167,7 @@ def seed_data():
     )
     db.session.add(admin)
     db.session.flush()
+    print(f'\nİlk giriş -> kullanıcı adı: admin   şifre: {password}\nBu şifre bir daha gösterilmez.\n', flush=True)
 
     for s, l, i, c, o in [
         ('FS', 'Financial Services', 'fas fa-building-columns', '#6366f1', 1),

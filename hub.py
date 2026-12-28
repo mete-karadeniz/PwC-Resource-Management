@@ -142,11 +142,11 @@ def hub_menu():
 def last_side():
     # The cookie names the account too: someone else in the same browser starts on the plan.
     side, _, owner = request.cookies.get(HUB_COOKIE, '').partition('.')
-    return 'hub' if side == 'hub' and owner in ('', current_user.get_id()) else 'plan'
+    return 'hub' if side == 'hub' and owner in ('', str(current_user.id)) else 'plan'
 
 
 def keep_side(response, side):
-    value = f'{side}.{current_user.get_id()}'
+    value = f'{side}.{current_user.id}'
     if request.cookies.get(HUB_COOKIE) != value:
         response.set_cookie(HUB_COOKIE, value, max_age=365 * 86400, samesite='Lax', httponly=True)
     return response

@@ -332,7 +332,7 @@ function saveDemandName() {
                     sidebarLinks[i].textContent = val || 'Ana Sayfa';
                 }
             }
-        }
+        } else showToast(res.error, 5000);
     });
 }
 
@@ -346,6 +346,7 @@ function saveWeekRange() {
         })
     }).then(function(r) { return r.json() }).then(function(res) {
         if (res.success) showToast('Hafta aralığı güncellendi ✓ — Sayfa yenilenince aktif olacak');
+        else showToast(res.error, 6000);
     });
 }
 

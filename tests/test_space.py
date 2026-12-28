@@ -236,7 +236,7 @@ assert (
 )
 for path in ('/g/1/admin/settings', '/g/1/manage/people', '/g/1/utilization', '/g/1/hub/', '/g/1/login'):
     assert boss.get(path).status_code == 404, path
-for path in ('/api/person', '/api/unit', '/api/weekly-limits', '/api/capacity/bulk'):
+for path in ('/api/person', '/api/unit', '/api/weekly-limits', '/api/monthly-work-hours'):
     call(boss, '/g/1' + path, {}, 404)
 assert (
     boss.get('/setup').status_code == 404

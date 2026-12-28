@@ -13,15 +13,21 @@ from capacity import RELIGIOUS_HOLIDAYS, RULES, capacity_rules, suggested_holida
 from core import app
 from database import db
 from features import all_skills
+from hub import color_code, icon_class, short_text
 from models import (
     AppSettings,
+    BookingAudit,
     BookingUndo,
     Holiday,
+    HubNote,
+    HubTaskLog,
     MonthlyCapacity,
     Person,
     PersonLeave,
     PersonSkill,
+    Scenario,
     Skill,
+    StaffingDemand,
     Title,
     USER_ROLES,
     Unit,
@@ -29,6 +35,8 @@ from models import (
 )
 from pages.shared import clean_text, get_demand_page_name, import_key, next_position
 from space_pages import read_month_hours
+
+MAX_PLAN_DAYS = 5 * 366
 
 
 @app.post('/api/weekly-limits')
@@ -179,6 +187,16 @@ def link_matching_users():
     return jsonify(success=True, linked=len(shown))
 
 
+def forget_account(uid):
+    """Takes an account off its requests, notes, scenarios and history; the copied names stay. Numbers of deleted
+    accounts are used again, and the next one must not own anything of the previous."""
+    for model in (BookingAudit, HubNote, HubTaskLog):
+        model.query.filter_by(user_id=uid).update({'user_id': None}, synchronize_session=False)
+    StaffingDemand.query.filter_by(requested_by=uid).update({'requested_by': None}, synchronize_session=False)
+    Scenario.query.filter_by(user_id=uid).update({'user_id': 0}, synchronize_session=False)  # Admins still see them.
+    BookingUndo.query.filter_by(user_id=uid).delete(synchronize_session=False)
+
+
 @app.route('/api/user/<int:uid>', methods=['DELETE'])
 @admin_required
 def delete_user(uid):
@@ -187,9 +205,7 @@ def delete_user(uid):
         return jsonify({'success': False}), 404
     if u.id == current_user.id:
         return jsonify({'success': False, 'error': 'Kendinizi silemezsiniz'}), 400
-    undo_entry = db.session.get(BookingUndo, u.id)
-    if undo_entry:
-        db.session.delete(undo_entry)
+    forget_account(u.id)
     db.session.delete(u)
     db.session.commit()
     return jsonify({'success': True})
@@ -198,7 +214,11 @@ def delete_user(uid):
 @app.route('/api/settings/demand-name', methods=['POST'])
 @admin_required
 def update_demand_name():
-    AppSettings.set(ws_id(), 'demand_page_name', request.json.get('name', ''))
+    data = request.get_json(silent=True)
+    name = data.get('name') if isinstance(data, dict) else None
+    if not isinstance(name, str) or len(name.strip()) > 60:
+        return jsonify(success=False, error='Ad en fazla 60 karakter olabilir.'), 400
+    AppSettings.set(ws_id(), 'demand_page_name', name.strip())
     return jsonify({'success': True})
 
 
@@ -216,14 +236,21 @@ def update_unit_label():
 @app.route('/api/settings/week-range', methods=['POST'])
 @admin_required
 def update_week_range():
-    d = request.json
-    wid = ws_id()
-    start = d.get('week_start', '').strip()
-    end = d.get('week_end', '').strip()
-    if start:
-        AppSettings.set(wid, 'week_start', start)
-    if end:
-        AppSettings.set(wid, 'week_end', end)
+    data, wid = request.get_json(silent=True), ws_id()
+    try:
+        given = {key: data[key].strip() for key in ('week_start', 'week_end') if data.get(key)}
+        first, last = (
+            date.fromisoformat(value) if (value := given.get(key) or AppSettings.get(wid, key, '')) else None
+            for key in ('week_start', 'week_end')
+        )
+    except (AttributeError, TypeError, ValueError):
+        return jsonify(success=False, error='Geçerli iki tarih seç.'), 400
+    if any(day and not 1900 <= day.year <= 2200 for day in (first, last)):
+        return jsonify(success=False, error='Geçerli iki tarih seç.'), 400
+    if last and not 0 <= (last - (first or date.today())).days <= MAX_PLAN_DAYS:
+        return jsonify(success=False, error='Bitiş, başlangıçtan sonra ve en fazla 5 yıl içinde olmalı.'), 400
+    for key, value in given.items():
+        AppSettings.set(wid, key, value)
     return jsonify({'success': True})
 
 
@@ -245,10 +272,12 @@ def save_order(kind):
 @app.route('/api/unit', methods=['POST'])
 @admin_required
 def add_unit():
-    d = request.json
-    s, l = d.get('short_name', '').strip(), d.get('long_name', '').strip()
-    if not s or not l:
-        return jsonify({'success': False, 'error': 'İsim gerekli'}), 400
+    data = request.get_json(silent=True)
+    try:
+        s, l = short_text(data.get('short_name'), 'Kısa ad', 20), short_text(data.get('long_name'), 'Uzun ad', 200)
+        icon, color = icon_class(data.get('icon', 'fas fa-folder')), color_code(data.get('color', '#6366f1'))
+    except (AttributeError, ValueError) as exc:
+        return jsonify(success=False, error=str(exc) if type(exc) is ValueError else 'Geçersiz istek.'), 400
     if Unit.query.filter_by(workspace_id=ws_id(), short_name=s).first():
         return jsonify({'success': False, 'error': 'Zaten var'}), 400
     db.session.add(
@@ -256,9 +285,9 @@ def add_unit():
             workspace_id=ws_id(),
             short_name=s,
             long_name=l,
-            icon=d.get('icon', 'fas fa-folder'),
-            color=d.get('color', '#6366f1'),
-            sort_order=d.get('sort_order', next_position(Unit)),
+            icon=icon,
+            color=color,
+            sort_order=next_position(Unit),
         )
     )
     db.session.commit()
@@ -290,14 +319,14 @@ def delete_unit(uid):
 @app.route('/api/title', methods=['POST'])
 @admin_required
 def add_title():
-    name = request.json.get('name', '').strip()
-    if not name:
-        return jsonify({'success': False, 'error': 'İsim gerekli'}), 400
+    data = request.get_json(silent=True)
+    try:
+        name = short_text(data.get('name'), 'Unvan', 100)
+    except (AttributeError, ValueError) as exc:
+        return jsonify(success=False, error=str(exc) if type(exc) is ValueError else 'Geçersiz istek.'), 400
     if Title.query.filter_by(workspace_id=ws_id(), name=name).first():
         return jsonify({'success': False, 'error': 'Zaten var'}), 400
-    db.session.add(
-        Title(workspace_id=ws_id(), name=name, sort_order=request.json.get('sort_order', next_position(Title)))
-    )
+    db.session.add(Title(workspace_id=ws_id(), name=name, sort_order=next_position(Title)))
     db.session.commit()
     return jsonify({'success': True})
 
@@ -387,36 +416,3 @@ def save_monthly_work_hours():
             db.session.add(MonthlyCapacity(workspace_id=ws_id(), year=year, month=month, hours=hours))
     db.session.commit()
     return jsonify(success=True)
-
-
-@app.route('/api/capacity', methods=['POST'])
-@admin_required
-def save_capacity():
-    d = request.json
-    wid = ws_id()
-    year, month, hours = int(d['year']), int(d['month']), float(d['hours'])
-    cap = MonthlyCapacity.query.filter_by(workspace_id=wid, year=year, month=month).first()
-    if cap:
-        cap.hours = hours
-    else:
-        cap = MonthlyCapacity(workspace_id=wid, year=year, month=month, hours=hours)
-        db.session.add(cap)
-    db.session.commit()
-    return jsonify({'success': True})
-
-
-@app.route('/api/capacity/bulk', methods=['POST'])
-@admin_required
-def save_capacity_bulk():
-    d = request.json
-    wid = ws_id()
-    for item in d.get('capacities', []):
-        year, month, hours = int(item['year']), int(item['month']), float(item['hours'])
-        cap = MonthlyCapacity.query.filter_by(workspace_id=wid, year=year, month=month).first()
-        if cap:
-            cap.hours = hours
-        else:
-            cap = MonthlyCapacity(workspace_id=wid, year=year, month=month, hours=hours)
-            db.session.add(cap)
-    db.session.commit()
-    return jsonify({'success': True})

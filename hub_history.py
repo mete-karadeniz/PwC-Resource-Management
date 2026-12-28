@@ -135,7 +135,7 @@ def history_page(gid):
     rows, more = rows_of(query, page)
     users = (
         db.session.query(HubTaskLog.user_id, db.func.max(HubTaskLog.user_name))
-        .filter_by(group_id=gid)
+        .filter(HubTaskLog.group_id == gid, HubTaskLog.user_id.isnot(None))
         .group_by(HubTaskLog.user_id)
         .order_by(db.func.max(HubTaskLog.user_name))
         .all()

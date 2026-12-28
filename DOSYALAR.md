@@ -16,6 +16,7 @@ Uygulama Python (Flask) ile yazılmış bir web uygulamasıdır. Bir sayfa açı
 |---|---|---|
 | `/` | Ortak Python kodu, Hub, belgeler ve kurulum listeleri | Evet |
 | `pages/` | Planın sayfaları, konu konu | Evet |
+| `docs/` | Güvenlik, giriş, veri, tehdit ve yayın belgeleri | Evet |
 | `templates/` | Sayfaların HTML şablonları | Evet |
 | `static/` | JavaScript, CSS, görseller, yazı tipi ve ikonlar | Evet |
 | `tests/` | Otomatik testler | Evet |
@@ -31,8 +32,13 @@ Uygulama Python (Flask) ile yazılmış bir web uygulamasıdır. Bir sayfa açı
 
 | Dosya | Ne işe yarar |
 |---|---|
-| `README.md` | Projenin amacı, kurulumu, temel kuralları ve yayına hazırlık listesi |
+| `README.md` | Projenin amacı, kurulumu ve temel kuralları |
 | `DOSYALAR.md` | Bu rehber |
+| `docs/security-rules.md` | Güvenlik kuralları ve kontrol edilen 18 açık |
+| `docs/login-rules.md` | Hesap, şifre, oturum ve rol kuralları |
+| `docs/data-rules.md` | Tutulan veriler, kimin gördüğü, silme ve saklama |
+| `docs/threat-map.md` | Riskler, bugünkü korumalar ve açık kalanlar |
+| `docs/launch-maplist.md` | Şirket kullanımına geçiş listesi |
 | `requirements.txt` | Uygulamanın çalışması için gereken Python paketleri |
 | `requirements-dev.txt` | Yalnızca testler için gereken ek paketler |
 | `pyproject.toml` | Python kodunun yazım biçimi (Ruff) |
@@ -253,6 +259,7 @@ Testler gerçek veritabanına dokunmaz. Çalıştırma README'de anlatılır.
 |---|---|
 | `test_actions.py` | Toplu işlemler, silme, sıralama ve rollerin ünite sınırları |
 | `test_advice.py` | Yetkinlik, kişi önerisi, uyarılar, dengeleme, senaryo, taslak, arz ve talep, rapor |
+| `test_attacks.py` | Saldırı denemeleri: bozuk veri, başka çalışma alanı, rol aşma, kopyalanmış çerez |
 | `test_booking_import.py` | Excel'den booking yükleme |
 | `test_capacity.py` | Tatil, izin ve kişisel kapasite |
 | `test_hub.py` | Gruplar, üyelik ve grup kurulumu |

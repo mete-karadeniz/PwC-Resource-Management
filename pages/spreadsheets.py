@@ -13,6 +13,7 @@ from openpyxl.worksheet.datavalidation import DataValidation
 
 FILE_LIMIT = 4 * 1024 * 1024
 ROW_LIMIT = 10000
+COLUMN_LIMIT = 200  # A file may claim 16,000 columns on every row.
 LISTED_ROWS = 2000  # As far down as the lists to choose from reach in a template.
 
 
@@ -51,7 +52,7 @@ def file_rows(content, name, sheet_name=None):
         raise ValueError('Dosyanın içi çok büyük. Yalnızca yüklenecek satırları bırakıp tekrar dene.')
     try:
         sheet = book[sheet_name] if sheet_name in book.sheetnames else book.worksheets[0]
-        for number, row in enumerate(sheet.iter_rows(values_only=True), 1):
+        for number, row in enumerate(sheet.iter_rows(max_col=COLUMN_LIMIT, values_only=True), 1):
             if number > 5 * ROW_LIMIT:
                 break
             yield number, row

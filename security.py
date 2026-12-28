@@ -9,17 +9,20 @@ import os
 import secrets
 import time
 from collections import deque
-from datetime import timedelta
+from datetime import datetime, timedelta
 from urllib.parse import urlsplit
 
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, current_app, jsonify, request, session
 from flask_login import current_user, login_required, login_user
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from database import db
+from models import SignedOut, User
 
 security = Blueprint('security', __name__)
 MIN_PASSWORD = 8
+MAX_USERNAME, MAX_PASSWORD = 100, 200
+SESSION_DAYS = 14  # Nobody stays signed in longer than this, also with a copied cookie.
 WINDOW = 15 * 60  # Wrong attempts are counted for this long,
 TRIES, TRIES_ALL = 8, 100  # per account and address, and per address. An office may share one address.
 # Pages carry small inline scripts, so those stay allowed; nothing is loaded from or sent to another site.
@@ -64,8 +67,8 @@ def protect(app):
         REMEMBER_COOKIE_SAMESITE='Lax',
         REMEMBER_COOKIE_HTTPONLY=True,
         REMEMBER_COOKIE_SECURE=https,
-        REMEMBER_COOKIE_DURATION=timedelta(days=14),
-        MAX_CONTENT_LENGTH=64 * 1024 * 1024,
+        REMEMBER_COOKIE_DURATION=timedelta(days=SESSION_DAYS),
+        MAX_CONTENT_LENGTH=16 * 1024 * 1024,
     )
     app.register_blueprint(security)
 
@@ -85,7 +88,7 @@ def from_elsewhere():
 
 @security.before_app_request
 def refuse_other_sites():
-    if request.method not in ('GET', 'HEAD', 'OPTIONS') and from_elsewhere():
+    if (request.method not in ('GET', 'HEAD', 'OPTIONS') or request.endpoint == 'logout') and from_elsewhere():
         text = 'Bu istek uygulamanın kendi sayfasından gelmedi.'
         return (jsonify(success=False, error=text) if '/api/' in request.path else text), 403
 
@@ -96,6 +99,8 @@ def headers(response):
     response.headers.setdefault('X-Frame-Options', 'SAMEORIGIN')
     response.headers.setdefault('Referrer-Policy', 'same-origin')
     response.headers.setdefault('Content-Security-Policy', POLICY)
+    if current_app.config['SESSION_COOKIE_SECURE']:
+        response.headers.setdefault('Strict-Transport-Security', 'max-age=31536000')
     if request.endpoint != 'static':
         # A cache between browser and server must never give one person's page to another.
         response.vary.add('Cookie')
@@ -146,8 +151,8 @@ def password_fits(user, password):
 def password_problem(password, username=''):
     if len(password) < MIN_PASSWORD:
         return f'Şifre en az {MIN_PASSWORD} karakter olmalı.'
-    if len(password) > 200:
-        return 'Şifre en fazla 200 karakter olabilir.'
+    if len(password) > MAX_PASSWORD:
+        return f'Şifre en fazla {MAX_PASSWORD} karakter olabilir.'
     if password.casefold() == username.casefold() or len(set(password)) < 4:
         return 'Bu şifre çok kolay tahmin edilir. Başka bir şifre seç.'
     return None
@@ -156,6 +161,31 @@ def password_problem(password, username=''):
 def session_mark(user):
     """Part of what a session remembers. It follows the password, so changing that signs out every other browser."""
     return hashlib.sha256(user.password.encode()).hexdigest()[:16]
+
+
+def new_session(user):
+    """What the signed cookie says: the account, the mark of its password, and when and which sign-in this is."""
+    return f'{user.id}.{session_mark(user)}.{int(time.time()):x}-{secrets.token_hex(8)}'
+
+
+def session_user(value):
+    """The account of a signed cookie, or None when its password changed, it is too old or it was signed out."""
+    number, mark, visit = (value.split('.') + ['', ''])[:3]
+    if not number.isdigit() or not visit or time.time() - int(visit.partition('-')[0], 16) > SESSION_DAYS * 86400:
+        return None
+    user = db.session.get(User, int(number))
+    if not user or not secrets.compare_digest(mark, session_mark(user)):
+        return None
+    return None if db.session.get(SignedOut, visit) else user
+
+
+def end_session():
+    """Signs out on the server too, so that a copy of the cookie stops working."""
+    visit = session.get('_user_id', '').rpartition('.')[2]
+    SignedOut.query.filter(SignedOut.at < datetime.utcnow() - timedelta(days=SESSION_DAYS)).delete()
+    if visit and db.session.get(SignedOut, visit) is None:
+        db.session.add(SignedOut(visit=visit))
+    db.session.commit()
 
 
 @security.post('/api/password')

@@ -465,7 +465,8 @@ def change_demand(did, action):
     else:
         if d.status != 'pending':
             return fail('Bu talep bu arada sonuçlandı.', 409)
-        reason = (request.get_json(silent=True) or {}).get('reason')
+        data = request.get_json(silent=True)
+        reason = data.get('reason') if isinstance(data, dict) else None
         reason = reason.strip() if isinstance(reason, str) else ''
         if action == 'reject' and not 3 <= len(reason) <= 200:
             return fail('Kısa bir red nedeni yaz (en fazla 200 karakter).', 400)

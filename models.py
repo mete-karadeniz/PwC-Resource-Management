@@ -4,7 +4,6 @@ from datetime import datetime
 from flask_login import UserMixin
 import secrets
 
-from security import session_mark
 from space import space_id as current_space, space_role, space_subs
 import string
 
@@ -112,7 +111,9 @@ class User(UserMixin, db.Model):
     __table_args__ = (db.Index('unique_user_person', 'person_id', unique=True),)
 
     def get_id(self):
-        return f'{self.id}.{session_mark(self)}'
+        from security import new_session  # security.py needs the tables of this file.
+
+        return new_session(self)
 
     @property
     def current_role(self):
@@ -133,6 +134,14 @@ class User(UserMixin, db.Model):
 
     def can_request(self):
         return self.current_role in ('admin', 'resourcer', 'planner')
+
+
+class SignedOut(db.Model):
+    """Sign-ins that ended with Çıkış. Kept as long as their cookie could still be used."""
+
+    __tablename__ = 'signed_out'
+    visit = db.Column(db.String(40), primary_key=True)
+    at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
 
 
 class Unit(db.Model):

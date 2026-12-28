@@ -56,9 +56,9 @@ python -m venv .venv
 .\.venv\Scripts\python.exe app.py
 ```
 
-Tarayıcıda <http://127.0.0.1:5000> adresini aç. İlk açılışta veritabanı küçük bir örnek veriyle oluşur. Giriş `admin` / `admin`; **ilk iş şifreyi değiştir** (sol alttaki Kişisel ayarlar).
+Tarayıcıda <http://127.0.0.1:5000> adresini aç. İlk açılışta veritabanı küçük bir örnek veriyle oluşur. Kullanıcı adı `admin`; **şifre ilk açılışta terminalde bir kez gösterilir.** Kaçırdıysan aşağıdaki `reset-password` komutuyla yenisini ver.
 
-**Daha büyük örnek veri:** `sample/resource_planner.db` yaklaşık 1.000 hayalî kişi ve 47.000 booking içerir. Uygulama kapalıyken `instance/resource_planner.db` olarak kopyala. Aynı adlı mevcut veritabanının üzerine yazar, önce onu yedekle. Giriş yine `admin` / `admin`.
+**Daha büyük örnek veri:** `sample/resource_planner.db` yaklaşık 1.000 hayalî kişi ve 47.000 booking içerir. Uygulama kapalıyken `instance/resource_planner.db` olarak kopyala. Aynı adlı mevcut veritabanının üzerine yazar, önce onu yedekle. Giriş `admin` / `admin`; bu şifre herkese açık olduğu için hemen değiştir.
 
 ### İlk ayarlar
 
@@ -129,6 +129,8 @@ Sütunlar `Person;Start;End;Hours`: kişi Guid veya mail, tarihler `2027-01-31` 
 | `DATABASE_URL` | Başka bir veritabanı. Boşsa `instance/resource_planner.db` |
 | `SECRET_KEY` | Oturumları imzalayan anahtar. Boşsa `instance/secret_key` dosyası oluşturulur |
 | `HTTPS=1` | HTTPS arkasında çalışırken çerezleri yalnızca şifreli bağlantıda gönderir |
+| `PROXY=1` | Tek bir proxy arkasında çalışırken ziyaretçinin gerçek adresini kullanır |
+| `NEW_WORKSPACES=0` | Kayıt sayfasından yeni çalışma alanı açmayı kapatır |
 
 `instance/` klasörü gerçek veriyi ve anahtarı tutar, Git'e girmez ve paylaşılmamalıdır.
 
@@ -155,15 +157,14 @@ $env:DATABASE_URL='sqlite://'; $env:PYTHONPATH='.'; Get-ChildItem tests\test_*.p
 
 İlk grup kuralları ve yetkileri dener. `ui_test.py`, kurulu Edge veya Chrome ile sayfaları açıp tıklar. İkisi de gerçek veritabanına dokunmaz.
 
-## Yayına almadan önce
+## Güvenlik ve yayın
 
-Uygulama şu an tek bilgisayarda, Flask'ın geliştirme sunucusuyla çalışır. Kurumsal kullanım için tamamlanması gerekenler:
+Uygulama şu an tek bilgisayarda, Flask'ın geliştirme sunucusuyla çalışır; şirket kullanımından önce tamamlanması gerekenler vardır.
 
-- [ ] Şirket hesabıyla giriş (SSO) ve açık kayıt sayfasının kapatılması
-- [ ] HTTPS ve üretim için bir WSGI sunucusu. Sunucu açılmadan önce uygulama bağlamında `init_planner_schema()` çalıştırılmalı
-- [ ] PostgreSQL gibi bir sunucu veritabanı. Şimdiye kadar yalnızca SQLite ile denendi
-- [ ] Yedeklerin başka bir yerde tutulması. Günlük yedek yalnızca `python app.py` ile ve SQLite'ta kendiliğinden çalışır
-- [ ] Workday izin bağlantısı
-- [ ] Flask sürümünün yükseltilmesi ve kurumsal güvenlik incelemesi
-
-Yanlış şifre sayacı çalışan programın belleğindedir; birden çok sunucu süreci kullanılırsa ortak bir yere taşınmalıdır.
+| Belge | İçinde ne var |
+|---|---|
+| [Yayın listesi](docs/launch-maplist.md) | Şirket kullanımına geçişin adımları ve sunucu ayarları |
+| [Güvenlik kuralları](docs/security-rules.md) | Kontrol edilen açıklar ve yeni kod için kurallar |
+| [Giriş kuralları](docs/login-rules.md) | Hesap, şifre, oturum ve roller |
+| [Veri kuralları](docs/data-rules.md) | Hangi veri tutulur, kim görür, ne zaman silinir |
+| [Tehdit haritası](docs/threat-map.md) | Riskler, bugünkü korumalar ve açık kalanlar |

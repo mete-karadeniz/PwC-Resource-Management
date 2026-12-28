@@ -3,18 +3,18 @@ add their addresses."""
 
 import os
 from datetime import timedelta
-from secrets import compare_digest
 
-from flask import Flask
+from flask import Flask, jsonify, request
 from flask_login import LoginManager
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from access import date_style, grid_day
 from assets import mark_assets
 from bookings import BOOKING_TYPES
 from capacity import limits_text
 from database import db
-from models import USER_ROLES, User
-from security import MIN_PASSWORD, protect, session_mark
+from models import USER_ROLES
+from security import MAX_USERNAME, MIN_PASSWORD, protect, session_user
 from space import SpacePrefix, watch
 
 app = Flask(__name__)
@@ -24,9 +24,14 @@ protect(app)
 mark_assets(app)
 
 db.init_app(app)
-app.jinja_env.globals.update(user_roles=USER_ROLES, min_password=MIN_PASSWORD, date_style=date_style)
+app.jinja_env.globals.update(
+    user_roles=USER_ROLES, min_password=MIN_PASSWORD, max_username=MAX_USERNAME, date_style=date_style
+)
 app.jinja_env.filters['grid_day'] = grid_day
 app.wsgi_app = SpacePrefix(app.wsgi_app)
+if os.environ.get('PROXY') == '1':
+    # Behind one proxy: without this every visitor has the proxy's address, and shares its wrong password attempts.
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 watch(db)
 
 login_manager = LoginManager()
@@ -39,10 +44,14 @@ app.jinja_env.filters['limits_text'] = limits_text
 
 @login_manager.user_loader
 def load_user(user_id):
-    number, _, mark = user_id.partition('.')
-    user = db.session.get(User, int(number)) if number.isdigit() else None
-    # The mark follows the password: changing it ends the sessions of other browsers.
-    return user if user and compare_digest(mark, session_mark(user)) else None
+    return session_user(user_id)
+
+
+@app.errorhandler(OverflowError)
+def number_too_large(_):
+    # A number in the address that no record can have.
+    db.session.rollback()
+    return (jsonify(success=False, error='Kayıt bulunamadı.') if '/api/' in request.path else 'Kayıt bulunamadı.'), 404
 
 
 def get_week_label(d):
