@@ -30,7 +30,7 @@ for path in ('/merge', '/availability', '/dashboard', '/admin/settings', '/manag
     assert first.get(path, follow_redirects=True).status_code == 200, path
 print('PASS: anyone can open a workspace, is its admin, and every page opens while it is still empty.')
 
-name = lambda c: c.get('/admin/settings').text.split('class="app-name"')[1].split('</span>')[0].split('>', 1)[1].strip()
+name = lambda c: c.get('/admin/settings').text.split('class="app-name')[1].split('</span>')[0].split('>', 1)[1].strip()
 save = lambda c, value: c.post('/api/settings/app-name', json={'name': value})
 assert name(first) == name(second) == 'RP Tool'
 assert save(first, '  Kaynak   Masası ').get_json()['success']

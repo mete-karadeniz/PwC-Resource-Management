@@ -10162,14 +10162,20 @@ a.status-setup:not(:first-child) {
         align-items: flex-start;
     }
 }
-/* The name can be chosen per workspace, so a long one is cut. */
+/* The name can be chosen per workspace: a longer one is smaller and takes two lines. */
 .sidebar-header .logo {
     min-width: 0;
 }
 .app-name {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    min-width: 0;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+}
+.app-name-medium {
+    font-size: 0.95rem;
+}
+.app-name-long {
+    font-size: 0.82rem;
 }
 
 /* The first steps of a new workspace; see pages/guide.py. */
