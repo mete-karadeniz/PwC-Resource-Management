@@ -12,6 +12,7 @@ from database import db
 from models import User, Workspace
 from schema import init_planner_schema
 from security import password_problem
+from workspaces import delete_workspace, summaries
 
 
 @app.cli.command('backup')
@@ -34,6 +35,48 @@ def reset_password(username, password):
     user.password = generate_password_hash(password)
     db.session.commit()
     click.echo('Şifre değişti. Hesabın açık oturumları kapandı.')
+
+
+def workspace_lines(ws):
+    day = lambda moment: moment.strftime('%d.%m.%Y') if moment else '-'
+    admins = ', '.join(f'{u.username} ({u.display_name}{", " + u.email if u.email else ""})' for u in ws['admins'])
+    return [
+        f'[{ws["id"]}] {ws["name"]}',
+        f'    Açılış {day(ws["created"])}, son giriş {day(ws["last_login"])}',
+        f'    {ws["users"]} hesap, {ws["people"]} kişi, {ws["engagements"]} engagement, {ws["bookings"]} booking',
+        f'    Admin: {admins or "-"}',
+    ]
+
+
+@app.cli.command('workspaces')
+def list_workspaces():
+    """Bütün workspace'leri, adminlerini ve doluluklarını listeler."""
+    init_planner_schema()
+    found = summaries()
+    for ws in found:
+        click.echo('\n'.join(workspace_lines(ws)) + '\n')
+    click.echo(f'Toplam {len(found)} workspace.')
+
+
+@app.cli.command('delete-workspace')
+@click.argument('number', type=int)
+def remove_workspace(number):
+    """Bir workspace'i, hesaplarını ve içindeki her şeyi kalıcı olarak siler. Numarası 'workspaces' listesindedir."""
+    init_planner_schema()
+    found = {ws['id']: ws for ws in summaries()}
+    if number not in found:
+        raise click.ClickException('Böyle bir workspace yok. Numaralar için: flask --app app workspaces')
+    if len(found) == 1:
+        raise click.ClickException('Son workspace silinemez.')
+    ws = found[number]
+    click.echo('\n'.join(workspace_lines(ws)))
+    click.echo('Bu workspace ve içindeki her şey silinecek. Geri dönüş yalnızca yedekle olur.')
+    if click.prompt('Onaylamak için workspace adını yaz', default='', show_default=False).strip() != ws['name'].strip():
+        raise click.ClickException('Ad uyuşmadı, hiçbir şey silinmedi.')
+    path = database_file(app)
+    if path is not None:
+        click.echo('Silmeden önce yedek alındı: yedekler/' + back_up(path, again=True))
+    click.echo(f'Silindi: {delete_workspace(number)} kayıt.')
 
 
 @app.cli.command('import-leave')

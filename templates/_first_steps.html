@@ -1,0 +1,17 @@
+{% set steps = first_steps() %}{% if steps %}{% set waiting = steps|rejectattr(3)|list %}<section class="first-steps" id="first-steps" aria-labelledby="first-steps-title">
+  <div class="first-steps-head">
+    <div><h2 id="first-steps-title">Başlangıç adımları</h2><p>{{ steps|length - waiting|length }}/{{ steps|length }} tamamlandı. Sırayla gidersen planın birkaç dakikada hazır olur.</p></div>
+    <button type="button" class="btn btn-outline btn-sm" onclick="closeFirstSteps()">Bir daha gösterme</button>
+  </div>
+  <ol>{% for title, why, address, done in steps %}<li class="{{ 'done' if done else 'next' if (title, why, address, done) == waiting[0] else '' }}">
+    <i class="fas {{ 'fa-circle-check' if done else 'fa-circle' }}" aria-hidden="true"></i>
+    <a href="{{ address }}"><strong>{{ title }}</strong>{% if done %}<span class="sr-note"> (tamam)</span>{% endif %}<small>{{ why }}</small></a>
+  </li>{% endfor %}</ol>
+  <p class="first-steps-more">İstersen: <a href="{{ url_for('admin_settings', _anchor='holidays') }}">resmî tatilleri gir</a>, <a href="{{ url_for('admin_settings', _anchor='workspace') }}">adını ve ikonunu değiştir</a>, ekibini <strong>{{ ws_code }}</strong> koduyla davet et.</p>
+</section>
+<script>
+async function closeFirstSteps() {
+    try { await api('/api/settings/guide-closed', {}); document.getElementById('first-steps').remove(); }
+    catch (err) { showToast(err.message, 5000); }
+}
+</script>{% endif %}

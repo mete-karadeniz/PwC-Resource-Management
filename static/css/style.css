@@ -10171,3 +10171,84 @@ a.status-setup:not(:first-child) {
     text-overflow: ellipsis;
     white-space: nowrap;
 }
+
+/* The first steps of a new workspace; see pages/guide.py. */
+.first-steps {
+    margin-bottom: 18px;
+    padding: 18px 20px;
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    background: var(--bg-secondary);
+}
+.first-steps-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+}
+.first-steps-head > div {
+    flex: 1 1 200px;
+}
+.first-steps-head .btn {
+    flex: none;
+}
+.first-steps h2 {
+    font-size: 1rem;
+}
+.first-steps p {
+    color: var(--text-secondary);
+    font-size: 0.82rem;
+}
+.first-steps ol {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 10px;
+    margin: 14px 0 12px;
+    padding: 0;
+    list-style: none;
+}
+.first-steps li {
+    display: flex;
+    gap: 10px;
+    padding: 12px;
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+}
+.first-steps li > i {
+    margin-top: 3px;
+    color: var(--border-color);
+}
+.first-steps li.next {
+    border-color: var(--accent);
+    background: var(--accent-bg);
+}
+.first-steps li.done > i,
+.first-steps li.next > i {
+    color: var(--accent);
+}
+.first-steps li a {
+    color: var(--text-primary);
+    font-size: 0.86rem;
+    text-decoration: none;
+}
+.first-steps li a:hover strong {
+    text-decoration: underline;
+}
+.first-steps li small {
+    display: block;
+    margin-top: 2px;
+    color: var(--text-secondary);
+    font-size: 0.76rem;
+}
+.first-steps .sr-note {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
+.first-steps-more a {
+    color: var(--accent);
+    text-decoration: underline;
+}

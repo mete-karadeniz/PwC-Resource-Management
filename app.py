@@ -16,6 +16,7 @@ from pages import (  # noqa: F401
     booking_import,
     bookings_api,
     dashboard,
+    guide,
     history,
     icons,
     layout,

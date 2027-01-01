@@ -56,7 +56,8 @@ Uygulama Python (Flask) ile yazılmış bir web uygulamasıdır. Bir sayfa açı
 | `app.py` | Başlangıç noktası: bütün parçaları birleştirir ve uygulamayı çalıştırır |
 | `core.py` | Uygulamanın kendisi: ayarlar, oturum ve şablonların ortak biçimleri |
 | `schema.py` | Tabloları oluşturur, eski veritabanına eksikleri ekler, yenisine küçük örnek veri koyar |
-| `commands.py` | Terminal komutları: `backup`, `reset-password`, `import-leave` |
+| `commands.py` | Terminal komutları: `backup`, `reset-password`, `import-leave`, `workspaces`, `delete-workspace` |
+| `workspaces.py` | Sunucuyu işleten için bütün workspace'lerin özeti ve birini her şeyiyle silme |
 | `database.py` | Veritabanı bağlantısının ortak nesnesi. |
 | `models.py` | Veritabanı tabloları: kullanıcı, kişi, engagement, booking, talep, senaryo, geçmiş ve Hub kayıtları |
 | `access.py` | Kimin hangi engagement ve üniteyi göreceği, plan haftaları, Türkçe sıralama |
@@ -111,6 +112,7 @@ Uygulama Python (Flask) ile yazılmış bir web uygulamasıdır. Bir sayfa açı
 | `pages/spreadsheets.py` | Yüklenen dosyaları okuma ve Excel şablonlarını hazırlama |
 | `pages/booking_import.py` | Excel'den booking yükleme: şablon, kontrol, plana veya senaryoya yazma |
 | `pages/settings.py` | Ayarlar: hesaplar, üniteler, unvanlar, tatiller, çalışma saatleri |
+| `pages/guide.py` | Yeni workspace'in başlangıç adımları |
 | `pages/icons.py` | Workspace'in gündüz ve gece ikonu: yükleme, yeniden çizme, gösterme |
 | `pages/layout.py` | Bütün şablonların kullandığı ortak bilgiler |
 | `pages/shared.py` | Sayfaların ortak küçük fonksiyonları |
@@ -270,6 +272,7 @@ Testler gerçek veritabanına dokunmaz. Çalıştırma README'de anlatılır.
 | `test_release.py` | Plan sayfaları, ölçekler, kopyalama, taşıma, bölme ve geri alma |
 | `test_requests.py` | Talep açma, onay, red ve roller |
 | `test_workspace.py` | Yeni workspace açma, sınırları ve menüdeki ad |
+| `test_owner.py` | Workspace listeleme ve silme komutları, başlangıç adımları |
 | `test_icons.py` | Workspace ikonu: yetki, ayrı alanlar ve zararlı dosyalar |
 | `test_notice.py` | Test sunucusu uyarısı ve onay kaydı |
 | `test_security.py` | Yetkisiz erişim, şifreler, oturum anahtarı, yedek ve sürüm işaretleri |

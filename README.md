@@ -118,6 +118,8 @@ Sütunlar `Person;Start;End;Hours`: kişi Guid veya mail, tarihler `2027-01-31` 
 | **Yedek** | Uygulama çalışırken her gün `instance/yedekler/` içine alınır, son 14'ü kalır. Hemen almak için: `flask --app app backup` |
 | **Yedekten dönme** | Uygulamayı kapat, yedeği `instance/resource_planner.db` üzerine kopyala |
 | **Unutulan şifre** | `flask --app app reset-password <kullanıcı adı>` |
+| **Workspace'leri görme** | `flask --app app workspaces` |
+| **Workspace silme** | `flask --app app delete-workspace <numara>`: adını yazarak onaylanır, önce yedek alınır |
 | **Güncelleme** | Yeni dosyaları koyup uygulamayı yeniden başlat. Eksik tablo ve sütunlar kendiliğinden eklenir; önce yedek al |
 
 `flask` komutunu sanal ortamdan çalıştır (`.\.venv\Scripts\flask.exe`).
