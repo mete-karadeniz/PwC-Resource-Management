@@ -269,6 +269,7 @@ Testler gerçek veritabanına dokunmaz. Çalıştırma README'de anlatılır.
 | `test_records.py` | Kişi ve engagement alanları, Excel ve CSV yükleme, eski veritabanını güncelleme |
 | `test_release.py` | Plan sayfaları, ölçekler, kopyalama, taşıma, bölme ve geri alma |
 | `test_requests.py` | Talep açma, onay, red ve roller |
+| `test_workspace.py` | Yeni workspace açma, sınırları ve menüdeki ad |
 | `test_icons.py` | Workspace ikonu: yetki, ayrı alanlar ve zararlı dosyalar |
 | `test_notice.py` | Test sunucusu uyarısı ve onay kaydı |
 | `test_security.py` | Yetkisiz erişim, şifreler, oturum anahtarı, yedek ve sürüm işaretleri |

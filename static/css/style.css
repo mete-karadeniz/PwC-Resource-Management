@@ -10162,3 +10162,12 @@ a.status-setup:not(:first-child) {
         align-items: flex-start;
     }
 }
+/* The name can be chosen per workspace, so a long one is cut. */
+.sidebar-header .logo {
+    min-width: 0;
+}
+.app-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}

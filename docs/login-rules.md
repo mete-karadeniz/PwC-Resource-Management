@@ -5,7 +5,7 @@ Hesap açma, giriş, oturum ve roller. Kodu `security.py` ve `pages/account.py` 
 ## Hesap açma
 
 - **Mevcut alana katılma:** 8 karakterlik workspace kodu gerekir. Yeni hesap her zaman **User** rolüyle başlar.
-- **Yeni alan açma:** Açan kişi o alanın Admin'i olur, başka alanları görmez. Sunucuda `NEW_WORKSPACES=0` ile kapatılır.
+- **Yeni alan açma:** Açan kişi o alanın Admin'i olur, başka alanları görmez. Aynı adresten 15 dakikada 8, herkes için günde 50 alan açılabilir. Sunucuda `NEW_WORKSPACES=0` ile kapatılır.
 - Kullanıcı adı en fazla 100 karakterdir ve büyük/küçük harf farkıyla ikinci kez alınamaz.
 - **Mail adresi doğrulanmaz.** Bu yüzden hesap bir kişiye yalnızca Admin onayıyla bağlanır. "Mail ile eşle" kullanılırken hesabın gerçekten o kişiye ait olduğu kontrol edilmelidir.
 - Bir kişiye en fazla bir hesap bağlanır.

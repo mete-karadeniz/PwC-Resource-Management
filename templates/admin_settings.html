@@ -23,6 +23,16 @@
                         </div>
                     </div>
                 </div>
+                <div class="setting-row icon-setting">
+                    <div class="setting-info">
+                        <div class="setting-label">Menüdeki ad</div>
+                        <div class="setting-desc">Sol üstte, ikonun yanında bu workspace’teki herkese görünür. Boş bırakılırsa “{{ default_app_name }}” yazar.</div>
+                    </div>
+                    <div class="setting-control">
+                        <input type="text" id="app-name-input" value="{{ app_name if app_name != default_app_name else '' }}" class="setting-input" maxlength="{{ app_name_length }}" placeholder="{{ default_app_name }}" aria-label="Menüdeki ad">
+                        <button type="button" onclick="saveAppName()" class="setting-save-btn" aria-label="Menüdeki adı kaydet"><i class="fas fa-check"></i></button>
+                    </div>
+                </div>
                 <div class="setting-row icon-setting" id="workspace-icon-setting">
                     <div class="setting-info">
                         <div class="setting-label">Workspace ikonu</div>
@@ -326,6 +336,10 @@ function copyCode() {
     showToast('Kod kopyalandı!');
 }
 
+async function saveAppName() {
+    try { await api('/api/settings/app-name', {name: document.getElementById('app-name-input').value}); location.reload(); }
+    catch (err) { showToast(err.message, 5000); }
+}
 async function saveUnitLabel() {
     try { await api('/api/settings/unit-label', {name: document.getElementById('unit-label-input').value}); location.reload(); }
     catch (err) { showToast(err.message, 5000); }

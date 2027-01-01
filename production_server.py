@@ -7,7 +7,6 @@ import os
 # These are read while the app is imported, so they come first. A value set on the server wins.
 os.environ.setdefault('HTTPS', '1')
 os.environ.setdefault('PROXY', '1')
-os.environ.setdefault('NEW_WORKSPACES', '0')
 os.environ.setdefault('DEMO_NOTICE', '1')
 
 from waitress import serve  # noqa: E402

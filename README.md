@@ -135,7 +135,7 @@ Sütunlar `Person;Start;End;Hours`: kişi Guid veya mail, tarihler `2027-01-31` 
 
 Sunucuda `python production_server.py` ile çalışır: Waitress kullanır ve HTTPS, proxy ve test uyarısı ayarlarını kendisi açar.
 
-**Workspace ikonu:** Admin, Ayarlar → Workspace bölümünden gündüz ve gece modu için ayrı ikon yükleyebilir. Yüklenmezse uygulamanın kendi ikonu görünür.
+**Workspace adı ve ikonu:** Admin, Ayarlar → Workspace bölümünden menüde görünen adı değiştirebilir, gündüz ve gece modu için ayrı ikon yükleyebilir. Boş bırakılırsa uygulamanın kendi adı ve ikonu görünür.
 
 `instance/` klasörü gerçek veriyi ve anahtarı tutar, Git'e girmez ve paylaşılmamalıdır.
 

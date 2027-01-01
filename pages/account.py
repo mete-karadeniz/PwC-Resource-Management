@@ -1,7 +1,7 @@
 """Signing in and out, opening an account, and the page that opens first."""
 
 import os
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from flask import flash, redirect, render_template, request, url_for
 from flask_login import current_user, login_required, login_user, logout_user
@@ -25,6 +25,7 @@ from security import (
 
 # On a server, NEW_WORKSPACES=0 leaves only joining with a code.
 NEW_WORKSPACES = os.environ.get('NEW_WORKSPACES') != '0'
+NEW_PER_DAY = 50  # For everyone together. One address also has the limit of wrong attempts (security.py).
 app.jinja_env.globals['new_workspaces'] = NEW_WORKSPACES
 
 
@@ -118,6 +119,11 @@ def register():
             if not workspace_name:
                 flash('Workspace adı gerekli.', 'error')
                 return render_template('register.html')
+            since = datetime.utcnow() - timedelta(days=1)
+            if wait_minutes('yeni workspace') or Workspace.query.filter(Workspace.created_at > since).count() >= NEW_PER_DAY:
+                flash('Kısa sürede çok fazla workspace açıldı. Daha sonra tekrar dene.', 'error')
+                return render_template('register.html'), 429
+            wrong_attempt('yeni workspace')  # Not wrong, only counted.
             ws = Workspace(name=workspace_name, code=Workspace.generate_code())
             db.session.add(ws)
             db.session.flush()

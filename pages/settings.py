@@ -34,7 +34,7 @@ from models import (
     User,
 )
 from notice import forget_notices
-from pages.shared import clean_text, get_demand_page_name, import_key, next_position
+from pages.shared import APP_NAME, APP_NAME_LENGTH, clean_text, get_demand_page_name, import_key, next_position
 from space_pages import read_month_hours
 
 MAX_PLAN_DAYS = 5 * 366
@@ -106,6 +106,8 @@ def admin_settings():
         person_matches=matches,
         match_pairs=[[uid, person.id] for uid, person in matches.items()],
         demand_name=get_demand_page_name(),
+        default_app_name=APP_NAME,
+        app_name_length=APP_NAME_LENGTH,
         workspace=current_user.workspace,
         week_start=AppSettings.get(wid, 'week_start', ''),
         week_end=AppSettings.get(wid, 'week_end', ''),
@@ -232,6 +234,18 @@ def update_unit_label():
     if not isinstance(name, str) or len(name.strip()) > 30:
         return jsonify(success=False, error='Ad en fazla 30 karakter olabilir.'), 400
     AppSettings.set(ws_id(), 'unit_label', name.strip())
+    return jsonify(success=True)
+
+
+@app.post('/api/settings/app-name')
+@admin_required
+def update_app_name():
+    data = request.get_json(silent=True)
+    name = data.get('name') if isinstance(data, dict) else None
+    name = ' '.join(name.split()) if isinstance(name, str) else None
+    if name is None or len(name) > APP_NAME_LENGTH or not name.isprintable():
+        return jsonify(success=False, error=f'Ad en fazla {APP_NAME_LENGTH} karakter olabilir.'), 400
+    AppSettings.set(ws_id(), 'app_name', name)
     return jsonify(success=True)
 
 

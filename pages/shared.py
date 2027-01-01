@@ -15,6 +15,9 @@ from models import AppSettings, Booking, BookingAudit, DailyAllocation, Person
 from space import space_subs
 
 
+APP_NAME, APP_NAME_LENGTH = 'RP Tool', 24
+
+
 def get_demand_page_name():
     if not current_user.is_authenticated:
         return 'Ana Sayfa'
@@ -26,6 +29,11 @@ def get_unit_label():
     if space_subs():
         return 'Subhub'
     return AppSettings.get(ws_id(), 'unit_label', '') or 'Ünite'
+
+
+def get_app_name():
+    """What the app is called in the menu of this workspace."""
+    return (AppSettings.get(ws_id(), 'app_name', '') if current_user.is_authenticated else '') or APP_NAME
 
 
 def allocations_by_booking(query):

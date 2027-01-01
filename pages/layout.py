@@ -14,14 +14,14 @@ from core import app, get_month_label, get_week_label
 from models import Booking, ENGAGEMENT_ROLES
 from pages.booking_checks import day_limits
 from pages.requests import pending_request_count
-from pages.shared import allocations_by_booking, get_demand_page_name, get_unit_label
+from pages.shared import APP_NAME, allocations_by_booking, get_app_name, get_demand_page_name, get_unit_label
 
 
 @app.context_processor
 def utility_processor():
     try:
         units, mine = get_active_units(), visible_units()
-        dpn = get_demand_page_name()
+        dpn, app_name = get_demand_page_name(), get_app_name()
         titles = get_active_titles()
         unit_label = get_unit_label() if current_user.is_authenticated else 'Ünite'
         ws_code = current_user.workspace.code if current_user.is_authenticated else ''
@@ -29,7 +29,7 @@ def utility_processor():
         pending = pending_request_count() if current_user.is_authenticated and current_user.can_edit_plan() else 0
     except Exception:
         units, mine, titles, pending = [], [], [], 0
-        dpn, unit_label = 'Ana Sayfa', 'Ünite'
+        dpn, unit_label, app_name = 'Ana Sayfa', 'Ünite', APP_NAME
         ws_code, ws_name = '', ''
     return {
         'get_week_label': get_week_label,
@@ -42,6 +42,7 @@ def utility_processor():
         'pending_requests': pending,
         'active_titles': titles,
         'demand_page_name': dpn,
+        'app_name': app_name,
         'ws_code': ws_code,
         'ws_name': ws_name,
     }
