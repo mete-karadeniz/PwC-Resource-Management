@@ -120,6 +120,8 @@ Sütunlar `Person;Start;End;Hours`: kişi Guid veya mail, tarihler `2027-01-31` 
 | **Unutulan şifre** | `flask --app app reset-password <kullanıcı adı>` |
 | **Workspace'leri görme** | `flask --app app workspaces` |
 | **Workspace silme** | `flask --app app delete-workspace <numara>`: adını yazarak onaylanır, önce yedek alınır |
+| **Yönetim paneli** | Sunucunun kendisinde <http://127.0.0.1:8003>: bütün workspace'ler, hesapları ve silme. Girebilecek hesabın kullanıcı adı `instance/panel_hesabi.txt` içindedir |
+| **Test verisi** | `flask --app app test-data <numara>`: 1000 uydurma kişi ve engagement ekler. `--remove` yalnızca onları siler |
 | **Güncelleme** | Yeni dosyaları koyup uygulamayı yeniden başlat. Eksik tablo ve sütunlar kendiliğinden eklenir; önce yedek al |
 
 `flask` komutunu sanal ortamdan çalıştır (`.\.venv\Scripts\flask.exe`).

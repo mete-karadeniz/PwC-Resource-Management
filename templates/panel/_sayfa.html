@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Site yönetimi{% endblock %}</title>
+    <link rel="icon" href="/static/img/app-icon-light.svg">
+    <link rel="stylesheet" href="/static/vendor/inter/inter.css">
+    <link rel="stylesheet" href="/static/css/panel.css">
+</head>
+<body>
+    <main>
+        {% for text in get_flashed_messages() %}<p class="message" role="status">{{ text }}</p>{% endfor %}
+        {% block body %}{% endblock %}
+    </main>
+</body>
+</html>

@@ -57,6 +57,8 @@ Uygulama Python (Flask) ile yazılmış bir web uygulamasıdır. Bir sayfa açı
 | `core.py` | Uygulamanın kendisi: ayarlar, oturum ve şablonların ortak biçimleri |
 | `schema.py` | Tabloları oluşturur, eski veritabanına eksikleri ekler, yenisine küçük örnek veri koyar |
 | `commands.py` | Terminal komutları: `backup`, `reset-password`, `import-leave`, `workspaces`, `delete-workspace` |
+| `owner_panel.py` | Yalnızca sunucudan açılan yönetim paneli (`templates/panel/`) |
+| `testdata.py` | Çok kayıtla deneme yapmak için uydurma kişi, engagement ve booking üretir, geri siler |
 | `workspaces.py` | Sunucuyu işleten için bütün workspace'lerin özeti ve birini her şeyiyle silme |
 | `database.py` | Veritabanı bağlantısının ortak nesnesi. |
 | `models.py` | Veritabanı tabloları: kullanıcı, kişi, engagement, booking, talep, senaryo, geçmiş ve Hub kayıtları |

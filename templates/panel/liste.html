@@ -1,0 +1,15 @@
+{% extends 'panel/_sayfa.html' %}
+{% block body %}<header>
+    <div><h1>Workspace’ler</h1><p>{{ rows|length }} workspace, {{ rows|sum(attribute='users') }} hesap{% if backup and backup[0] %} · Son yedek {{ backup[0]|moment }}{% endif %}</p></div>
+    <form method="post" action="/cikis"><button>Çıkış</button></form>
+</header>
+<div class="card scroll"><table>
+    <thead><tr><th>Workspace</th><th>Admin</th><th>Açılış</th><th>Son giriş</th><th class="n">Hesap</th><th class="n">Kişi</th><th class="n">Engagement</th><th class="n">Booking</th></tr></thead>
+    <tbody>{% for ws in rows %}<tr>
+        <td><a href="/workspace/{{ ws.id }}">{{ ws.name }}</a>{% if ws.id == own %} <span class="tag">senin</span>{% endif %}</td>
+        <td>{% for user in ws.admins %}{{ user.display_name }}{% if not loop.last %}, {% endif %}{% else %}—{% endfor %}</td>
+        <td>{{ ws.created|moment }}</td><td>{{ ws.last_login|moment }}</td>
+        <td class="n">{{ ws.users }}</td><td class="n">{{ ws.people }}</td><td class="n">{{ ws.engagements }}</td><td class="n">{{ ws.bookings }}</td>
+    </tr>{% endfor %}</tbody>
+</table></div>
+<p class="note">Saatler UTC’dir, Türkiye saati 3 saat ileridir. Workspace’lerin içindeki planlar burada gösterilmez.</p>{% endblock %}

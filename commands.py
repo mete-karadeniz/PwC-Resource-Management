@@ -12,6 +12,7 @@ from database import db
 from models import User, Workspace
 from schema import init_planner_schema
 from security import password_problem
+from testdata import add_test_data, remove_test_data
 from workspaces import delete_workspace, summaries
 
 
@@ -77,6 +78,31 @@ def remove_workspace(number):
     if path is not None:
         click.echo('Silmeden önce yedek alındı: yedekler/' + back_up(path, again=True))
     click.echo(f'Silindi: {delete_workspace(number)} kayıt.')
+
+
+@app.cli.command('test-data')
+@click.argument('number', type=int)
+@click.option('--people', default=1000, type=click.IntRange(1, 5000), show_default=True)
+@click.option('--engagements', default=1000, type=click.IntRange(1, 5000), show_default=True)
+@click.option('--remove', is_flag=True, help='Yalnızca uydurma kayıtları siler.')
+def test_data(number, people, engagements, remove):
+    """Bir workspace'e uydurma kişi, engagement ve booking ekler ya da onları geri siler. Önce yedek alır."""
+    init_planner_schema()
+    ws = db.session.get(Workspace, number)
+    if ws is None:
+        raise click.ClickException('Böyle bir workspace yok. Numaralar için: flask --app app workspaces')
+    path = database_file(app)
+    if path is not None:
+        click.echo('Yedek alındı: yedekler/' + back_up(path, again=True))
+    if remove:
+        gone = remove_test_data(number)
+        click.echo(f'{ws.name}: {gone[0]} uydurma kişi ve {gone[1]} uydurma engagement silindi.')
+        return
+    try:
+        made = add_test_data(number, people, engagements)
+    except ValueError as exc:
+        raise click.ClickException(str(exc))
+    click.echo(f'{ws.name}: {made[0]} kişi, {made[1]} engagement ve {made[2]} booking eklendi.')
 
 
 @app.cli.command('import-leave')

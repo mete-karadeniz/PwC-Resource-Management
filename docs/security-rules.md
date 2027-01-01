@@ -13,7 +13,8 @@ Son kontrol: 28.12.2026. Kod okuması ve otomatik testlerle yapıldı; bağıms�
 4. **Gelen her değer sunucuda denetlenir:** türü, uzunluğu, aralığı ve listede olup olmadığı.
 5. **İstekten yalnızca adı bilinen alanlar okunur.** Rol, çalışma alanı ve sahip bilgisi istekten alınmaz.
 6. **Dışarıya bağlantı yoktur.** Yazı tipi ve ikonlar dahil her şey projeden gelir.
-7. **Gizli bilgi Git'e girmez.** Veritabanı, yedekler ve imza anahtarı `instance/` içindedir.
+7. **Yönetim paneli dışarıya kapalıdır.** Ayrı bir uygulamadır, yalnızca `127.0.0.1` adresini dinler; tünele veya proxy'ye eklenmemelidir.
+8. **Gizli bilgi Git'e girmez.** Veritabanı, yedekler ve imza anahtarı `instance/` içindedir.
 
 ## Kontrol edilen 18 madde
 

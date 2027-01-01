@@ -1,0 +1,13 @@
+{% extends 'panel/_sayfa.html' %}
+{% block title %}{{ ws.name }} · Site yönetimi{% endblock %}
+{% block body %}<header><div><p><a href="/">← Workspace’ler</a></p><h1>{{ ws.name }}</h1>
+    <p>Açılış {{ ws.created|moment }} · {{ ws.people }} kişi, {{ ws.engagements }} engagement, {{ ws.bookings }} booking</p></div></header>
+<div class="card scroll"><table>
+    <thead><tr><th>Hesap</th><th>Ad</th><th>Mail</th><th>Rol</th><th>Kayıt</th><th>Son giriş</th></tr></thead>
+    <tbody>{% for user in accounts %}<tr><td>{{ user.username }}</td><td>{{ user.display_name }}</td><td>{{ user.email or '—' }}</td><td>{{ user.role|capitalize }}</td><td>{{ user.created_at|moment }}</td><td>{{ user.last_login|moment }}</td></tr>{% endfor %}</tbody>
+</table></div>
+{% if ws.id == own %}<p class="note">Bu senin workspace’in; buradan silinemez.</p>{% else %}<div class="card danger">
+    <h2>Workspace’i sil</h2>
+    <p>Hesaplarıyla ve içindeki her şeyle kalıcı olarak silinir. Önce yedek alınır. Onaylamak için adını yaz: <strong>{{ ws.name }}</strong></p>
+    <form method="post" action="/workspace/{{ ws.id }}/sil"><input name="name" required autocomplete="off" aria-label="Workspace adı"><button class="delete">Kalıcı olarak sil</button></form>
+</div>{% endif %}{% endblock %}
