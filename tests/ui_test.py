@@ -254,6 +254,20 @@ def hafta_acip_kapatinca_basliklar_hizali_kalir():
 
 
 @check
+def yenilemede_iskelet_gorunur():
+    """The outline stands there from the first moment, from the menu and after a reload, and gives way to the table."""
+    page.add_init_script("""new MutationObserver(() => { if (document.querySelector('.page-skeleton')) window.iskelet = true; })
+        .observe(document, { childList: true, subtree: true })""")
+    for path in ('/merge', '/availability', '/unit/FS'):
+        go(path)
+        page.reload()
+        page.wait_for_selector('.gantt-table .gantt-cell')
+        assert page.evaluate('window.iskelet'), path
+        until(lambda: page.locator('.page-skeleton, .view-wait').count() == 0, path + ': iskelet kalktı mı')
+        assert page.locator('.gantt-table .gantt-cell').first.is_visible(), path
+
+
+@check
 def excel_iner():
     for path in ('/availability?scale=week', '/merge?scale=week'):
         go(path)

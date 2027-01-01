@@ -20,14 +20,10 @@
     {% set table_pages = {'merge': demand_page_name, 'availability': 'Ekip Planı', 'unit_view': (request.view_args or {}).get('short_name'), 'hub.group_page': 'Görev Tablosu', 'hub.my_tasks': 'Görevlerim', 'hub.team_page': 'Ekip Tablosu'} %}{% if request.endpoint in table_pages %}<script data-view-wait="{{ table_pages[request.endpoint] }} açılıyor…"{% if in_hub and not space_group %} data-fetched{% endif %}>
         // One card from the click until the table is ready: the page that was left hands over its text, and this one shows the same card
         // before anything else is painted. The table stays out of sight until its filters and format are applied (see reveal in main.js).
-        (({viewWait:label, fetched}) => { try {
+        (({viewWait:label}) => { try {
             const path = location.pathname, wait = JSON.parse(sessionStorage.getItem('planner.pageWait')), carried = wait && Date.now() - wait.at < 30000 ? wait.label : '';
             sessionStorage.removeItem('planner.pageWait');
-            const saved = sessionStorage.getItem('planner.filters:' + path) || (localStorage.getItem('planner.rememberFilters') === 'true' && localStorage.getItem('planner.keptFilters:' + path));
-            const filtered = saved && Object.values(JSON.parse(saved)).some(value => value && value !== '[]'), once = JSON.parse(sessionStorage.getItem('planner.typeFilterTeamView'));
-            const format = !path.endsWith('/availability') ? null : once?.path === path + location.search ? once.value : localStorage.getItem('planner.team.rememberFormat') === 'true' ? localStorage.getItem('planner.team.format') : null;
-            // The tables of a group with tasks are fetched after the page, so they always wait.
-            if (fetched === undefined && !carried && !filtered && (!format || format === 'hourly')) return;
+            // Also after a reload, when no other page handed over its outline.
             document.documentElement.classList.add('view-pending');
             // A new time scale has its own message on the table.
             if (carried || !document.body.classList.contains('scale-preparing')) {
