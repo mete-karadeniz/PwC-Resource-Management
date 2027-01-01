@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="tr" data-theme="light" data-palette="momentum">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex">
+    <title>{% block title %}{{ title }}{% endblock %} - Resource Planner</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/legal.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='vendor/inter/inter.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='vendor/fontawesome/css/fontawesome.min.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='vendor/fontawesome/css/solid.min.css') }}">
+    <link id="app-favicon" rel="icon" href="{{ brand.light }}"
+          data-light="{{ brand.light }}"
+          data-dark="{{ brand.dark }}">
+    <script src="{{ url_for('static', filename='js/theme_brand.js') }}"></script>
+</head>
+<body class="legal-body">
+    {% block body %}<main class="legal-page">
+        <nav class="legal-tabs" aria-label="Yasal metinler">
+            {% for name, label in legal_texts.items() %}<a href="/yasal/{{ name }}"{% if name == current %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+        </nav>
+        <article class="legal-text">
+            <h1>{{ title }}</h1>
+            <p class="legal-date">Son güncelleme: {{ updated }}</p>
+            {% block text %}{% endblock %}
+        </article>
+        <p class="legal-back"><a href="/">Siteye dön</a></p>
+    </main>{% endblock %}
+</body>
+</html>

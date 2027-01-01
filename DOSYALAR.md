@@ -61,6 +61,7 @@ Uygulama Python (Flask) ile yazılmış bir web uygulamasıdır. Bir sayfa açı
 | `models.py` | Veritabanı tabloları: kullanıcı, kişi, engagement, booking, talep, senaryo, geçmiş ve Hub kayıtları |
 | `access.py` | Kimin hangi engagement ve üniteyi göreceği, plan haftaları, Türkçe sıralama |
 | `security.py` | Oturum anahtarı, çerez ve güvenlik başlıkları, başka sitelerden gelen istekleri reddetme, şifre kuralları ve yanlış deneme sınırı |
+| `notice.py` | Test sunucusu uyarısı ve yasal metinler (`templates/legal/`); yalnızca `DEMO_NOTICE=1` iken açılır |
 | `backup.py` | Günlük otomatik yedek; en yeni 14 tanesini tutar |
 | `assets.py` | JavaScript ve CSS adreslerine sürüm işareti ekler; güncelleme normal yenilemeyle gelir |
 
@@ -110,6 +111,7 @@ Uygulama Python (Flask) ile yazılmış bir web uygulamasıdır. Bir sayfa açı
 | `pages/spreadsheets.py` | Yüklenen dosyaları okuma ve Excel şablonlarını hazırlama |
 | `pages/booking_import.py` | Excel'den booking yükleme: şablon, kontrol, plana veya senaryoya yazma |
 | `pages/settings.py` | Ayarlar: hesaplar, üniteler, unvanlar, tatiller, çalışma saatleri |
+| `pages/icons.py` | Workspace'in gündüz ve gece ikonu: yükleme, yeniden çizme, gösterme |
 | `pages/layout.py` | Bütün şablonların kullandığı ortak bilgiler |
 | `pages/shared.py` | Sayfaların ortak küçük fonksiyonları |
 
@@ -234,6 +236,7 @@ Adı `_` ile başlayanlar tek başına açılmaz, başka sayfaların içine yerl
 | `settings_page.js` | Ayarlar: ay kartları, kaydetme ve sayfanın bulunduğun yerde kalması |
 | `sort_list.js` | Listeleri sürükleyerek sıralama |
 | `icon_list.js` | Ünite ve subhub ikonları |
+| `workspace_icon.js` | Ayarlar'da workspace ikonunu yükleme ve kaldırma |
 | `hub.js` | Hub grubu oluşturma ve kurulumu |
 | `hub_table.js` | Hub tabloları: Görev Tablosu, Görevlerim, Ekip Tablosu |
 
@@ -241,9 +244,7 @@ Adı `_` ile başlayanlar tek başına açılmaz, başka sayfaların içine yerl
 
 | Dosya | Ne işe yarar |
 |---|---|
-| `static/img/pwc-mark.svg` | Sekme simgesi |
-| `static/img/pwc_logo_light.png` | Açık tema logosu |
-| `static/img/pwc_logo_night.png` | Koyu tema logosu |
+| `static/img/app-icon-light.svg`, `app-icon-dark.svg` | Uygulamanın varsayılan ikonu; workspace kendi ikonunu yükleyebilir |
 | `static/img/stock-box.svg` | Stok booking'lerinin kutu simgesi |
 | `static/vendor/README.md` | Hazır paketlerin kaynağı ve lisansları |
 | `static/vendor/inter/` | Inter yazı tipi: `inter.css`, `inter-latin.woff2`, `inter-latin-ext.woff2` (Türkçe harfler) |
@@ -268,6 +269,8 @@ Testler gerçek veritabanına dokunmaz. Çalıştırma README'de anlatılır.
 | `test_records.py` | Kişi ve engagement alanları, Excel ve CSV yükleme, eski veritabanını güncelleme |
 | `test_release.py` | Plan sayfaları, ölçekler, kopyalama, taşıma, bölme ve geri alma |
 | `test_requests.py` | Talep açma, onay, red ve roller |
+| `test_icons.py` | Workspace ikonu: yetki, ayrı alanlar ve zararlı dosyalar |
+| `test_notice.py` | Test sunucusu uyarısı ve onay kaydı |
 | `test_security.py` | Yetkisiz erişim, şifreler, oturum anahtarı, yedek ve sürüm işaretleri |
 | `test_space.py` | Planlamaya benzer grupların verisinin ayrı kalması |
 | `test_staffing.py` | Uygun kişi sıralaması, aynı anda değişiklik ve booking geçmişi |

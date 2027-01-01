@@ -131,6 +131,11 @@ Sütunlar `Person;Start;End;Hours`: kişi Guid veya mail, tarihler `2027-01-31` 
 | `HTTPS=1` | HTTPS arkasında çalışırken çerezleri yalnızca şifreli bağlantıda gönderir |
 | `PROXY=1` | Tek bir proxy arkasında çalışırken ziyaretçinin gerçek adresini kullanır |
 | `NEW_WORKSPACES=0` | Kayıt sayfasından yeni çalışma alanı açmayı kapatır |
+| `DEMO_NOTICE=1` | Test sunucusu uyarısını ve yasal metinleri açar. Sorumlunun adı ve maili `instance/iletisim.txt` içindedir |
+
+Sunucuda `python production_server.py` ile çalışır: Waitress kullanır ve HTTPS, proxy ve test uyarısı ayarlarını kendisi açar.
+
+**Workspace ikonu:** Admin, Ayarlar → Workspace bölümünden gündüz ve gece modu için ayrı ikon yükleyebilir. Yüklenmezse uygulamanın kendi ikonu görünür.
 
 `instance/` klasörü gerçek veriyi ve anahtarı tutar, Git'e girmez ve paylaşılmamalıdır.
 

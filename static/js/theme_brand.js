@@ -48,7 +48,7 @@
         if (brand && version === 1) brand.hidden = true; // Later switches keep the old logo until the new one is ready.
         probe.onload = () => {
             if (version !== generation) return;
-            icon.type = 'image/png';
+            icon.removeAttribute('type');
             icon.href = url;
             const img = document.getElementById('app-brand-mark');
             if (img) {
@@ -58,7 +58,7 @@
         };
         probe.onerror = () => {
             if (version !== generation) return;
-            icon.type = 'image/svg+xml';
+            icon.removeAttribute('type');
             icon.href = fallback;
             const img = document.getElementById('app-brand-mark');
             if (img) {

@@ -75,7 +75,7 @@
                         </div>
                     </div>
                     <div class="manage-item-actions">
-                        <a href="{{ url_for('engagement_detail', engagement_id=eng.id) }}" class="action-btn" title="Detay"><i class="fas fa-external-link-alt"></i></a>
+                        <a href="{{ url_for('engagement_detail', engagement_id=eng.id) }}" class="action-btn" title="Detay" aria-label="{{ eng.name }} detayı"><i class="fas fa-external-link-alt"></i></a>
                         <button class="action-btn action-delete" onclick="deleteEngagement({{ eng.id }})" aria-label="Sil" data-hold="Engagement, bütün booking ve talepleriyle birlikte silinir. Geri alınamaz." data-hold-ms="1100"><i class="fas fa-trash-alt"></i></button>
                     </div>
                 </div>

@@ -1,0 +1,23 @@
+{% extends 'legal/_page.html' %}
+{% block title %}Test sunucusu{% endblock %}
+{% block body %}<main class="legal-page legal-gate">
+    <div class="legal-text">
+        <i class="fas fa-flask legal-icon" aria-hidden="true"></i>
+        <h1>Bu bir test sunucusudur</h1>
+        <p>Resource Planner deneme amacıyla yayındadır. Devam etmeden önce bilmen gerekenler:</p>
+        <ul>
+            <li><strong>Gerçek veri girme.</strong> Gerçek müşteri, çalışan veya şirket bilgisi yazma ve yükleme; yalnızca uydurma veri kullan.</li>
+            <li><strong>Resmî bir site değildir.</strong> Burada adı veya logosu geçebilecek hiçbir şirket tarafından işletilmez ve onaylanmaz.</li>
+            <li><strong>Veriler silinebilir.</strong> Site haber verilmeden kapanabilir, içindekiler kaybolabilir.</li>
+        </ul>
+        {% if missing %}<p class="legal-error" role="alert">Devam etmek için iki kutuyu da işaretle.</p>{% endif %}
+        <form method="post" action="/uyari">
+            <label class="legal-check"><input type="checkbox" name="terms" value="1" required>
+                <span><a href="/yasal/kullanim-kosullari" target="_blank" rel="noopener">Kullanım Koşulları ve Gizlilik Yükümlülüğü</a>’nü okudum, kabul ediyorum; 18 yaşımı doldurdum.</span></label>
+            <label class="legal-check"><input type="checkbox" name="informed" value="1" required>
+                <span><a href="/yasal/aydinlatma-metni" target="_blank" rel="noopener">KVKK Aydınlatma Metni</a>’ni okudum, kişisel verilerimin nasıl işlendiği hakkında bilgilendirildim.</span></label>
+            <button type="submit" class="login-btn">Devam et</button>
+        </form>
+        <p class="legal-small">Kabul etmiyorsan bu sayfayı kapatabilirsin. Site yalnızca çalışması için gereken çerezleri kullanır: <a href="/yasal/cerezler" target="_blank" rel="noopener">Çerez Bilgilendirmesi</a>.</p>
+    </div>
+</main>{% endblock %}

@@ -1,0 +1,49 @@
+{% extends 'legal/_page.html' %}
+{% block text %}
+<p>Bu metin, 6698 sayılı Kişisel Verilerin Korunması Kanunu’nun (KVKK) 10. maddesi uyarınca bilgilendirme amacıyla hazırlanmıştır. Bir rıza metni değildir.</p>
+<h2>1. Veri sorumlusu</h2>
+<p>Kişisel verilerin, veri sorumlusu sıfatıyla {% include 'legal/_owner.html' %} tarafından işlenir.</p>
+<h2>2. İşlenen veriler, amaçlar ve hukuki sebepler</h2>
+<div class="legal-table"><table>
+    <thead><tr><th>Veri</th><th>Amaç</th><th>Hukuki sebep</th></tr></thead>
+    <tbody>
+        <tr><td>Hesap: kullanıcı adı, görünen ad, yazdıysan e-posta, şifrenin geri çevrilemeyen özeti, rol, çalışma alanı</td><td>Hesap açmak, giriş yaptırmak, yetkileri uygulamak</td><td>Sözleşmenin kurulması veya ifası (m. 5/2-c)</td></tr>
+        <tr><td>Kullanım: hesabın açılış ve son giriş zamanı, oturum bilgisi, yaptığın plan ve görev değişikliklerinin geçmişi</td><td>Siteyi çalıştırmak, değişiklikleri izlemek ve geri almak</td><td>Sözleşmenin ifası (m. 5/2-c), meşru menfaat (m. 5/2-f)</td></tr>
+        <tr><td>Güvenlik: IP adresi ve bağlantı bilgisi</td><td>Şifre denemelerini ve saldırıları engellemek</td><td>Meşru menfaat (m. 5/2-f)</td></tr>
+        <tr><td>Onay kaydı: kabul ettiğin metnin sürümü ve zamanı</td><td>Bilgilendirmenin yapıldığını gösterebilmek</td><td>Hakkın tesisi, kullanılması veya korunması (m. 5/2-e)</td></tr>
+        <tr><td>Siteye yazdığın veya yüklediğin içerik</td><td>Uygulamanın denenmesi</td><td>Sözleşmenin ifası (m. 5/2-c)</td></tr>
+    </tbody>
+</table></div>
+<p>Siteye gerçek kişisel veri girilmemesi gerekir; bu, Kullanım Koşulları’nın şartıdır. Otomatik karar verme, profil çıkarma, reklam ve ziyaretçi analizi yapılmaz.</p>
+<h2>3. Toplama yöntemi</h2>
+<p>Veriler elektronik ortamda, doldurduğun formlar, yüklediğin dosyalar ve siteyi kullanman sırasında oluşan teknik kayıtlar yoluyla toplanır.</p>
+<h2>4. Kimlere aktarılır</h2>
+<ul>
+    <li><strong>Cloudflare, Inc. (ABD):</strong> Siteye gelen bütün trafik, güvenlik ve erişim için bu şirketin ağından geçer. Bu nedenle IP adresin, bağlantı bilgin ve siteyle alışverişin yurt dışındaki sunucularda işlenebilir. Yurt dışına aktarım KVKK’nın 9. maddesine tabidir.</li>
+    <li><strong>Diğer kullanıcılar:</strong> Aynı çalışma alanındaki yetkili kullanıcılar adını ve yaptığın değişiklikleri görebilir.</li>
+    <li><strong>Yetkili kurumlar:</strong> Kanunen zorunlu olduğunda, talep edilen bilgiyle sınırlı olarak.</li>
+</ul>
+<p>Veriler satılmaz ve pazarlama için paylaşılmaz. Veritabanı, siteyi işletenin Türkiye’deki bilgisayarında tutulur.</p>
+<h2>5. Saklama süresi</h2>
+<ul>
+    <li>Hesap ve onay kaydı: hesap silinene kadar.</li>
+    <li>Değişiklik geçmişi: test ortamı kapatılana veya silinmesini isteyene kadar. Hesap silindiğinde kayıt hesaptan ayrılır, geçmişte yazılı ad ise başvurun üzerine silinir.</li>
+    <li>Yanlış şifre denemelerindeki IP adresi: yalnızca bellekte, yaklaşık 15 dakika sayılır; en geç uygulama yeniden başladığında silinir.</li>
+    <li>Günlük yedekler: son 14 kopya. Silinen veri bu kopyalardan en geç onlar yenilenince çıkar.</li>
+</ul>
+<h2>6. Verilerinin silinmesini isteme</h2>
+<p>Hesabının ve verilerinin silinmesini istediğinde kullanıcı adını yazarak {% if mail %}<a href="mailto:{{ mail }}?subject=Veri%20silme%20talebi">{{ mail }}</a> adresine başvur{% else %}veri sorumlusuna başvur{% endif %}. Çalışma alanının yöneticisi de hesabını silebilir. Silinen hesap yeniden açılamaz.</p>
+<h2>7. Hakların</h2>
+<p>KVKK’nın 11. maddesine göre veri sorumlusuna başvurarak;</p>
+<ul>
+    <li>kişisel verinin işlenip işlenmediğini öğrenme, işlenmişse bilgi isteme,</li>
+    <li>işlenme amacını ve amacına uygun kullanılıp kullanılmadığını öğrenme,</li>
+    <li>yurt içinde veya yurt dışında aktarıldığı kişileri bilme,</li>
+    <li>eksik veya yanlış işlenmişse düzeltilmesini isteme,</li>
+    <li>kanundaki şartlar çerçevesinde silinmesini veya yok edilmesini isteme,</li>
+    <li>düzeltme ve silmenin, aktarıldığı kişilere bildirilmesini isteme,</li>
+    <li>yalnızca otomatik sistemlerle analiz sonucu aleyhine bir sonuç çıkmasına itiraz etme,</li>
+    <li>kanuna aykırı işleme nedeniyle zarara uğrarsan zararının giderilmesini isteme</li>
+</ul>
+<p>haklarına sahipsin. Başvurunu {% if mail %}<a href="mailto:{{ mail }}">{{ mail }}</a> adresine{% else %}yukarıda adı geçen veri sorumlusuna{% endif %} iletebilirsin. Başvurular en geç 30 gün içinde cevaplanır. Cevabı yetersiz bulursan Kişisel Verileri Koruma Kurulu’na şikâyette bulunabilirsin.</p>
+{% endblock %}

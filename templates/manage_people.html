@@ -92,7 +92,7 @@
                                 id="status-btn-{{ person.id }}" onclick="togglePersonActive({{ person.id }})">
                             <span class="switch-track" aria-hidden="true"></span>
                         </button>
-                        <a href="{{ url_for('person_detail', person_id=person.id) }}" class="action-btn"><i class="fas fa-external-link-alt"></i></a>
+                        <a href="{{ url_for('person_detail', person_id=person.id) }}" class="action-btn" title="Detay" aria-label="{{ person.name }} detayı"><i class="fas fa-external-link-alt"></i></a>
                         <button class="action-btn action-delete" onclick="deletePerson({{ person.id }})" aria-label="Sil" data-hold="Kişi, bütün booking’leriyle birlikte silinir. Geri alınamaz." data-hold-ms="1100"><i class="fas fa-trash-alt"></i></button>
                     </div>
                 </div>

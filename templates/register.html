@@ -5,16 +5,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Kayıt - Resource Planner</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    {% if demo_notice %}<link rel="stylesheet" href="{{ url_for('static', filename='css/legal.css') }}">{% endif %}
     <link rel="stylesheet" href="{{ url_for('static', filename='vendor/inter/inter.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='vendor/fontawesome/css/fontawesome.min.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='vendor/fontawesome/css/solid.min.css') }}">
-    <link id="app-favicon" rel="icon" href="{{ url_for('static', filename='img/pwc-mark.svg') }}"
-          data-light="{{ url_for('static', filename='img/pwc_logo_light.png') }}"
-          data-dark="{{ url_for('static', filename='img/pwc_logo_night.png') }}">
+    <link id="app-favicon" rel="icon" href="{{ brand.light }}"
+          data-light="{{ brand.light }}"
+          data-dark="{{ brand.dark }}">
     <script src="{{ url_for('static', filename='js/theme_brand.js') }}"></script>
 </head>
 <body class="login-body">
-    <div class="login-container" style="max-width:460px;">
+    <main class="login-container" style="max-width:460px;">
         <div class="login-card">
             <div class="login-logo">
                 <i class="fas fa-chart-gantt"></i>
@@ -35,21 +36,21 @@
 
             <form method="post" class="login-form" id="register-form">
                 <div class="login-field">
-                    <label><i class="fas fa-user"></i> Kullanıcı Adı</label>
-                    <input type="text" name="username" required maxlength="{{ max_username }}" placeholder="kullaniciadi" autocomplete="username">
+                    <label for="field-username"><i class="fas fa-user"></i> Kullanıcı Adı</label>
+                    <input id="field-username" type="text" name="username" required maxlength="{{ max_username }}" placeholder="kullaniciadi" autocomplete="username">
                 </div>
                 <div class="login-field">
-                    <label><i class="fas fa-id-card"></i> Görünen İsim</label>
-                    <input type="text" name="display_name" required maxlength="100" placeholder="Ad Soyad">
+                    <label for="field-display_name"><i class="fas fa-id-card"></i> Görünen İsim</label>
+                    <input id="field-display_name" type="text" name="display_name" required maxlength="100" placeholder="Ad Soyad">
                 </div>
                 <div class="login-field">
-                    <label><i class="fas fa-envelope"></i> E-posta</label>
-                    <input type="email" name="email" maxlength="200" placeholder="email@ornek.com">
+                    <label for="field-email"><i class="fas fa-envelope"></i> E-posta (isteğe bağlı)</label>
+                    <input id="field-email" type="email" name="email" maxlength="200" placeholder="email@ornek.com">
                     <p class="ws-hint">Kişi kaydındaki mailini yazarsan admin hesabını kolayca eşleştirir.</p>
                 </div>
                 <div class="login-field">
-                    <label><i class="fas fa-lock"></i> Şifre</label>
-                    <input type="password" name="password" required minlength="{{ min_password }}" placeholder="En az {{ min_password }} karakter" autocomplete="new-password">
+                    <label for="field-password"><i class="fas fa-lock"></i> Şifre</label>
+                    <input id="field-password" type="password" name="password" required minlength="{{ min_password }}" placeholder="En az {{ min_password }} karakter" autocomplete="new-password">
                 </div>
 
                 <!-- Workspace Seçimi -->
@@ -65,16 +66,16 @@
 
                     <div id="ws-create" class="ws-panel"{% if not new_workspaces %} style="display:none;"{% endif %}>
                         <div class="login-field">
-                            <label><i class="fas fa-building"></i> Workspace Adı</label>
-                            <input type="text" name="workspace_name" maxlength="200" placeholder="Örn: PwC Türkiye Ekibi">
+                            <label for="field-workspace_name"><i class="fas fa-building"></i> Workspace Adı</label>
+                            <input id="field-workspace_name" type="text" name="workspace_name" maxlength="200" placeholder="Örn: Denetim Ekibi">
                         </div>
                         <p class="ws-hint"><i class="fas fa-info-circle"></i> Workspace oluşturulduğunda ünik bir kod alacaksınız. Bu kodu ekibinizle paylaşarak onları davet edebilirsiniz.</p>
                     </div>
 
                     <div id="ws-join" class="ws-panel"{% if new_workspaces %} style="display:none;"{% endif %}>
                         <div class="login-field">
-                            <label><i class="fas fa-key"></i> Workspace Kodu</label>
-                            <input type="text" name="workspace_code" placeholder="Örn: AB12CD34" style="text-transform:uppercase; letter-spacing:2px; font-weight:600;">
+                            <label for="field-workspace_code"><i class="fas fa-key"></i> Workspace Kodu</label>
+                            <input id="field-workspace_code" type="text" name="workspace_code" placeholder="Örn: AB12CD34" style="text-transform:uppercase; letter-spacing:2px; font-weight:600;">
                         </div>
                         <p class="ws-hint"><i class="fas fa-info-circle"></i> Workspace kodunu admin'den alabilirsiniz.</p>
                     </div>
@@ -94,12 +95,13 @@
             </a>
 
             <div class="login-theme-toggle">
-                <button onclick="toggleLoginTheme()" class="theme-toggle-mini">
+                <button onclick="toggleLoginTheme()" class="theme-toggle-mini" type="button" title="Açık veya koyu tema" aria-label="Açık veya koyu tema">
                     <i class="fas fa-moon" id="login-theme-icon"></i>
                 </button>
             </div>
+            {% include 'legal/_links.html' %}
         </div>
-    </div>
+    </main>
     <script>
         function switchWsTab(tab, btn) {
             document.getElementById('ws-create').style.display = tab === 'create' ? 'block' : 'none';

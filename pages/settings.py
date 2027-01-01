@@ -33,6 +33,7 @@ from models import (
     Unit,
     User,
 )
+from notice import forget_notices
 from pages.shared import clean_text, get_demand_page_name, import_key, next_position
 from space_pages import read_month_hours
 
@@ -195,6 +196,7 @@ def forget_account(uid):
     StaffingDemand.query.filter_by(requested_by=uid).update({'requested_by': None}, synchronize_session=False)
     Scenario.query.filter_by(user_id=uid).update({'user_id': 0}, synchronize_session=False)  # Admins still see them.
     BookingUndo.query.filter_by(user_id=uid).delete(synchronize_session=False)
+    forget_notices(uid)
 
 
 @app.route('/api/user/<int:uid>', methods=['DELETE'])

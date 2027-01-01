@@ -17,6 +17,7 @@ from pages import (  # noqa: F401
     bookings_api,
     dashboard,
     history,
+    icons,
     layout,
     plan,
     record_import,
@@ -32,11 +33,15 @@ from backup import keep_copies
 from core import app
 from features import features
 from hub import hub
+from notice import ENABLED, TEXTS, notice
 from scenarios import scenarios
 from schema import init_planner_schema, seed_data
 from space_pages import space
 from supply import supply
 
+app.jinja_env.globals.update(demo_notice=ENABLED, legal_texts=TEXTS)
+if ENABLED:
+    app.register_blueprint(notice)  # First, so that its question comes before the sign-in of the other parts.
 for part in (hub, features, advice, scenarios, supply, space):
     app.register_blueprint(part)
 

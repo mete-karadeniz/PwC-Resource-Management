@@ -1,0 +1,19 @@
+{% extends 'legal/_page.html' %}
+{% block text %}
+<p>Site yalnızca çalışması ve istediğin tercihleri hatırlaması için gereken kayıtları kullanır. Reklam, izleme veya analiz çerezi yoktur.</p>
+<h2>Çerezler</h2>
+<div class="legal-table"><table>
+    <thead><tr><th>Ad</th><th>Ne için</th><th>Süre</th></tr></thead>
+    <tbody>
+        <tr><td><code>session</code></td><td>Oturumunu ve sayfalar arası geçici mesajları taşır</td><td>Tarayıcı kapanana kadar</td></tr>
+        <tr><td><code>remember_token</code></td><td>Giriş yaptığında oturumunun açık kalmasını sağlar</td><td>14 gün; çıkışta silinir</td></tr>
+        <tr><td><code>planner_notice</code></td><td>Test uyarısını kabul ettiğini hatırlar</td><td>{{ days }} gün</td></tr>
+        <tr><td><code>planner_side</code></td><td>En son açık olan bölümü (Plan veya Hub) hatırlar</td><td>1 yıl</td></tr>
+        <tr><td><code>__cf_bm</code>, <code>cf_clearance</code></td><td>Cloudflare’in güvenlik çerezleri; yalnızca gerektiğinde, saldırı ve bot koruması için oluşur</td><td>Cloudflare belirler</td></tr>
+    </tbody>
+</table></div>
+<h2>Tarayıcıda saklanan tercihler</h2>
+<p>Tema, renk, yazı boyutu, sabitlenen satırlar ve filtreler gibi görünüm tercihlerin tarayıcının yerel deposunda (<code>localStorage</code>, <code>sessionStorage</code>) tutulur.</p>
+<h2>Nasıl silinir</h2>
+<p>Çerezleri ve yerel kayıtları tarayıcının ayarlarından silebilir veya engelleyebilirsin. <code>session</code> ve <code>planner_notice</code> engellenirse site açılmaz. Kişisel verilerinin işlenmesi için <a href="/yasal/aydinlatma-metni">KVKK Aydınlatma Metni</a>’ne bakabilirsin.</p>
+{% endblock %}

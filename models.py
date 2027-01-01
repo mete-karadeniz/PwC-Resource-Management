@@ -34,6 +34,16 @@ class Workspace(db.Model):
                 return code
 
 
+class WorkspaceIcon(db.Model):
+    """The icon an admin chose for the light or the dark theme, as a small PNG; see pages/icons.py."""
+
+    __tablename__ = 'workspace_icons'
+    workspace_id = db.Column(db.Integer, db.ForeignKey('workspaces.id'), primary_key=True)
+    theme = db.Column(db.String(5), primary_key=True)
+    data = db.Column(db.LargeBinary, nullable=False)
+    mark = db.Column(db.String(12), nullable=False)
+
+
 class AppSettings(db.Model):
     __tablename__ = 'app_settings'
     id = db.Column(db.Integer, primary_key=True)

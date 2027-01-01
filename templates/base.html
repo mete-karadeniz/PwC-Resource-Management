@@ -5,12 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}Resource Planner{% endblock %}</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    {% if demo_notice %}<link rel="stylesheet" href="{{ url_for('static', filename='css/legal.css') }}">{% endif %}
     <link rel="stylesheet" href="{{ url_for('static', filename='vendor/inter/inter.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='vendor/fontawesome/css/fontawesome.min.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='vendor/fontawesome/css/solid.min.css') }}">
-    <link id="app-favicon" rel="icon" href="{{ url_for('static', filename='img/pwc-mark.svg') }}"
-          data-light="{{ url_for('static', filename='img/pwc_logo_light.png') }}"
-          data-dark="{{ url_for('static', filename='img/pwc_logo_night.png') }}">
+    <link id="app-favicon" rel="icon" href="{{ brand.light }}"
+          data-light="{{ brand.light }}"
+          data-dark="{{ brand.dark }}">
     <script src="{{ url_for('static', filename='js/theme_brand.js') }}"></script>
     <script src="{{ url_for('static', filename='js/interface_scale.js') }}"></script>
     <script src="{{ url_for('static', filename='js/page_skeleton.js') }}"></script>
@@ -41,14 +42,15 @@
             setTimeout(() => { document.documentElement.classList.remove('view-pending'); document.querySelectorAll('.view-wait,.page-skeleton').forEach(node => node.remove()); }, 30000);
         } catch (_) {} })(document.currentScript.dataset);
     </script>{% endif %}
+    <a class="skip-link" href="#main-content">İçeriğe geç</a>
     <aside class="sidebar" id="sidebar">
         <script>try { if (innerWidth > 768 && localStorage.getItem('planner.sidebar') === 'collapsed') document.getElementById('sidebar').classList.add('collapsed'); } catch (_) {}</script>
         <div class="sidebar-header">
             <div class="logo">
-                <img id="app-brand-mark" class="app-brand-mark" src="{{ url_for('static', filename='img/pwc-mark.svg') }}" alt="PwC" width="36" height="27">
+                <img id="app-brand-mark" class="app-brand-mark" src="{{ brand.light }}" alt="" width="36" height="27">
                 <span>RP Tool{% if in_hub %} <small class="side-badge">Hub</small>{% endif %}</span>
             </div>
-            <button class="sidebar-toggle" onclick="toggleSidebar()">
+            <button type="button" class="sidebar-toggle" onclick="toggleSidebar()" title="Menüyü daralt veya genişlet" aria-label="Menüyü daralt veya genişlet">
                 <i class="fas fa-bars"></i>
             </button>
         </div>
@@ -143,10 +145,11 @@
                     <i class="fas fa-sign-out-alt"></i>
                 </a>
             </div>
+            {% include 'legal/_links.html' %}
         </div>
     </aside>
 
-    <main class="main-content" id="main-content">
+    <main class="main-content" id="main-content" tabindex="-1">
         <header class="top-bar">
             <div class="top-bar-left">
                 <button class="mobile-menu-btn" onclick="toggleSidebar()">

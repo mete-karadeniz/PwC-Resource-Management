@@ -23,6 +23,21 @@
                         </div>
                     </div>
                 </div>
+                <div class="setting-row icon-setting" id="workspace-icon-setting">
+                    <div class="setting-info">
+                        <div class="setting-label">Workspace ikonu</div>
+                        <div class="setting-desc">Menüde ve tarayıcı sekmesinde, bu workspace’teki herkese görünür. PNG, JPG veya WebP; en fazla 1 MB. Arka planı saydam, kareye yakın bir resim en iyi sonucu verir. Yalnızca birini yüklersen iki temada da o kullanılır. Yalnızca kullanma hakkın olan bir resim yükle.</div>
+                    </div>
+                    <div class="icon-tiles">
+                        {% for theme, label in icon_themes.items() %}<div class="icon-tile" data-icon-theme="{{ theme }}">
+                            <span class="icon-preview icon-preview-{{ theme }}"><img src="{{ brand[theme] }}" alt="{{ label }} ikonu"></span>
+                            <span class="icon-tile-name">{{ label }} modu{% if theme not in own_icons %}<small>{{ 'diğer temanınki' if own_icons else 'varsayılan' }}</small>{% endif %}</span>
+                            <input type="file" accept="image/png,image/jpeg,image/webp" aria-label="{{ label }} modu için ikon seç" hidden>
+                            <span class="icon-tile-actions"><button type="button" class="btn btn-outline btn-sm" data-icon-pick aria-label="{{ label }} ikonunu yükle">{{ 'Değiştir' if theme in own_icons else 'Yükle' }}</button>
+                            {% if theme in own_icons %}<button type="button" class="btn btn-outline btn-sm" data-icon-remove aria-label="{{ label }} ikonunu kaldır">Kaldır</button>{% endif %}</span>
+                        </div>{% endfor %}
+                    </div>
+                </div>
             </div>
         </div>
     </div>
@@ -42,7 +57,7 @@
                                value="{{ demand_name if demand_name != 'Ana Sayfa' else '' }}"
                                class="setting-input"
                                placeholder="Sayfa adı girin...">
-                        <button onclick="saveDemandName()" class="setting-save-btn"><i class="fas fa-check"></i></button>
+                        <button onclick="saveDemandName()" class="setting-save-btn" aria-label="Sayfa adını kaydet"><i class="fas fa-check"></i></button>
                     </div>
                 </div>
                 <div class="setting-row" style="margin-bottom:16px;">
@@ -61,10 +76,10 @@
                         <div class="setting-desc">Gantt chart'ta gösterilecek tarih aralığı (Pazartesi seçin)</div>
                     </div>
                     <div class="setting-control">
-                        <input type="date" id="week-start-input" value="{{ week_start }}" class="setting-input" style="width:150px;">
+                        <input type="date" id="week-start-input" aria-label="Plan başlangıcı" value="{{ week_start }}" class="setting-input" style="width:150px;">
                         <span style="color:var(--text-muted);font-size:0.8rem;">→</span>
-                        <input type="date" id="week-end-input" value="{{ week_end }}" class="setting-input" style="width:150px;">
-                        <button onclick="saveWeekRange()" class="setting-save-btn"><i class="fas fa-check"></i></button>
+                        <input type="date" id="week-end-input" aria-label="Plan bitişi" value="{{ week_end }}" class="setting-input" style="width:150px;">
+                        <button onclick="saveWeekRange()" class="setting-save-btn" aria-label="Plan aralığını kaydet"><i class="fas fa-check"></i></button>
                     </div>
                 </div>
             </div>
@@ -95,7 +110,7 @@
             <div class="add-unit-form" id="add-title-form" style="display:none;">
                 <div class="add-unit-fields">
                     <input type="text" id="new-title-name" placeholder="Title adı" class="setting-input" style="flex:1;">
-                    <button onclick="addTitle()" class="setting-save-btn"><i class="fas fa-plus"></i></button>
+                    <button onclick="addTitle()" class="setting-save-btn" aria-label="Unvan ekle"><i class="fas fa-plus"></i></button>
                 </div>
             </div>
             <div class="settings-card-body" style="padding:0;">
@@ -147,7 +162,7 @@
                     </div>
 
                     <input type="color" id="new-unit-color" value="#6366f1" class="color-input">
-                    <button onclick="addUnit()" class="setting-save-btn"><i class="fas fa-plus"></i></button>
+                    <button onclick="addUnit()" class="setting-save-btn" aria-label="Ünite ekle"><i class="fas fa-plus"></i></button>
                 </div>
             </div>
             <div class="settings-card-body" style="padding:0;">
@@ -456,4 +471,4 @@ function deleteUser(id) {
 }
 </script>
 {% endblock %}
-{% block extra_js %}<script src="{{ url_for('static', filename='js/person_picker.js') }}"></script><script src="{{ url_for('static', filename='js/sort_list.js') }}"></script><script src="{{ url_for('static', filename='js/settings_page.js') }}"></script><script src="{{ url_for('static', filename='js/booking_import.js') }}"></script>{% endblock %}
+{% block extra_js %}<script src="{{ url_for('static', filename='js/person_picker.js') }}"></script><script src="{{ url_for('static', filename='js/sort_list.js') }}"></script><script src="{{ url_for('static', filename='js/settings_page.js') }}"></script><script src="{{ url_for('static', filename='js/booking_import.js') }}"></script><script src="{{ url_for('static', filename='js/workspace_icon.js') }}"></script>{% endblock %}

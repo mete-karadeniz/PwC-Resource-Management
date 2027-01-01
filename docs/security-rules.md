@@ -35,7 +35,7 @@ Son kontrol: 28.12.2026. Kod okuması ve otomatik testlerle yapıldı; bağıms�
 | 12 | Unverified webhooks | Yok | Webhook alınmaz |
 | 13 | Public storage buckets | Yok | Bulut deposu yok. Yüklenen dosyalar okunur, saklanmaz |
 | 14 | No input validation | Düzeltildi | Eski ayar adresleri bozuk veride çöküyor, sınırsız uzunluk ve yüzlerce yıllık plan aralığı kabul ediyordu. Kullanılmayan iki adres kaldırıldı |
-| 15 | No file upload validation | Düzeltildi | Yalnızca `.xlsx` ve `.csv`, en fazla 4 MB ve 10.000 satır; açılınca büyüyen dosya reddedilir. Sütun sınırı eklendi |
+| 15 | No file upload validation | Düzeltildi | Yalnızca `.xlsx` ve `.csv`, en fazla 4 MB ve 10.000 satır; açılınca büyüyen dosya reddedilir. Sütun sınırı eklendi. Workspace ikonu yalnızca PNG, JPG ve WebP; en fazla 1 MB, sunucuda yeniden çizilir, SVG reddedilir |
 | 16 | Excessive AI permissions | Yok | Uygulamada yapay zekâ kullanılmıyor |
 | 17 | Privilege escalation | Düzeltildi | Silinen hesabın numarası yeni hesaba verilebiliyor, yeni kişi eskisinin taleplerini ve senaryolarını devralabiliyordu |
 | 18 | Authentication bypass | Düzeltildi | `admin` hesabı silinir veya adı değişirse program onu `admin` / `admin` ile yeniden açıyordu. Artık örnek veri yalnızca hiç hesap yokken kurulur ve ilk şifre rastgeledir |

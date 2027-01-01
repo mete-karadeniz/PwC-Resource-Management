@@ -5,16 +5,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Giriş - Resource Planner</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    {% if demo_notice %}<link rel="stylesheet" href="{{ url_for('static', filename='css/legal.css') }}">{% endif %}
     <link rel="stylesheet" href="{{ url_for('static', filename='vendor/inter/inter.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='vendor/fontawesome/css/fontawesome.min.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='vendor/fontawesome/css/solid.min.css') }}">
-    <link id="app-favicon" rel="icon" href="{{ url_for('static', filename='img/pwc-mark.svg') }}"
-          data-light="{{ url_for('static', filename='img/pwc_logo_light.png') }}"
-          data-dark="{{ url_for('static', filename='img/pwc_logo_night.png') }}">
+    <link id="app-favicon" rel="icon" href="{{ brand.light }}"
+          data-light="{{ brand.light }}"
+          data-dark="{{ brand.dark }}">
     <script src="{{ url_for('static', filename='js/theme_brand.js') }}"></script>
 </head>
 <body class="login-body">
-    <div class="login-container">
+    <main class="login-container">
         <div class="login-card">
             <div class="login-logo">
                 <i class="fas fa-chart-gantt"></i>
@@ -35,12 +36,12 @@
 
             <form method="post" class="login-form">
                 <div class="login-field">
-                    <label><i class="fas fa-user"></i> Kullanıcı Adı</label>
-                    <input type="text" name="username" required autofocus placeholder="kullaniciadi" autocomplete="username">
+                    <label for="field-username"><i class="fas fa-user"></i> Kullanıcı Adı</label>
+                    <input id="field-username" type="text" name="username" required autofocus placeholder="kullaniciadi" autocomplete="username">
                 </div>
                 <div class="login-field">
-                    <label><i class="fas fa-lock"></i> Şifre</label>
-                    <input type="password" name="password" required placeholder="••••" autocomplete="current-password">
+                    <label for="field-password"><i class="fas fa-lock"></i> Şifre</label>
+                    <input id="field-password" type="password" name="password" required placeholder="••••" autocomplete="current-password">
                 </div>
                 <button type="submit" class="login-btn">
                     <i class="fas fa-sign-in-alt"></i> Giriş Yap
@@ -54,12 +55,13 @@
             </a>
 
             <div class="login-theme-toggle">
-                <button onclick="toggleLoginTheme()" class="theme-toggle-mini" id="login-theme-btn">
+                <button onclick="toggleLoginTheme()" class="theme-toggle-mini" type="button" title="Açık veya koyu tema" aria-label="Açık veya koyu tema" id="login-theme-btn">
                     <i class="fas fa-moon" id="login-theme-icon"></i>
                 </button>
             </div>
+            {% include 'legal/_links.html' %}
         </div>
-    </div>
+    </main>
     <script>
         function toggleLoginTheme(){var c=document.documentElement.getAttribute('data-theme');var n=c==='dark'?'light':'dark';document.documentElement.setAttribute('data-theme',n);try{localStorage.setItem('theme',n)}catch(_){}var i=document.getElementById('login-theme-icon');if(i)i.className=n==='dark'?'fas fa-sun':'fas fa-moon';}
         (function(){var t=document.documentElement.dataset.theme;var i=document.getElementById('login-theme-icon');if(i)i.className=t==='dark'?'fas fa-sun':'fas fa-moon';})();

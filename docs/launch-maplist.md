@@ -8,7 +8,7 @@ Uygulamayı tek bilgisayardan şirket kullanımına taşımanın yol haritası. 
 
 - [ ] Uygulamanın sahibi ve teknik sorumlusu belli
 - [ ] Kodun duracağı yer: GitHub deposu şu an herkese açık, şirket içi özel depoya taşınmalı
-- [ ] PwC adı ve logosunun kullanım izni
+- [ ] Yüklenecek workspace ikonunun (şirket logosunun) kullanım izni
 - [ ] Kişisel veri değerlendirmesi: saklama süresi, silme talepleri, aydınlatma
 - [ ] Ekip Planı'nda herkesin doluluğunun görünmesi onaylandı
 
