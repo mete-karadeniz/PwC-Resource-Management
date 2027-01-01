@@ -14,6 +14,7 @@
         'col-note': ['--col-note-w', 48, 40],
         'jobly-person': ['--col-jobly-person', 170],
     };
+    for (const name of window.planColumns?.names || []) COLUMNS['col-x-' + name] = ['--col-x-' + name, 120];
     const MIN = 80,
         MAX = 600,
         KEY = 'planner.columns',
@@ -52,10 +53,11 @@
     }
 
     window.addColumnTools = (table) => {
+        window.planColumns?.decorate(table);
         for (const th of table.querySelectorAll('thead th')) {
             const column = columnOf(th);
             if (!column) continue;
-            const label = th.textContent.trim();
+            const label = (th.querySelector('.col-sort') || th).textContent.trim();
             if (!th.querySelector('.col-resizer')) {
                 const grip = document.createElement('span');
                 grip.className = 'col-resizer';
@@ -69,20 +71,23 @@
                 grip.setAttribute('aria-valuenow', th.offsetWidth || column[1]);
                 th.append(grip);
             }
-            if (
-                /^col-title/m.test([...th.classList].find((name) => name.startsWith('col-title')) || '') &&
-                !th.querySelector('.col-add')
-            ) {
-                const plus = document.createElement('button');
-                plus.type = 'button';
-                plus.className = 'col-add';
-                plus.textContent = '+';
-                plus.title = 'Sütun ekle';
-                plus.setAttribute('aria-label', 'Sütun ekle');
-                plus.setAttribute('aria-haspopup', 'dialog');
-                th.append(plus);
-            }
         }
+        // The button stands in the last of these columns, also after one was added.
+        const last =
+            [...table.querySelectorAll('thead .col-extra')].at(-1) ||
+            table.querySelector('thead :is(.col-title, .col-title-single)');
+        if (!window.planColumns || !last) return;
+        let plus = table.querySelector('thead .col-add');
+        if (!plus) {
+            plus = document.createElement('button');
+            plus.type = 'button';
+            plus.className = 'col-add';
+            plus.textContent = '+';
+            plus.title = 'Sütun ekle veya kaldır';
+            plus.setAttribute('aria-label', 'Sütun ekle veya kaldır');
+            plus.setAttribute('aria-haspopup', 'dialog');
+        }
+        if (plus.parentElement !== last) last.append(plus);
     };
 
     // Moving only a guide line keeps dragging smooth on very large plans; the table is laid out once, on release.
@@ -137,7 +142,7 @@
         setWidth(th, th.offsetWidth + (event.key === 'ArrowRight' ? 10 : -10));
     });
 
-    // Extra person and engagement columns will be listed here once those details exist.
+    // Which columns there are is in plan_columns.js.
     let popup = null,
         anchor = null;
     const closeColumns = () => {
@@ -152,8 +157,8 @@
             popup.setAttribute('role', 'dialog');
             popup.setAttribute('aria-label', 'Sütunlar');
             popup.innerHTML =
-                '<div class="cell-popup-header"><span>Sütun ekle</span><button type="button" class="cell-popup-close" data-close aria-label="Kapat">&times;</button></div>' +
-                '<div class="cell-popup-body"><p>Henüz eklenebilecek bir alan yok. Kişi ve engagement detayları tanımlandığında burada listelenecek.</p>' +
+                '<div class="cell-popup-header"><span>Sütunlar</span><button type="button" class="cell-popup-close" data-close aria-label="Kapat">&times;</button></div>' +
+                '<div class="cell-popup-body"><div data-columns></div>' +
                 '<div class="cell-popup-actions"><button type="button" class="btn btn-outline btn-sm" data-reset>Sütun genişliklerini sıfırla</button></div></div>';
             document.body.append(popup);
             popup.querySelector('[data-close]').addEventListener('click', () => {
@@ -170,6 +175,17 @@
             closeColumns();
             return;
         }
+        // Adding or removing a column moves the button, and the window goes with it.
+        const draw = () => {
+            window.planColumns.fill(popup.querySelector('[data-columns]'), () => {
+                draw();
+                anchor = table.querySelector('thead .col-add');
+                positionCellPopup(popup, anchor);
+                popup.querySelector('[data-close]').focus({ preventScroll: true });
+            });
+        };
+        const table = button.closest('table');
+        draw();
         closeAssign();
         closeCellPopup();
         anchor = button;

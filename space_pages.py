@@ -52,6 +52,7 @@ SPACE_ENDPOINTS = {
     'save_booking',
     'bulk_save_booking',
     'booking_action',
+    'plan_column_values',
 }
 SPACE_ROLES = {'resourcer': 'Grup yöneticisi', 'planner': 'Planner', 'user': 'Üye'}
 

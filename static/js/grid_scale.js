@@ -71,6 +71,7 @@
                 original.classList.contains('plan-block-start') ? 'gantt-row plan-block-start' : 'gantt-row',
             );
             pairs.push([original, tr]);
+            if (original.dataset.planId) tr.dataset.scaleEngagement = original.dataset.planId;
             for (const col of original.querySelectorAll(':scope > .sticky-col')) {
                 const copy = col.cloneNode(true);
                 // A summary has no write controls; original IDs stay unique.
@@ -134,12 +135,20 @@
                     if (status) clone.after(status.cloneNode(true));
                 }
             }
+            window.planColumns?.syncBlocks(table);
         }
         const observer = new MutationObserver(visibility);
         for (const [row] of pairs) observer.observe(row, { attributes: true, attributeFilter: ['hidden'] });
         const earlier = window.syncPlanScaleRows;
         window.syncPlanScaleRows = () => {
             earlier?.();
+            visibility();
+        };
+        const earlierOrder = window.orderScaleRows;
+        window.orderScaleRows = () => {
+            earlierOrder?.();
+            const copies = new Map(pairs);
+            body.append(...[...source.querySelectorAll('tbody tr.gantt-row')].map((row) => copies.get(row)).filter(Boolean));
             visibility();
         };
         visibility();

@@ -290,6 +290,157 @@ def kisi_filtresi_ve_filtreler_calisir():
 
 
 @check
+def sutun_eklenir_ve_kaldirilir():
+    """The + moves to the added column, every scale and view shows it, and it can be removed again."""
+    with app.app_context():
+        for pid, city in ((1, 'İzmir'), (2, 'Ankara')):
+            db.session.get(Person, pid).city = city
+        db.session.get(Engagement, 1).ipower_code = 'IP-1'
+        db.session.commit()
+    heads = lambda box='': page.eval_on_selector_all(
+        f'{box} .gantt-table >> nth=0 >> thead .sticky-col', "all => all.map(th => (th.querySelector('.col-sort') || th).textContent.trim())"
+    )
+    city = lambda name: page.locator('.gantt-row', has_text=name).first.locator('.col-x-person-city')
+    go('/merge')
+    page.locator('.col-add').first.click()
+    page.click('[data-column-add="person-city"]')
+    page.click('[data-column-add="engagement-ipower-code"]')
+    assert heads() == ['Engagement', 'Kişi', 'Title', 'City', 'iPower Code'], heads()
+    assert page.locator('.gantt-table').first.locator('.col-add').count() == 1
+    assert page.locator('thead .col-x-engagement-ipower-code .col-add').count() == 1, '+ son sütuna geçmedi'
+    until(lambda: city('Ada Er').inner_text() == 'İzmir', 'değer gelmedi')
+    job = page.locator('td.col-x-engagement-ipower-code', has_text='IP-1')
+    assert job.count() == 1 and job.get_attribute('rowspan') == '2', 'engagement bilgisi tek hücre olmalı'
+    page.keyboard.press('Escape')
+    # Everything stays aligned: the first week starts where the last frozen column ends, also after scrolling.
+    page.evaluate("document.querySelector('.gantt-table-container').scrollLeft = 300")
+    page.wait_for_timeout(150)
+    edges = page.evaluate("""() => { const t = document.querySelector('.gantt-table'), box = (x) => x.getBoundingClientRect();
+        const row = t.querySelector('tbody tr.plan-block-start'), cells = [...row.querySelectorAll(':scope > .sticky-col')], heads = [...t.querySelectorAll('thead .sticky-col')];
+        return cells.map((c, i) => [box(c).left - box(heads[i]).left, i ? box(c).left - box(cells[i - 1]).right : 0]); }""")
+    assert all(abs(x) < 1.5 for pair in edges for x in pair), edges
+    # A filter that hides the first person moves the cell to the next one and back.
+    hide = lambda on: page.evaluate(f"(() => {{ const r = document.querySelector('tr[data-plan-person=\"Ada Er\"]'); r.hidden = {on}; planColumns.syncBlocks(r.closest('table')); }})()")
+    hide('true')
+    assert job.count() == 1 and job.get_attribute('rowspan') == '1'
+    assert job.evaluate('cell => cell.parentElement.dataset.planPerson') == 'Bora Su'
+    hide('false')
+    assert job.get_attribute('rowspan') == '2' and job.evaluate('cell => cell.parentElement.dataset.planPerson') == 'Ada Er'
+    for scale in ('month', 'year', 'day', 'free'):
+        go('/merge?scale=' + scale, '.top-bar')
+        until(lambda: page.locator('td.col-x-person-city:visible', has_text='İzmir').count() >= 1, scale)
+        assert page.locator('td.col-x-engagement-ipower-code:visible', has_text='IP-1').count() == 1, scale
+    go('/merge')
+    page.locator('.col-add').first.click()
+    page.click('[data-column-remove="person-city"]')
+    page.click('[data-column-remove="engagement-ipower-code"]')
+    assert heads() == ['Engagement', 'Kişi', 'Title'] and page.locator('thead .col-title .col-add').count() == 1
+    for i, name in enumerate(('person-city', 'person-email', 'person-units', 'person-guid')):
+        page.click(f'[data-column-add="{name}"]')
+    assert page.locator('[data-column-add]:not([disabled])').count() == 0, 'sınır yok'
+    page.keyboard.press('Escape')
+    go('/availability')
+    page.locator('.col-add').first.click()
+    assert page.locator('[data-column-add^="engagement"]').count() == 0
+    page.click('[data-column-add="person-city"]')
+    page.keyboard.press('Escape')
+    for view, box in (('detail', '#team-detail-scroll'), ('utilization', '#team-utilization'), ('hourly', '#team-hourly-grid')):
+        page.select_option('#team-view-mode', view)
+        until(lambda: page.locator(f'{box} td.col-x-person-city', has_text='İzmir').count() == 1, view)
+
+
+@check
+def basliga_gore_siralanir():
+    """Ascending, descending, usual; the people of an engagement stay with it and remain editable."""
+    people = lambda: page.eval_on_selector_all('#av-table [data-team-name]', 'all => all.map(r => r.dataset.teamName)')
+    with app.app_context():
+        for pid, city in ((1, 'İzmir'), (3, 'Ankara')):
+            db.session.get(Person, pid).city = city
+        db.session.commit()
+    go('/availability')
+    name = page.locator('#av-table thead .col-person-single .col-sort')
+    name.click()
+    assert people() == ['Ada Er', 'Bora Su', 'Can Ay']
+    name.click()
+    assert people() == ['Can Ay', 'Bora Su', 'Ada Er']
+    assert page.get_attribute('#av-table thead .col-person-single', 'aria-sort') == 'descending'
+    page.select_option('#team-view-mode', 'detail')
+    page.wait_for_selector('#team-detail-scroll .team-person-start')
+    order = page.eval_on_selector_all('#team-detail-scroll .team-person-start .person-link', 'all => all.map(a => a.textContent)')
+    assert order == ['Can Ay', 'Bora Su', 'Ada Er'], order
+    page.select_option('#team-view-mode', 'jobly')
+    page.wait_for_selector('#team-jobly-scroll .jobly-person .person-link')
+    order = page.eval_on_selector_all('#team-jobly-scroll .jobly-person .person-link', 'all => all.map(a => a.textContent)')
+    assert order == ['Can Ay', 'Bora Su', 'Ada Er'], order
+    page.select_option('#team-view-mode', 'hourly')
+    go('/availability')
+    assert people() == ['Can Ay', 'Bora Su', 'Ada Er'], 'sıralama hatırlanmadı'
+    name.click()
+    assert people() == ['Ada Er', 'Bora Su', 'Can Ay']
+    page.locator('#av-table .col-add').click()
+    page.click('[data-column-add="person-city"]')
+    page.keyboard.press('Escape')
+    page.locator('#av-table thead .col-x-person-city .col-sort').click()
+    until(lambda: people() == ['Can Ay', 'Ada Er', 'Bora Su'], 'boş değer sonda değil')
+
+    blocks = lambda: page.eval_on_selector_all('.gantt-table tbody tr', "all => all.filter(r => !r.hidden).map(r => [r.querySelector('.engagement-info')?.dataset.name || '', r.dataset.planPerson])")
+    go('/merge')
+    assert blocks() == [['Banka Denetimi', 'Ada Er'], ['', 'Bora Su'], ['Vergi', 'Bora Su'], ['', 'Can Ay']], blocks()
+    page.locator('thead .col-engagement .col-sort').click(click_count=1)
+    page.locator('thead .col-engagement .col-sort').click(click_count=1)
+    assert blocks() == [['Vergi', 'Bora Su'], ['', 'Can Ay'], ['Banka Denetimi', 'Ada Er'], ['', 'Bora Su']], blocks()
+    title = page.locator('thead .col-title .col-sort')
+    title.click()
+    title.click()
+    assert blocks() == [['Vergi', 'Bora Su'], ['', 'Can Ay'], ['Banka Denetimi', 'Bora Su'], ['', 'Ada Er']], blocks()
+    # A cell of a moved row still saves to the right booking.
+    plan(1, 1, 4).click()
+    page.wait_for_selector('.cell-popup:visible input')
+    page.fill('#cell-hours', '12')
+    page.locator('#cell-popup').get_by_role('button', name='Kaydet').click()
+    until(lambda: (hours(1, 1, 4) or (0,))[0] == 12, 'taşınan satır kaydedilmedi')
+    go('/merge?scale=month', '.grid-scale-projection .gantt-cell')
+    order = page.eval_on_selector_all('.grid-scale-projection tbody .person-link', 'all => all.map(a => a.textContent)')
+    assert order == ['Bora Su', 'Can Ay', 'Bora Su', 'Ada Er'], order
+
+
+@check
+def sutun_ve_siralama_diger_islerle_calisir():
+    """With a column and a sorting: opened days, another person on a job, and the Excel file."""
+    with app.app_context():
+        for pid, city in ((1, 'İzmir'), (2, 'Ankara'), (3, 'Bursa')):
+            db.session.get(Person, pid).city = city
+        db.session.commit()
+    rows = lambda: page.eval_on_selector_all(
+        '.gantt-table tbody tr[data-plan-id="1"]', "all => all.map(r => [r.dataset.planPerson, r.querySelector('.col-x-person-city').textContent, !!r.querySelector('.engagement-cell')])"
+    )
+    go('/merge?scale=week')
+    page.locator('.col-add').first.click()
+    page.click('[data-column-add="person-city"]')
+    page.keyboard.press('Escape')
+    open_week(1, '.gantt-table')
+    page.locator('thead .col-x-person-city .col-sort').first.click()
+    until(lambda: rows() == [['Bora Su', 'Ankara', True], ['Ada Er', 'İzmir', False]], 'günler açıkken sıralanmadı')
+    assert page.locator('tr[data-plan-person="Ada Er"] .day-cell:visible').count() == 5
+    open_week(1, '.gantt-table')
+    page.locator('tr[data-plan-id="1"]', has_text='Bora Su').locator('[data-replace-person-link]').click(modifiers=['Control'])
+    page.locator('#replace-all').check()
+    page.locator('#replace-options').get_by_text('Can Ay').click()
+    page.wait_for_selector('#replace-confirm:enabled')
+    page.click('#replace-confirm')
+    page.get_by_text('Kişi değiştirildi').wait_for()
+    until(lambda: rows() == [['Can Ay', 'Bursa', True], ['Ada Er', 'İzmir', False]], 'yeni satırda sütun veya sıra yok')
+    with page.expect_download() as got:
+        page.click('#plan-export')
+    from openpyxl import load_workbook
+
+    with open(got.value.path(), 'rb') as file:
+        sheet = load_workbook(file).worksheets[0]
+    words = [str(c.value) for line in sheet.iter_rows() for c in line if c.value is not None]
+    assert 'City' in words and words.index('Bursa') < words.index('İzmir') and not any('▲' in w for w in words), words[:40]
+
+
+@check
 def kisi_degistirme_ve_geri_alma():
     go('/merge?scale=week')
     whole = []

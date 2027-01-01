@@ -5,6 +5,10 @@ document.addEventListener('DOMContentLoaded', () => {
         detail = byId('team-detail-scroll'),
         jobly = byId('team-jobly-scroll');
     const people = [...grid.querySelectorAll('[data-team-person-id]')];
+    document.addEventListener('team-order', () => {
+        people.splice(0, people.length, ...grid.querySelectorAll('[data-team-person-id]'));
+        if (mode.value === 'detail') drawDetail();
+    });
     const weeks = [...grid.querySelectorAll('.week-header-row th[data-week]')].map((th) => th.dataset.week);
     const free = document.querySelector('[data-grid-scale]').value === 'free',
         scale = free ? 'week' : document.querySelector('[data-grid-scale]').value;

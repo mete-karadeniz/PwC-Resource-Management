@@ -306,6 +306,25 @@ document.addEventListener('DOMContentLoaded', () => {
         if (multipicks.status) multipicks.status.splice(0, multipicks.status.length, ...statusChoices());
         window.syncReplaceTriggers?.();
         filter();
+        window.planColumns?.refresh(pairs.flatMap(([, next]) => [...next.rows]));
+    };
+    // Sorting by a heading (plan_columns.js). Without a comparer the usual order comes back.
+    const usual = new Map([...groups.keys()].map((id, i) => [id, i]));
+    window.orderPlanRows = (blocks, people) => {
+        for (const group of groups.values()) {
+            group.usual ||= [...group.rows];
+            group.rows = people ? [...group.usual].sort(people) : [...group.usual];
+            group.rows[0].parentElement.append(...group.rows);
+        }
+        const order = [...groups].sort(
+            ([a, one], [b, two]) =>
+                (blocks && blocks(one.cell.parentElement, two.cell.parentElement)) || usual.get(a) - usual.get(b),
+        );
+        for (const [, group] of order) {
+            const body = group.rows[0].parentElement;
+            body.parentElement.append(body);
+        }
+        filter();
     };
     const matchesChoice = (key, value) => {
         const selected = planSelection(field(fields.get(key)));
@@ -351,6 +370,7 @@ document.addEventListener('DOMContentLoaded', () => {
             first.classList.add('plan-block-start');
         }
         tables.forEach(syncPlanChunks);
+        tables.forEach((table) => window.planColumns?.syncBlocks(table));
         window.syncPlanScaleRows?.();
         refreshTotals();
     }
@@ -441,6 +461,7 @@ document.addEventListener('DOMContentLoaded', () => {
     } catch (_) {}
     applyPeople();
     filter();
+    window.planColumns?.refresh();
     only.addEventListener('change', () => {
         revealed = null;
         try {

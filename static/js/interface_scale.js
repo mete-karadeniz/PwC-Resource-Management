@@ -13,7 +13,7 @@
     paint();
     try {
         for (const [name, width] of Object.entries(JSON.parse(localStorage.getItem('planner.columns')) || {}))
-            if (/^--[a-z-]+$/.test(name) && width >= 80 && width <= 600)
+            if (/^--[a-z0-9-]+$/.test(name) && width >= 80 && width <= 600)
                 document.documentElement.style.setProperty(name, width + 'px');
     } catch (_) {}
     document.addEventListener('DOMContentLoaded', () => {

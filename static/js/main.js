@@ -1812,7 +1812,8 @@ function lazyGridObserver(table) {
     );
     for (const row of table.querySelectorAll('tbody tr.gantt-row')) {
         // The sticky identifying cell remains visible even while the weeks scroll horizontally.
-        const anchor = row.querySelector(':scope > .sticky-col');
+        // Not the engagement cell: that one moves to another row when people are filtered or sorted.
+        const anchor = row.querySelector(':scope > :is(.col-person, .col-person-single)') || row.querySelector(':scope > .sticky-col');
         if (anchor) rows.observe(anchor);
     }
     root.addEventListener('focusout', schedule);

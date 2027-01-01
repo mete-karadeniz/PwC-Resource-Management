@@ -5555,6 +5555,77 @@ thead .util-sticky-title {
     color: var(--accent);
 }
 /* Clipping thousands of cells slows scrolling, so it is only on while a column is narrower than its default. */
+/* Added columns; widths and places come from plan_columns.js. */
+.gantt-table .col-extra > span {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.gantt-table tbody .col-extra {
+    color: var(--text-secondary);
+    font-size: 0.78rem;
+}
+/* A detail of the engagement is one cell beside all of its people; its text stays in view in a long block. */
+.gantt-table tbody .col-extra[data-of='engagement'] {
+    vertical-align: top;
+    border-right: 2px solid var(--border-color);
+}
+.gantt-table tbody .col-extra[data-of='engagement'] > span {
+    position: sticky;
+    top: calc(var(--thead-h, 70px) + 6px);
+}
+@media (max-width: 900px) {
+    .gantt-table .col-extra {
+        position: static;
+    }
+    .gantt-table thead .col-extra {
+        position: relative;
+        left: auto !important;
+    }
+}
+.col-sort {
+    cursor: pointer;
+    border-radius: 4px;
+}
+.col-sort:hover {
+    color: var(--accent);
+}
+.col-sort:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+th[aria-sort] > .col-sort {
+    color: var(--accent);
+}
+th[aria-sort='ascending'] > .col-sort::after {
+    content: ' ▲';
+    font-size: 0.65em;
+}
+th[aria-sort='descending'] > .col-sort::after {
+    content: ' ▼';
+    font-size: 0.65em;
+}
+#column-popup .column-group {
+    margin: 10px 0 6px;
+    font-weight: 600;
+}
+#column-popup .column-group:first-child {
+    margin-top: 0;
+}
+.column-line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 4px 0;
+    font-size: 0.82rem;
+}
+.column-choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
 .cols-narrow .gantt-table tbody :is(.col-person, .col-title, .col-person-single, .col-title-single) {
     overflow: clip;
     overflow-clip-margin: 2px;

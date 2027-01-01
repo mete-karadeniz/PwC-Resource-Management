@@ -255,6 +255,7 @@
     {% if grid_scale == 'day' %}<script type="application/json" id="grid-daily-data">{{ daily_grid_data()|tojson }}</script>{% endif %}
     <script src="{{ url_for('static', filename='js/grid_scale.js') }}"></script>
     {% if grid_scale == 'free' %}<script src="{{ url_for('static', filename='js/free_scale.js') }}"></script>{% endif %}
+    {% if request.endpoint in ('availability','merge','unit_view') %}<script type="application/json" id="plan-columns">{{ plan_columns(request.endpoint)|tojson }}</script><script src="{{ url_for('static', filename='js/plan_columns.js') }}"></script>{% endif %}
     <script src="{{ url_for('static', filename='js/page_layout.js') }}"></script>
     {% endif %}
     {% block extra_js %}{% endblock %}

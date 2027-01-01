@@ -379,6 +379,23 @@ document.addEventListener('DOMContentLoaded', () => {
     mountPlanMulti(titleFilter, teamChoices['team-title'], 'Unvan');
     setupQuickFilters();
     applyTeamFilters();
+    // Sorting by a heading (plan_columns.js). Without a comparer the usual order comes back.
+    window.orderTeamRows = (compare) => {
+        const order = compare ? [...rows].sort(compare) : rows,
+            util = new Map([...document.querySelectorAll('[data-util-person]')].map((r) => [r.dataset.utilPerson, r]));
+        let at = 0;
+        for (const body of table.tBodies) {
+            if (!Object.hasOwn(body.dataset, 'planChunk')) continue;
+            const count = body.rows.length;
+            body.append(...order.slice(at, at + count));
+            at += count;
+        }
+        const end = byId('team-util-empty');
+        for (const row of order) if (util.has(row.dataset.teamPersonId)) end.before(util.get(row.dataset.teamPersonId));
+        document.dispatchEvent(new Event('team-order'));
+        applyTeamFilters();
+    };
+    window.planColumns?.refresh();
     if (focusedRow)
         requestAnimationFrame(() => {
             const sticky = [...table.querySelectorAll('.month-row .sticky-col')].reduce((n, c) => n + c.offsetWidth, 0);
@@ -540,6 +557,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const host = byId('team-jobly-scroll'),
         section = byId('team-jobly');
     const people = [...grid.querySelectorAll('[data-team-name]')];
+    document.addEventListener('team-order', () => {
+        people.splice(0, people.length, ...grid.querySelectorAll('[data-team-name]'));
+        window.invalidateJobly();
+    });
     const weeks = [...grid.querySelectorAll('.week-header-row [data-week]')].map((th) => th.dataset.week);
     const short = gridDay;
     const monthStart = weeks.map((w, i) => i > 0 && w.slice(0, 7) !== weeks[i - 1].slice(0, 7));

@@ -112,6 +112,7 @@ Uygulama Python (Flask) ile yazılmış bir web uygulamasıdır. Bir sayfa açı
 | `pages/spreadsheets.py` | Yüklenen dosyaları okuma ve Excel şablonlarını hazırlama |
 | `pages/booking_import.py` | Excel'den booking yükleme: şablon, kontrol, plana veya senaryoya yazma |
 | `pages/settings.py` | Ayarlar: hesaplar, üniteler, unvanlar, tatiller, çalışma saatleri |
+| `pages/columns.py` | Plan tablolarına eklenebilen sütunlar ve değerleri; yeni alan buraya eklenir |
 | `pages/guide.py` | Yeni workspace'in başlangıç adımları |
 | `pages/icons.py` | Workspace'in gündüz ve gece ikonu: yükleme, yeniden çizme, gösterme |
 | `pages/layout.py` | Bütün şablonların kullandığı ortak bilgiler |
@@ -238,6 +239,7 @@ Adı `_` ile başlayanlar tek başına açılmaz, başka sayfaların içine yerl
 | `settings_page.js` | Ayarlar: ay kartları, kaydetme ve sayfanın bulunduğun yerde kalması |
 | `sort_list.js` | Listeleri sürükleyerek sıralama |
 | `icon_list.js` | Ünite ve subhub ikonları |
+| `plan_columns.js` | Plan tablolarında sütun ekleme, kaldırma ve başlığa göre sıralama |
 | `workspace_icon.js` | Ayarlar'da workspace ikonunu yükleme ve kaldırma |
 | `hub.js` | Hub grubu oluşturma ve kurulumu |
 | `hub_table.js` | Hub tabloları: Görev Tablosu, Görevlerim, Ekip Tablosu |
