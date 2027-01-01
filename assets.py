@@ -1,6 +1,7 @@
 """Addresses of static files carry a mark of their content. Browsers keep a file for good and still get a new one at
 once after an update."""
 
+import gzip
 import hashlib
 import os
 import time
@@ -34,6 +35,25 @@ def version(folder):
             hashlib.sha256(''.join(mark(path) or '' for path in files).encode()).hexdigest()[:10],
         )
     return _version[1]
+
+
+def compress(app):
+    """Large pages and answers travel packed: a plan of 1,000 people is 40 MB of very repetitive text."""
+
+    @app.after_request
+    def pack(response):
+        if (
+            response.mimetype in ('text/html', 'application/json')
+            and response.status_code == 200
+            and not response.direct_passthrough
+            and not response.is_streamed
+            and 'Content-Encoding' not in response.headers
+        ):
+            response.vary.add('Accept-Encoding')
+            if 'gzip' in request.accept_encodings and len(body := response.get_data()) > 4096:
+                response.set_data(gzip.compress(body, 4))
+                response.headers['Content-Encoding'] = 'gzip'
+        return response
 
 
 def mark_assets(app):

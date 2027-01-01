@@ -9,7 +9,7 @@ from flask_login import LoginManager
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from access import date_style, grid_day
-from assets import mark_assets
+from assets import compress, mark_assets
 from bookings import BOOKING_TYPES
 from capacity import limits_text
 from database import db
@@ -21,6 +21,7 @@ app = Flask(__name__)
 app.config['SQLALCHEMY_DATABASE_URI'] = os.environ.get('DATABASE_URL', 'sqlite:///resource_planner.db')
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 protect(app)
+compress(app)
 mark_assets(app)
 
 db.init_app(app)
