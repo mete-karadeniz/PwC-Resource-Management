@@ -34,7 +34,7 @@ Uygulamayı tek bilgisayardan şirket kullanımına taşımanın yol haritası. 
 ## 3. Giriş ve güvenlik (IT)
 
 - [ ] Şirket hesabıyla giriş (SSO), ardından kayıt sayfasının kapatılması
-- [ ] Giriş, rol, ayar ve Excel indirme kayıtları
+- [x] Giriş, rol, ayar ve Excel indirme kayıtları
 - [ ] Genel istek sınırı (proxy veya güvenlik duvarında)
 - [ ] CSP'den `unsafe-inline` kaldırıldı
 - [ ] Paket açıkları düzenli taranıyor (`pip-audit`)

@@ -13,6 +13,7 @@ Hangi veri tutulur, kim görür, nasıl değişir ve ne zaman silinir.
 | Booking | Kişi, iş, hafta, gün, saat, tip, not | Ticari gizli |
 | Hub | Gruplar, görevler, budget ve actual saatler, notlar | Ticari gizli |
 | Geçmiş | Kim, ne zaman, neyi değiştirdi | Kişisel |
+| İşlem kaydı | Giriş, hesap, rol, ayar ve Excel; 180 gün. IP yok | Kişisel |
 
 Not alanlarına sağlık bilgisi, izin nedeni veya şifre gibi bilgiler yazılmamalıdır.
 

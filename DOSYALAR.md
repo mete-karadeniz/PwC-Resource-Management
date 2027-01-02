@@ -65,6 +65,7 @@ Uygulama Python (Flask) ile yazılmış bir web uygulamasıdır. Bir sayfa açı
 | `access.py` | Kimin hangi engagement ve üniteyi göreceği, plan haftaları, Türkçe sıralama |
 | `security.py` | Oturum anahtarı, çerez ve güvenlik başlıkları, başka sitelerden gelen istekleri reddetme, şifre kuralları ve yanlış deneme sınırı |
 | `notice.py` | Test sunucusu uyarısı ve yasal metinler (`templates/legal/`); yalnızca `DEMO_NOTICE=1` iken açılır |
+| `activity.py` | Giriş, hesap, rol, ayar ve Excel kaydı; hangi adreste ne yazılacağı `EVENTS` içindedir |
 | `backup.py` | Günlük otomatik yedek; en yeni 14 tanesini tutar |
 | `assets.py` | JavaScript ve CSS adreslerine sürüm işareti ekler; güncelleme normal yenilemeyle gelir |
 
@@ -114,6 +115,7 @@ Uygulama Python (Flask) ile yazılmış bir web uygulamasıdır. Bir sayfa açı
 | `pages/spreadsheets.py` | Yüklenen dosyaları okuma ve Excel şablonlarını hazırlama |
 | `pages/booking_import.py` | Excel'den booking yükleme: şablon, kontrol, plana veya senaryoya yazma |
 | `pages/settings.py` | Ayarlar: hesaplar, üniteler, unvanlar, tatiller, çalışma saatleri |
+| `pages/activity_page.py` | İşlem kaydının admin sayfası |
 | `pages/columns.py` | Plan tablolarına eklenebilen sütunlar ve değerleri; yeni alan buraya eklenir |
 | `pages/guide.py` | Yeni workspace'in başlangıç adımları |
 | `pages/icons.py` | Workspace'in gündüz ve gece ikonu: yükleme, yeniden çizme, gösterme |
@@ -276,6 +278,7 @@ Testler gerçek veritabanına dokunmaz. Çalıştırma README'de anlatılır.
 | `test_release.py` | Plan sayfaları, ölçekler, kopyalama, taşıma, bölme ve geri alma |
 | `test_requests.py` | Talep açma, onay, red ve roller |
 | `test_workspace.py` | Yeni workspace açma, sınırları ve menüdeki ad |
+| `test_activity.py` | İşlem kaydı: ne yazılır, kim görür |
 | `test_owner.py` | Workspace listeleme ve silme komutları, başlangıç adımları |
 | `test_icons.py` | Workspace ikonu: yetki, ayrı alanlar ve zararlı dosyalar |
 | `test_notice.py` | Test sunucusu uyarısı ve onay kaydı |

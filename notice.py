@@ -12,7 +12,7 @@ from flask_login import current_user
 from database import db
 
 ENABLED = os.environ.get('DEMO_NOTICE') == '1'
-VERSION, UPDATED = '2027-01-01', '1 Ocak 2027'  # A new version asks everyone again.
+VERSION, UPDATED = '2027-01-02', '2 Ocak 2027'  # A new version asks everyone again.
 COOKIE, COOKIE_DAYS = 'planner_notice', 180
 TEXTS = {
     'kullanim-kosullari': 'Kullanım Koşulları ve Gizlilik Yükümlülüğü',

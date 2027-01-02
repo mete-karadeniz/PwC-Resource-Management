@@ -7,6 +7,7 @@ from flask import abort, jsonify, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 
 from access import month_limits, ws_id
+from activity import forget_activity
 from backup import last_copy
 from bookings import admin_required, checked_hours, lock_booking_writes
 from capacity import RELIGIOUS_HOLIDAYS, RULES, capacity_rules, suggested_holidays
@@ -199,6 +200,7 @@ def forget_account(uid):
     Scenario.query.filter_by(user_id=uid).update({'user_id': 0}, synchronize_session=False)  # Admins still see them.
     BookingUndo.query.filter_by(user_id=uid).delete(synchronize_session=False)
     forget_notices(uid)
+    forget_activity(uid)
 
 
 @app.route('/api/user/<int:uid>', methods=['DELETE'])

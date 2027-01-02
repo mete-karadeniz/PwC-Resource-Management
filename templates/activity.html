@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Giriş, hesap ve ayar geçmişi - Resource Planner{% endblock %}
+{% block page_title %}Değişiklik Geçmişi{% endblock %}
+{% block content %}
+{% include '_history_tabs.html' %}
+<form class="staff-form" method="get">
+  <label>Tür <select class="planner-field" name="kind"><option value="">Tümü</option>{% for key, label in kinds.items() %}<option value="{{ key }}"{% if key == kind %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+  <label>Kullanıcı <select class="planner-field" name="user"><option value="">Tümü</option>{% for u in users %}<option value="{{ u.id }}"{% if u.id == user %} selected{% endif %}>{{ u.display_name }}</option>{% endfor %}</select></label>
+  <button class="btn btn-primary" type="submit">Filtrele</button>{% if keep %}<a class="btn btn-outline" href="{{ url_for('activity_page') }}">Temizle</a>{% endif %}
+</form>
+{% if entries %}<div class="util-table-card"><div class="staff-table-wrap"><table class="util-table staff-table"><thead><tr><th>Zaman</th><th>Kullanıcı</th><th>Tür</th><th>Ne oldu</th></tr></thead><tbody>
+{% for row, when in entries %}<tr><td>{{ when.strftime('%d/%m/%Y %H:%M') }}</td><td>{{ row.user_name }}</td><td>{{ kinds[row.kind] }}</td><td>{{ row.text }}</td></tr>{% endfor %}</tbody></table></div></div>
+{% if page > 1 or more %}<nav class="staff-pages" aria-label="Sayfalar">{% if page > 1 %}<a class="btn btn-outline btn-sm" href="{{ url_for('activity_page', page=page-1, **keep) }}">Daha yeni</a>{% endif %}<span>Sayfa {{ page }}</span>{% if more %}<a class="btn btn-outline btn-sm" href="{{ url_for('activity_page', page=page+1, **keep) }}">Daha eski</a>{% endif %}</nav>{% endif %}
+{% else %}<p class="staff-empty">{{ 'Bu filtreye uyan kayıt yok.' if keep else 'Henüz kayıt yok. Girişler ve ayar değişiklikleri bundan sonra burada görünecek.' }}</p>{% endif %}
+<p class="availability-note">Kayıtlar {{ kept_days }} gün saklanır. IP adresi tutulmaz.</p>
+{% endblock %}

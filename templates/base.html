@@ -108,7 +108,7 @@
                 <i class="fas fa-scale-balanced"></i>
                 <span>Arz ve Talep</span>
             </a>
-            <a href="{{ url_for('booking_history') }}" class="nav-item {% if request.endpoint == 'booking_history' %}active{% endif %}">
+            <a href="{{ url_for('booking_history') }}" class="nav-item {% if request.endpoint in ('booking_history','activity_page') %}active{% endif %}">
                 <i class="fas fa-clock-rotate-left"></i>
                 <span>Geçmiş</span>
             </a>

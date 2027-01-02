@@ -3,6 +3,7 @@
 {% block page_title %}Değişiklik Geçmişi{% endblock %}
 {% macro short(names) %}{{ names[:2]|join(', ') }}{% if names|length > 2 %} <span class="text-muted">+{{ names|length - 2 }}</span>{% endif %}{% endmacro %}
 {% block content %}
+{% include '_history_tabs.html' %}
 <form class="staff-form" method="get">
   <label class="staff-wide">Kişi veya engagement <input class="planner-field" type="search" name="q" value="{{ q }}" placeholder="İsim ara…"></label>
   <label>Kullanıcı <select class="planner-field" name="user"><option value="">Tümü</option>{% for u in users %}<option value="{{ u.id }}" {% if u.id == user %}selected{% endif %}>{{ u.display_name }}</option>{% endfor %}</select></label>

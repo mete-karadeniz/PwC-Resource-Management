@@ -45,8 +45,8 @@ Risk, şirket ağında ortak kullanım içindir. Uygulama bugün yalnızca kendi
 | 1 | Çalınan çerez | Çıkışta ve 14 günde biter | O ana kadar kullanılabilir | Orta |
 | 1 | Sayfaya kod yerleştirme (XSS) | Bütün yazılar kaçışlanır | CSP satır içi koda izin verir; bir hata olursa ikinci engel zayıf | Orta |
 | 1 | Çok sayıda istekle yavaşlatma | Veri boyutu sınırlı | Genel istek sınırı yok | Orta |
-| 1 | Yetkili birinin veriyi topluca indirmesi | Yalnızca gördüğünü indirir | İndirmeler kaydedilmez | Orta |
-| 1 | Yapılan işi inkâr | Booking ve görev geçmişi | Giriş, rol ve ayar değişiklikleri kaydedilmez | Orta |
+| 1 | Yetkili birinin veriyi topluca indirmesi | Yalnızca gördüğünü indirir | İndirme kaydedilir ama engellenmez | Orta |
+| 1 | Yapılan işi inkâr | Booking ve görev geçmişi; giriş, rol, ayar ve Excel kaydı | Kişi ve engagement düzenlemeleri kaydedilmez | Düşük |
 | 4 | Disk bozulması veya fidye yazılımı | Günlük yedek, 14 kopya | Yedekler aynı bilgisayarda | **Yüksek** |
 | 1 | Başka çalışma alanına geçme | Her sorgu alanla sınırlı, otomatik denenir | – | Düşük |
 | 1 | Rol yükseltme | Sunucuda denetlenir, otomatik denenir | – | Düşük |

@@ -7,6 +7,7 @@ from flask import flash, redirect, render_template, request, url_for
 from flask_login import current_user, login_required, login_user, logout_user
 from werkzeug.security import generate_password_hash
 
+from activity import note, note_wrong_password
 from core import app
 from database import db
 from hub import last_side
@@ -49,6 +50,7 @@ def open_account(user):
     db.session.add(user)
     db.session.flush()
     forget_account(user.id)  # SQLite may give the number of a deleted account again.
+    note(user, 'giris', f'Hesap açtı (@{user.username})')
     db.session.commit()
     login_user(user, remember=True)
 
@@ -74,7 +76,8 @@ def login():
         if not password_fits(user, password):
             wrong_attempt(username)
             flash('Kullanıcı adı veya şifre hatalı.', 'error')
-            return render_template('login.html')
+            response = app.make_response(render_template('login.html'))
+            return note_wrong_password(response, user.id) if user else response
         right_attempt(username)
         if username == password:
             if app.config['SESSION_COOKIE_SECURE']:
@@ -85,6 +88,7 @@ def login():
                 return render_template('login.html')
             flash('Şifren kullanıcı adınla aynı. Sol alttaki Kişisel ayarlar’dan değiştir.', 'error')
         user.last_login = datetime.utcnow()
+        note(user, 'giris', 'Giriş yaptı')
         db.session.commit()
         login_user(user, remember=True)
         return redirect(url_for('index'))
@@ -169,6 +173,7 @@ def register():
 @app.route('/logout')
 @login_required
 def logout():
+    note(current_user, 'giris', 'Çıkış yaptı')
     end_session()
     logout_user()
     return redirect(url_for('login'))
