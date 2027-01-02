@@ -3,7 +3,7 @@
 (() => {
     const source = document.getElementById('plan-columns');
     if (!source) return;
-    const { page, fields, titles } = JSON.parse(source.textContent),
+    const { page, fields, titles, hours_from, hours_to } = JSON.parse(source.textContent),
         known = new Map(fields.map((field) => [field.name, field])),
         KEY = 'planner.extraColumns:' + page,
         SORT = 'planner.sort:' + page,
@@ -63,14 +63,41 @@
             ?.getAttribute('href')
             .match(/\/person\/(\d+)/)?.[1];
     const engagementOf = (row) => row.dataset.planId || row.dataset.scaleEngagement;
+    // ---- Hours are added up from the cells of the weekly table. The other views show the same people without its cells.
+    const sum = (rows, read) =>
+        Math.round(rows.flatMap((row) => [...row.querySelectorAll(':scope > .gantt-cell')]).reduce((n, cell) => n + read(cell), 0) * 100) / 100;
+    const inPeriod = (cell) => cell.dataset.week >= hours_from && cell.dataset.week <= hours_to;
+    let teamRows = null;
+    function hoursOf(name, row) {
+        if (page === 'team') {
+            teamRows ||= new Map(
+                [...document.querySelectorAll('#av-table [data-team-person-id]')].map((r) => [r.dataset.teamPersonId, r]),
+            );
+            const own = row.dataset.teamPersonId ? row : teamRows.get(personOf(row));
+            if (!own) return '';
+            return name === 'person-total'
+                ? sum([own], (cell) => (inPeriod(cell) ? Number(cell.dataset.scaleHours) : 0))
+                : // An overbooked week does not use up the free hours of another.
+                  sum([own], (cell) => (inPeriod(cell) ? Math.max(0, cell.dataset.scaleCap - cell.dataset.scaleHours) : 0));
+        }
+        const own = row.scaleSource || row;
+        return sum(
+            name === 'person-total' ? [own] : [...own.parentElement.rows],
+            (cell) => Number(cell.dataset.hours || 0),
+        );
+    }
     const valueOf = (name, row) =>
-        (known.get(name).of === 'person'
-            ? values?.person[personOf(row)]
-            : values?.engagement[engagementOf(row)])?.[name] || '';
+        known.get(name).hours
+            ? hoursOf(name, row)
+            : (known.get(name).of === 'person'
+                  ? values?.person[personOf(row)]
+                  : values?.engagement[engagementOf(row)])?.[name] || '';
     function makeCell(name, row) {
         const cell = document.createElement('td'),
-            text = valueOf(name, row);
-        cell.className = `sticky-col col-extra col-x-${name}`;
+            value = valueOf(name, row),
+            text = value === '' ? '' : known.get(name).hours ? formatHours(value) : value;
+        cell.className = `sticky-col col-extra col-x-${name}` + (known.get(name).hours ? ' col-hours' : '');
+        if (known.get(name).hours && text) cell.dataset.exportText = value;
         cell.dataset.of = known.get(name).of;
         if (text) cell.appendChild(document.createElement('span')).textContent = cell.title = text;
         return cell;
@@ -129,6 +156,7 @@
                 th.className = `sticky-col col-extra col-x-${name}`;
                 th.rowSpan = title.rowSpan;
                 th.textContent = known.get(name).label;
+                if (known.get(name).hint) th.title = known.get(name).hint;
                 return th;
             }),
         );
@@ -156,7 +184,8 @@
         write(SORT, sorts);
         paintWidths();
         for (const table of tables()) window.addColumnTools(table);
-        if (shown.length) load();
+        if (shown.some((name) => !known.get(name).hours)) load();
+        watchHours();
         applySort();
         window.fitPlanTables?.();
     }
@@ -188,7 +217,7 @@
         if (dir) th.setAttribute('aria-sort', dir > 0 ? 'ascending' : 'descending');
         else th.removeAttribute('aria-sort');
     }
-    const needsValues = () => Object.values(sorts).some((sort) => known.has(sort?.by));
+    const needsValues = () => Object.values(sorts).some((sort) => known.has(sort?.by) && !known.get(sort.by).hours);
     const rank = new Map(titles.map((title, i) => [title, i]));
     // Empty values come last in both directions; equal ones keep their usual order.
     function comparer(sort) {
@@ -198,6 +227,12 @@
             person: (row) => row.dataset.planPerson || row.dataset.teamName || '',
             title: (row) => row.dataset.planTitle || row.dataset.teamTitle || '',
         }[sort.by];
+        if (known.get(sort.by)?.hours) {
+            // Added up once per row: a sort compares each of them many times.
+            const totals = new Map(),
+                total = (row) => totals.get(row) ?? totals.set(row, hoursOf(sort.by, row)).get(row);
+            return (a, b) => sort.dir * (total(a) - total(b));
+        }
         const value = text || ((row) => valueOf(sort.by, row));
         return (a, b) => {
             const x = value(a),
@@ -223,7 +258,9 @@
             now = sorts[part];
         closeCellPopup();
         closeAssign();
-        sorts[part] = now?.by !== by ? { by, dir: 1 } : now.dir > 0 ? { by, dir: -1 } : null;
+        // Of hours the most are usually wanted first.
+        const first = known.get(by)?.hours ? -1 : 1;
+        sorts[part] = now?.by !== by ? { by, dir: first } : now.dir === first ? { by, dir: -first } : null;
         write(SORT, sorts);
         if (needsValues() && !values) load();
         else applySort();
@@ -237,6 +274,33 @@
         event.preventDefault();
         sortBy(event.target.closest('th'));
     });
+
+    // ============ HOURS FOLLOW THE PLAN ============
+    // The order stays as it is while someone is typing; the next click on the heading sorts anew.
+    let watcher = null,
+        pending = 0;
+    function watchHours() {
+        const wanted = shown.some((name) => known.get(name).hours);
+        if (!wanted || watcher) {
+            if (!wanted) watcher = watcher?.disconnect() || null;
+            return;
+        }
+        const filter = ['data-hours', 'data-scale-hours', 'data-scale-cap'];
+        watcher = new MutationObserver(() => {
+            pending ||= setTimeout(() => {
+                pending = 0;
+                for (const cell of document.querySelectorAll('td.col-hours')) {
+                    const name = shown.find((key) => cell.classList.contains('col-x-' + key)),
+                        fresh = name && makeCell(name, cell.parentElement);
+                    if (!fresh || fresh.textContent === cell.textContent) continue;
+                    fresh.rowSpan = cell.rowSpan;
+                    cell.replaceWith(fresh);
+                }
+            }, 120);
+        });
+        for (const table of document.querySelectorAll(page === 'team' ? '#av-table' : '.gantt-table:has([data-plan-id])'))
+            watcher.observe(table, { attributes: true, subtree: true, attributeFilter: filter });
+    }
 
     // ============ THE WINDOW BEHIND + ============
     const node = (tag, cls, text) => {
@@ -277,6 +341,7 @@
                 add.type = 'button';
                 add.dataset.columnAdd = field.name;
                 add.disabled = shown.length >= MOST;
+                if (field.hint) add.title = field.hint;
                 add.addEventListener('click', () => pick([...shown, field.name]));
             }
         }
@@ -298,5 +363,6 @@
     paintWidths();
     // Before the other scripts copy the tables, so that the copies have the columns too.
     for (const table of tables()) decorate(table);
-    if (shown.length || needsValues()) load();
+    if (shown.some((name) => !known.get(name).hours) || needsValues()) load();
+    watchHours();
 })();

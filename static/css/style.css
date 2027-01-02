@@ -5556,6 +5556,11 @@ thead .util-sticky-title {
 }
 /* Clipping thousands of cells slows scrolling, so it is only on while a column is narrower than its default. */
 /* Added columns; widths and places come from plan_columns.js. */
+.gantt-table tbody .col-hours {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-primary);
+}
 .gantt-table .col-extra > span {
     display: block;
     overflow: hidden;

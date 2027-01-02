@@ -72,6 +72,7 @@
             );
             pairs.push([original, tr]);
             if (original.dataset.planId) tr.dataset.scaleEngagement = original.dataset.planId;
+            tr.scaleSource = original;
             for (const col of original.querySelectorAll(':scope > .sticky-col')) {
                 const copy = col.cloneNode(true);
                 // A summary has no write controls; original IDs stay unique.

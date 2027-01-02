@@ -254,6 +254,97 @@ def hafta_acip_kapatinca_basliklar_hizali_kalir():
 
 
 @check
+def saat_sutunlari_plani_izler():
+    """The added-up hours are right, sort by size, and follow a change at once."""
+    people = lambda: page.eval_on_selector_all('#av-table [data-team-name]', 'all => all.map(r => r.dataset.teamName)')
+    shown = lambda name, column, box='#av-table': page.locator(f'{box} .gantt-row', has_text=name).first.locator(f'td.col-x-{column}').inner_text()
+    go('/availability')
+    page.locator('#av-table .col-add').click()
+    page.click('[data-column-add="person-total"]')
+    page.click('[data-column-add="person-free"]')
+    page.keyboard.press('Escape')
+    assert [shown(n, 'person-total') for n in ('Ada Er', 'Bora Su', 'Can Ay')] == ['72', '50', '16']
+    caps = page.eval_on_selector_all('#av-table [data-team-person-id="2"] .gantt-cell', 'all => all.reduce((n, c) => n + Math.max(0, c.dataset.scaleCap - c.dataset.scaleHours), 0)')
+    assert shown('Bora Su', 'person-free').replace('.', '').replace(',', '.') == f'{caps:g}'
+    head = page.locator('#av-table thead .col-x-person-free .col-sort')
+    head.click()
+    assert people()[0] == 'Can Ay', 'en boş kişi başta olmalı'
+    head.click()
+    assert people()[-1] == 'Can Ay'
+    for view, box in (('detail', '#team-detail-scroll'), ('utilization', '#team-utilization')):
+        page.select_option('#team-view-mode', view)
+        until(lambda: shown('Ada Er', 'person-total', box) == '72', view)
+    page.select_option('#team-view-mode', 'hourly')
+    with page.expect_download() as got:
+        page.click('#plan-export')
+    from openpyxl import load_workbook
+
+    with open(got.value.path(), 'rb') as file:
+        values = [c.value for line in load_workbook(file).worksheets[0].iter_rows() for c in line]
+    assert 'Boş saat' in values and 72 in values, 'saat Excel’de sayı olmalı'
+
+    go('/merge')
+    page.locator('.col-add').first.click()
+    page.click('[data-column-add="person-total"]')
+    page.click('[data-column-add="engagement-total"]')
+    page.keyboard.press('Escape')
+    job = lambda text: page.locator('tr[data-plan-id="1"] td.col-x-engagement-total').inner_text() == text
+    assert job('92') and shown('Ada Er', 'person-total', '.gantt-table') == '72'
+    plan(1, 1, 4).click()
+    page.wait_for_selector('.cell-popup:visible input')
+    page.fill('#cell-hours', '8')
+    page.locator('#cell-popup').get_by_role('button', name='Kaydet').click()
+    until(lambda: job('100') and shown('Ada Er', 'person-total', '.gantt-table') == '80', 'toplam değişikliği izlemedi')
+    assert page.locator('tr[data-plan-id="1"] td.col-x-engagement-total').get_attribute('rowspan') == '2'
+    page.locator('thead .col-x-engagement-total .col-sort').first.click()
+    assert page.locator('.gantt-table tbody .engagement-info').first.get_attribute('data-name') == 'Banka Denetimi'
+    go('/merge?scale=month', '.grid-scale-projection .gantt-cell')
+    assert page.locator('.grid-scale-projection td.col-x-engagement-total').first.inner_text() == '100'
+
+
+@check
+def kalabalik_ekip_siralanir():
+    """The rows of the Ekip Planı stand in groups of twenty, so sorting has to work across the groups."""
+    from testdata import add_test_data
+
+    with app.app_context():
+        add_test_data(1, 130, 60)
+    read = lambda box, column: page.eval_on_selector_all(
+        f'{box} tbody .gantt-row', "(all, c) => all.map(r => r.querySelector(c)?.textContent.trim() || '')", column
+    )
+    number = lambda text: float(text.replace('.', '').replace(',', '.') or 0)
+    go('/availability')
+    page.locator('#av-table .col-add').click()
+    page.click('[data-column-add="person-free"]')
+    page.keyboard.press('Escape')
+    usual = read('#av-table', '.person-link')
+    assert len(usual) == 133
+    head = page.locator('#av-table thead .col-x-person-free .col-sort')
+    for turn in (True, False):
+        head.click()
+        hours = [number(x) for x in read('#av-table', '.col-x-person-free')]
+        assert len(hours) == 133 and hours == sorted(hours, reverse=turn), hours[:30]
+    page.locator('#av-table thead .col-person-single .col-sort').click()
+    names = read('#av-table', '.person-link')
+    in_order = page.evaluate("all => [...all].sort(new Intl.Collator('tr', { numeric: true, sensitivity: 'base' }).compare)", names)
+    assert names == in_order and sorted(names) == sorted(usual)
+    page.select_option('#team-view-mode', 'utilization')
+    assert read('#team-utilization', '.person-link') == names
+    page.select_option('#team-view-mode', 'hourly')
+    for _ in range(2):
+        page.locator('#av-table thead .col-person-single .col-sort').click()
+    assert read('#av-table', '.person-link') == usual, 'varsayılan sıra geri gelmedi'
+
+    go('/merge')
+    page.locator('.col-add').first.click()
+    page.click('[data-column-add="engagement-total"]')
+    page.keyboard.press('Escape')
+    page.locator('thead .col-x-engagement-total .col-sort').first.click()
+    hours = [number(x) for x in page.eval_on_selector_all('.gantt-table >> nth=0 >> td.col-x-engagement-total', 'all => all.filter(c => c.offsetParent).map(c => c.textContent)')]
+    assert len(hours) > 50 and hours == sorted(hours, reverse=True), hours[:30]
+
+
+@check
 def yenilemede_iskelet_gorunur():
     """The outline stands there from the first moment, from the menu and after a reload, and gives way to the table."""
     page.add_init_script("""new MutationObserver(() => { if (document.querySelector('.page-skeleton')) window.iskelet = true; })

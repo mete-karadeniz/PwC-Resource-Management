@@ -8,7 +8,8 @@ document.addEventListener('DOMContentLoaded', () => {
         return view?.data.rows?.[cell.dataset.personId + ':' + cell.dataset.engagementId]?.daily || [0, 0, 0, 0, 0];
     };
     const cellText = (cell) => {
-        if (cell.dataset.exportText !== undefined) return cell.dataset.exportText;
+        if (cell.dataset.exportText !== undefined)
+            return cell.classList.contains('col-hours') ? Number(cell.dataset.exportText) : cell.dataset.exportText;
         const clone = cell.cloneNode(true);
         clone
             .querySelectorAll(

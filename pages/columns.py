@@ -2,6 +2,8 @@
 
 To offer another detail, add it here; a new text field of a person (PERSON_TEXT in records.py) appears by itself."""
 
+from datetime import date, timedelta
+
 from flask import jsonify
 from flask_login import current_user, login_required
 
@@ -13,6 +15,18 @@ from models import ENGAGEMENT_ROLES, Engagement, Person, PersonSkill
 from pages.records import PERSON_TEXT
 from pages.shared import get_unit_label
 
+WEEKS = 13  # How far the hours of the Ekip Planı are added up; the dashboard starts with the same period.
+# Added up by the page from its own cells, so they follow every change at once.
+HOURS = {
+    'team': [
+        ('person-total', 'person', 'Toplam saat', f'Bu haftadan başlayarak {WEEKS} haftanın dolu saati'),
+        ('person-free', 'person', 'Boş saat', f'Bu haftadan başlayarak {WEEKS} haftanın boş saati'),
+    ],
+    'plan': [
+        ('person-total', 'person', 'Kişi saati', 'Kişinin bu işteki saatleri, planın bütün haftaları'),
+        ('engagement-total', 'engagement', 'İş saati', 'İşteki herkesin saatleri, planın bütün haftaları'),
+    ],
+}
 ADMINS_ONLY = {'guid'}  # Shown to admins only, as on the page of a person.
 
 
@@ -48,9 +62,13 @@ def column_name(kind, key):
 def column_context():
     def plan_columns(page):
         kinds = [('person', person_columns)] + ([('engagement', engagement_columns)] if page != 'availability' else [])
+        name, monday = 'team' if page == 'availability' else 'plan', date.today() - timedelta(date.today().weekday())
         return dict(
-            page='team' if page == 'availability' else 'plan',
-            fields=[
+            page=name,
+            hours_from=monday.isoformat(),
+            hours_to=(monday + timedelta(weeks=WEEKS - 1)).isoformat(),
+            fields=[dict(name=key, of=of, label=label, hint=hint, hours=True) for key, of, label, hint in HOURS[name]]
+            + [
                 dict(name=column_name(kind, key), of=kind, label=label)
                 for kind, columns in kinds
                 for key, (label, _) in columns().items()
