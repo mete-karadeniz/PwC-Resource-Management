@@ -383,10 +383,12 @@ document.addEventListener('DOMContentLoaded', () => {
     window.orderTeamRows = (compare) => {
         const order = compare ? [...rows].sort(compare) : rows,
             util = new Map([...document.querySelectorAll('[data-util-person]')].map((r) => [r.dataset.utilPerson, r]));
+        // Counted first: moving a row changes how many its old group has.
+        const chunks = [...table.tBodies]
+            .filter((body) => Object.hasOwn(body.dataset, 'planChunk'))
+            .map((body) => [body, body.rows.length]);
         let at = 0;
-        for (const body of table.tBodies) {
-            if (!Object.hasOwn(body.dataset, 'planChunk')) continue;
-            const count = body.rows.length;
+        for (const [body, count] of chunks) {
             body.append(...order.slice(at, at + count));
             at += count;
         }
